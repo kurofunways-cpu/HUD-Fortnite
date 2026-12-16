@@ -1,7 +1,6 @@
 """Controlador relativo de mouse para Windows, sem injeção/leitura de memória.
 
-Retorna False quando não há janela do Fortnite ativa, em outro sistema
-ou caso o Windows rejeite o evento de entrada. Não contorna anticheat.
+O chamador deve verificar o foco antes de solicitar qualquer movimento.
 """
 from __future__ import annotations
 import ctypes
@@ -31,7 +30,8 @@ def nome_janela_ativa() -> str:
 
 
 def janela_fortnite_ativa() -> bool:
-    return 'fortnite' in nome_janela_ativa().lower()
+    # Uma aba com o nome do repositório, por exemplo, também contém 'Fortnite'.
+    return nome_janela_ativa().strip().casefold() == 'fortnite'
 
 
 def mover_relativo(dx: int, dy: int) -> bool:

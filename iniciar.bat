@@ -1,15 +1,15 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title HUD Aliado V4
-if not exist ".venv\Scripts\python.exe" (
- echo Instale primeiro usando instalar.bat
- pause
- exit /b 1
+title HUD V9
+if exist ".venv\Scripts\python.exe" (
+  ".venv\Scripts\python.exe" app.py
+) else (
+  echo Modo de demonstracao. Para video ou tela, execute instalar.bat.
+  py -3 app.py
 )
-".venv\Scripts\python.exe" app.py
 if errorlevel 1 (
- echo.
- echo O programa encontrou um erro. Envie a mensagem acima.
- pause
+  echo Verifique se o Python 3.11 ou 3.12 com Tk esta instalado.
+  pause
+  exit /b 1
 )

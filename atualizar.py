@@ -17,10 +17,10 @@ from urllib.request import Request, urlopen
 
 OWNER = "kurofunways-cpu"
 REPO = "HUD-Fortnite"
-BRANCH = "main"
+BRANCH = "v9-circulo"
 BASE = Path(__file__).resolve().parent
 ARQUIVOS = (
-    "app.py", "movimento.py", "iniciar.bat", "instalar.bat",
+    "app.py", "circulo.py", "fontes.py", "movimento.py", "iniciar.bat", "instalar.bat",
     "requirements.txt", "LEIA_PRIMEIRO.txt",
 )
 LIMITE = 2_000_000

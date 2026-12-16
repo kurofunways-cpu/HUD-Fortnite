@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Modelos e cópias locais do HUD
+/equipes.onnx
+/yolo11n.pt
+/.backup_atualizacao/

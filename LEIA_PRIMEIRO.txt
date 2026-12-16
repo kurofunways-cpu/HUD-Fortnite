@@ -1,32 +1,17 @@
-HUD V8 — YOLO + FLUXO ÓPTICO (EXPERIMENTAL)
+HUD V9 — CÍRCULO AJUSTÁVEL
 
-NOVIDADE
-- YOLO encontra personagens; OpenCV acompanha movimentos entre as detecções.
-- O controle não precisa esperar uma nova detecção YOLO em cada movimento.
-- A prévia mostra YOLO FPS e Fluxo FPS para identificar lentidão no computador.
-- O rastreamento liga automaticamente após Iniciar prévia.
-- P pausa ou retoma; ESC pausa.
-- Não precisa marcar quadrados nem escolher personagem manualmente.
+1. Extraia o ZIP da V9 em uma pasta nova. O atualizador da V8 continua na main.
+2. Abra iniciar.bat para experimentar a demonstração local com Python e Tk.
+3. Arraste a borda verde, use a roda do mouse ou ajuste o raio no painel.
+4. Rosa indica adversário, azul indica aliado e amarelo indica o alvo selecionado.
+   O centro da caixa precisa ficar dentro ou na borda do círculo da prévia.
+5. Para abrir gravações, use instalar.bat com Python 3.11 ou 3.12 de 64 bits.
+   O modelo padrão só distingue pessoas. Clique na caixa cinza do adversário
+   para marcá-lo. Se o ID desaparecer, a marcação é apagada.
 
-ATUALIZAR SEM REINSTALAR
-1. Feche o HUD.
-2. Execute atualizar.bat, na mesma pasta do app.py.
-3. Execute iniciar.bat.
-4. A pasta .venv será preservada. O novo rastreamento está dentro do app.py.
-5. Não precisa instalar bibliotecas novas.
+P pausa ou retoma a seleção. Esc pausa e desliga o controle.
+O raio é salvo ao fechar. A demonstração e o vídeo não movem o mouse.
+O círculo aparece na prévia, sem sobreposição no jogo.
+A Epic proíbe automação de mira em partidas e pode aplicar penalidades.
 
-TESTE E DIAGNÓSTICO
-1. Selecione Tela ao vivo e clique em Iniciar prévia.
-2. Volte ao Fortnite e observe, quando possível, os indicadores YOLO FPS e Fluxo FPS.
-3. P pausa/retoma, ESC pausa.
-4. Se o Fluxo FPS ficar perto de zero, o rastreamento leve não iniciou ou perdeu os pontos.
-5. Se YOLO FPS estiver muito baixo, o reconhecimento pode demorar para selecionar o alvo.
-
-LIMITAÇÕES
-- Modelo genérico detecta pessoas e não diferencia aliados de inimigos.
-- Fluxo óptico acompanha pontos visuais; pode perder a pessoa por obstáculos,
-  mudanças bruscas, animações ou movimentos rápidos.
-- Ele não garante que a mira fique presa em um personagem.
-- Simular mouse não garante que o Fortnite mova a câmera.
-- É um experimento não testado em partida de Fortnite; pode violar regras e
-  causar penalidades. Não desative proteções do Windows nem o anticheat.
+Veja README.md para os detalhes, limitações e testes.
