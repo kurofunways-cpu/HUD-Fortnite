@@ -113,14 +113,19 @@ class Aro:
         cx, cy = area.centro
         r = area.raio
         c = self.canvas
+        legenda = f"{round(r)} px    •    {situacao}"
+        if self.ultimo is not None and self.ultimo[:3] == dados[:3]:
+            # Quando só a distância muda, não redesenhe o círculo inteiro.
+            c.itemconfigure("legenda", text=legenda)
+            self.ultimo = dados
+            return
         c.delete("all")
         cor = "#ffda79" if selecionado else "#57e7c2"
         for tinta, largura in (("#101925", 4), (cor, 2)):
             c.create_oval(cx-r, cy-r, cx+r, cy+r, outline=tinta, width=largura)
-        legenda = f"{round(r)} px    •    {situacao}"
         y = max(11, cy-r-15)
         for deslocamento, tinta in ((1, "#101925"), (0, cor)):
-            c.create_text(cx, y+deslocamento, text=legenda, fill=tinta,
+            c.create_text(cx, y+deslocamento, text=legenda, fill=tinta, tags=("legenda",),
                           font=("Segoe UI", 9, "bold"))
         if self.ultimo is None or self.ultimo[0] != regiao:
             self.ultimo = dados
@@ -138,5 +143,5 @@ class Aro:
 def teclas_ativas():
     if not WINDOWS:
         return set()
-    codigos = {"esc": 0x1B, "p": 0x50, "f6": 0x75, "f7": 0x76, "f8": 0x77}
+    codigos = {"esc": 0x1B, "p": 0x50, "f6": 0x75, "f7": 0x76}
     return {nome for nome, codigo in codigos.items() if win.GetAsyncKeyState(codigo) & 0x8000}

@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 import app
 import tela
+from movimento import Acompanhamento
 from tela import Regiao
 from circulo import MAXIMO, MINIMO, Area, Deteccao, MiraVisual, Selecao, Vista
 from fontes import Fonte, Quadro, classes_de_equipes, demonstracao, extrair
@@ -41,23 +42,21 @@ class CirculoTest(unittest.TestCase):
         self.assertIs(self.escolher(objeto(4, 490, 250, conf=.5), a), a)
         self.assertIs(self.escolher(objeto(5, 490, 250), a), a)
 
-    def test_nao_segue_aliado_ou_desconhecido(self):
-        amigo, pessoa = objeto(1, 500, 250, "aliado"), objeto(2, 480, 250, "desconhecido")
+    def test_ignora_aliado_e_classe_nao_mapeada(self):
+        amigo, outro = objeto(1, 500, 250, "aliado"), objeto(2, 480, 250, "outra")
         alvo = objeto(3, 530, 250)
-        self.assertIs(self.escolher(amigo, pessoa, alvo), alvo)
-        self.assertFalse(self.s.marcar(500, 250))
-        self.assertIsNone(self.escolher(amigo, pessoa))
+        self.assertIs(self.escolher(amigo, outro, alvo), alvo)
+        self.assertIsNone(self.escolher(amigo, outro))
 
-    def test_marcacao_nao_salta_para_outro_id(self):
-        d = objeto(1, 490, 250, "desconhecido")
-        self.assertIsNone(self.escolher(d))
-        self.assertTrue(self.s.marcar(*d.ponto))
-        self.assertIs(self.s.escolher(self.area), d)
-        self.assertIsNone(self.escolher(objeto(2, *d.ponto, "desconhecido")))
-        self.assertIsNone(self.escolher(d))
+    def test_pessoa_entra_sai_e_reentra_sem_interacao(self):
+        for x, dentro in ((605, False), (600, True), (555, True), (399, False), (405, True)):
+            pessoa = objeto(1, x, 250, "pessoa")
+            self.assertIs(self.escolher(pessoa), pessoa if dentro else None)
+        self.assertIsNone(self.escolher())
+        self.assertIsNotNone(self.escolher(objeto(9, 580, 250, "pessoa")))
 
-    def test_sem_id_invalido_e_fora_de_tela(self):
-        self.assertIsNone(self.escolher(objeto(None, 500, 250), objeto(4, math.nan, 250),
+    def test_coordenadas_invalidas_e_fora_de_tela(self):
+        self.assertIsNone(self.escolher(objeto(4, math.nan, 250),
                                         Deteccao(3, (501, 251, 499, 249), equipe="inimigo"),
                                         Deteccao(2, (-4, 10, 1000, 460), equipe="inimigo")))
 
@@ -67,17 +66,15 @@ class CirculoTest(unittest.TestCase):
         self.s.atualizar([d], self.area, ignorar_avatar=False)
         self.assertIs(self.s.escolher(self.area), d)
 
-    def test_marcacao_ambigua_e_perda(self):
-        a, b = [objeto(i, 500, 250, "desconhecido") for i in [1, 2]]
-        self.escolher(a, b)
-        self.assertFalse(self.s.marcar(500, 250))
-        self.escolher(a)
-        self.s.marcar(500, 250)
-        self.s.marcar(500, 250)
-        self.assertIsNone(self.s.escolher(self.area))
-        self.s.marcar(500, 250)
+    def test_sem_id_seleciona_so_no_quadro_atual(self):
+        a, b = [objeto(None, x, 250, "pessoa") for x in (560, 510)]
+        self.assertIs(self.escolher(a, b), b)
+        self.assertIsNone(self.s.id_atual)
         self.assertIsNone(self.escolher())
-        self.assertIsNone(self.escolher(a))
+        self.assertIs(self.escolher(a), a)
+        outro = objeto(4, 505, 250, "pessoa")
+        self.assertIs(self.escolher(a, outro), outro)
+        self.assertIsNone(self.escolher(objeto(None, 500, 250, "aliado")))
 
     def test_sai_do_raio_ou_raio_encolhe(self):
         dentro = objeto(1, 590, 250)
@@ -123,10 +120,21 @@ class FontesTest(unittest.TestCase):
         caixas = SimpleNamespace(id=tensor([7]), cls=tensor([0]),
                                  xyxy=tensor([[0, 20, 40, 60]]), conf=tensor([.8]))
         r = SimpleNamespace(boxes=caixas)
-        self.assertEqual(extrair(r, {0: "desconhecido"}), [Deteccao(7, (0, 20, 40, 60), .8)])
+        self.assertEqual(extrair(r, {0: "pessoa"}), [Deteccao(7, (0, 20, 40, 60), .8)])
         self.assertEqual(extrair(r, {1: "inimigo"}), [])
         caixas.id = None
-        self.assertEqual(extrair(r, {0: "inimigo"}), [])
+        self.assertEqual(extrair(r, {0: "inimigo"}), [Deteccao(None, (0, 20, 40, 60), .8, "inimigo")])
+        self.assertEqual(extrair(SimpleNamespace(boxes=None), {0: "pessoa"}), [])
+
+    def test_fila_ao_vivo_prioriza_ultimo_quadro_da_sessao(self):
+        fonte = Fonte()
+        fonte.regiao = JANELA
+        a, b = [Quadro(None, [], t, JANELA) for t in (1, 2)]
+        fonte.enviar(a)
+        fonte.enviar(b)
+        fonte.enviar(Quadro(None, [], 3, Regiao(7, -1000, 40, 1000, 500)))
+        self.assertIs(fonte.fila.get_nowait(), b)
+        self.assertTrue(fonte.fila.empty())
 
     @patch("fontes.MODELO_EQUIPES")
     @patch("fontes.regiao_ativa")
@@ -184,7 +192,8 @@ class JanelaTest(unittest.TestCase):
         h.percentual = tk.IntVar(tcl, 20)
         h.percentual.trace_add("write", h._redimensionar)
         h.ignorar = tk.BooleanVar(tcl, True)
-        h.movimento_recusado = h.atrasado = False
+        h.camera = Acompanhamento()
+        h.atrasado = False
         h.quadros = 0
         h.ganho = tk.DoubleVar(tcl, .26)
         h.info, h.estado, h.medida = (tk.StringVar(tcl) for _ in range(3))
@@ -293,10 +302,10 @@ class JanelaTest(unittest.TestCase):
         h._trocar("tela")
         h._atualizar_janela()
         imagem = SimpleNamespace(shape=(500, 1000, 3))
-        h._quadro(Quadro(imagem, [objeto(12, 550, 250)], time.monotonic(), h.regiao))
+        h._quadro(Quadro(imagem, [objeto(12, 550, 250, "pessoa")], time.monotonic(), h.regiao))
         mover.assert_called_once()
         self.assertFalse(hasattr(h, "controle"))
-        self.assertEqual(h._situacao(h._alvo()), "ALVO #12")
+        self.assertEqual(h._situacao(h._alvo()), "ALVO #12 · 50 px DO CENTRO")
 
     @patch("app.regiao_ativa")
     @patch("app.mover_relativo", return_value=True)
@@ -312,43 +321,34 @@ class JanelaTest(unittest.TestCase):
         quadro(pessoa)
         self.assertEqual(h.area.raio, 156)
         self.assertEqual(h._situacao(h._alvo()), "FORA DO RAIO")
-        h._tecla("f8")
-        self.assertFalse(h.selecao.marcados)
+        mover.assert_not_called()
         h.percentual.set(22)
         quadro(pessoa)
         self.assertEqual(h.area.raio, 264)
-        self.assertEqual(h._situacao(h._alvo()), "F8 PARA MARCAR")
-        mover.assert_not_called()
-        h._tecla("f8")
-        quadro(pessoa)
+        mover.assert_called_once()
         self.assertEqual(h._alvo().id, 55)
         dx, dy = mover.call_args.args
         self.assertLess(dx, 0)
         self.assertGreater(dy, 0)
-        quadro(objeto(55, 950, 600, "desconhecido"))
+        quadro(objeto(55, 950, 600, "pessoa"))
         self.assertLess(mover.call_args.args[0], 0)
         self.assertEqual(mover.call_args.args[1], 0)
         self.assertEqual(mover.call_count, 2)
-        quadro(objeto(55, 959, 600, "desconhecido"))
-        quadro(objeto(55, 680, 600, "desconhecido"))
+        quadro(objeto(55, 959, 600, "pessoa"))
+        quadro(objeto(55, 680, 600, "pessoa"))
         self.assertEqual(mover.call_count, 2)
         self.assertIsNone(h._alvo())
 
-    def test_f8_ambiguo_ou_aliado_nao_marca(self):
+    def test_escolhe_pessoa_mais_proxima_e_exclui_aliados(self):
         h = self.h
-        a, b = [objeto(i, x, 250, "desconhecido") for i, x in [(1, 530), (2, 450)]]
+        h.selecao = Selecao()
+        a, b = [objeto(i, x, 250, "pessoa") for i, x in [(1, 530), (2, 450)]]
         for caixas, rotulo in (([], "SEM DETECÇÃO"),
-                               ([a, b], "CENTRALIZE UMA PESSOA"),
+                               ([b, a], "ALVO #1 · 30 px DO CENTRO"),
                                ([objeto(3, 505, 250, "aliado")], "SEM ADVERSÁRIO")):
             h.deteccoes = caixas
             h._filtrar()
-            h._tecla("f8")
-            self.assertFalse(h.selecao.marcados)
             self.assertEqual(h._situacao(h._alvo()), rotulo)
-        h.deteccoes = [a, objeto(2, 503, 250, "desconhecido")]
-        h._filtrar()
-        h._tecla("f8")
-        self.assertEqual(h.selecao.marcados, {2})
 
     @patch("app.regiao_ativa", return_value=JANELA)
     @patch("app.mover_relativo", side_effect=[False, True])
@@ -364,21 +364,21 @@ class JanelaTest(unittest.TestCase):
         mover.assert_called_once()
         h._quadro(Quadro(imagem, h.deteccoes, time.monotonic(), h.regiao))
         h._exibir_aro()
-        self.assertEqual(h.aro.mostrar.call_args.args[-1], "ALVO #1")
+        self.assertEqual(h.aro.mostrar.call_args.args[-1], "ALVO #1 · 75 px DO CENTRO")
         self.assertEqual(mover.call_count, 2)
 
-    def test_clique_no_video_em_escala_diferente(self):
+    @patch("app.mover_relativo")
+    def test_video_automatico_sem_movimento_do_mouse(self, mover):
         h = self.h
         h.modo = "video"
+        h._fundo = Mock()
         h.canvas.winfo_width.return_value = 720
-        h.deteccoes = [objeto(4, 540, 245, "desconhecido")]
-        h._filtrar()
-        self.assertIsNone(h._alvo())
-        x, y = h.vista.projetar(540, 245)
-        h._pressionar(SimpleNamespace(x=x, y=y))
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        h._quadro(Quadro(imagem, [objeto(4, 540, 245, "pessoa")], time.monotonic()))
         self.assertEqual(h._alvo().id, 4)
-        h._limpar()
-        self.assertIsNone(h._alvo())
+        h._pressionar(SimpleNamespace(x=360, y=350))
+        self.assertEqual(h._alvo().id, 4)
+        mover.assert_not_called()
 
     def test_atalhos_do_raio_respeitam_limites(self):
         h = self.h
@@ -391,37 +391,52 @@ class JanelaTest(unittest.TestCase):
             h._tecla(tecla)
             self.assertEqual(h.percentual.get(), extremo)
 
-    def test_f8_marca_uma_unica_pessoa_no_centro(self):
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    def test_detecta_sem_id_no_primeiro_quadro_e_nao_repete_apos_perda(self, mover, foco):
         h = self.h
-        h.deteccoes = [objeto(5, 503, 250, "desconhecido")]
-        h._filtrar()
+        h._fundo = Mock()
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        h._quadro(Quadro(imagem, [objeto(None, 530, 250, "pessoa")], time.monotonic(), JANELA))
+        self.assertEqual(h._situacao(h._alvo()), "ALVO · 30 px DO CENTRO")
+        mover.assert_called_once()
+        h._quadro(Quadro(imagem, [], time.monotonic(), JANELA))
+        mover.assert_called_once()
         self.assertIsNone(h._alvo())
-        h._tecla("f8")
-        self.assertEqual(h._alvo().id, 5)
-        h._tecla("f8")
-        self.assertIsNone(h._alvo())
-        h.deteccoes.append(objeto(6, 505, 248, "desconhecido"))
-        h._filtrar()
-        h._tecla("f8")
-        self.assertFalse(h.selecao.marcados)
-        h.deteccoes.pop()
-        h._filtrar()
+
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    @patch("app.time.monotonic")
+    def test_comando_aceito_sem_reducao_da_distancia(self, relogio, mover, foco):
+        h = self.h
+        h._fundo = Mock()
         h.instante = 0.
-        h._tecla("f8")
-        self.assertFalse(h.selecao.marcados)
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        for i in range(9):
+            relogio.return_value = 20 + i/10
+            h._quadro(Quadro(imagem, [objeto(6, 558, 250, "pessoa")], relogio(), JANELA))
+        self.assertEqual(mover.call_count, 9)
+        self.assertEqual(h._situacao(h._alvo()), "ALVO #6 · SEM APROXIMAÇÃO")
+        relogio.return_value = 20.9
+        h._quadro(Quadro(imagem, [objeto(6, 522, 250, "pessoa")], relogio(), JANELA))
+        self.assertEqual(h._situacao(h._alvo()), "ALVO #6 · 22 px DO CENTRO")
+        relogio.return_value = 21
+        h._quadro(Quadro(imagem, [objeto(6, 501, 250, "pessoa")], relogio(), JANELA))
+        self.assertEqual(h._situacao(h._alvo()), "ALVO #6 · NO CENTRO")
+        self.assertEqual(mover.call_count, 10)
 
     @patch("app.teclas_ativas", return_value=set())
     @patch("app.regiao_ativa")
     @patch("app.mover_relativo")
     def test_sair_e_voltar_nao_aceita_quadro_da_sessao_anterior(self, mover, foco, teclas):
         h = self.h
-        h.selecao.marcados.add(8)
+        self.assertEqual(h._alvo().id, 1)
         foco.return_value = None
         h._atualizar_janela()
         h._exibir_aro()
         h.aro.ocultar.assert_called_once()
         self.assertIsNone(h.fonte.regiao)
-        self.assertFalse(h.selecao.marcados)
+        self.assertIsNone(h.selecao.id_atual)
         self.assertIsNone(h._alvo())
         foco.return_value = Regiao(7, -1000, 40, 1000, 500)
         h._atualizar_janela()
@@ -562,6 +577,50 @@ class AcompanhamentoTest(unittest.TestCase):
                 self.assertTrue(area.contem(posicao))
 
 
+class MovimentoTest(unittest.TestCase):
+    def test_convergencia_em_diferentes_fps_e_resolucoes(self):
+        for w, h in ((1280, 720), (1920, 1200), (2560, 1440)):
+            area = Area(w, h)
+            for fps in (15, 30, 60):
+                with self.subTest(w=w, fps=fps):
+                    controle = Acompanhamento()
+                    cx, cy = area.centro
+                    x, y = cx-102, cy+57
+                    # Simulação com resposta de um pixel por unidade de movimento.
+                    for i in range(fps//2):
+                        alvo = objeto(7, x, y, "pessoa")
+                        dx, dy = controle.passo(alvo, area, i/fps, .26)
+                        anterior = area.distancia(x, y)
+                        x, y = x-dx, y-dy
+                        self.assertLessEqual(area.distancia(x, y), anterior)
+                    self.assertLessEqual(max(abs(cx-x), abs(cy-y)), 2)
+                    self.assertFalse(controle.sem_progresso)
+
+    def test_acompanha_movimento_continuo_e_inversao(self):
+        controle = Acompanhamento()
+        area = Area(1920, 1200, 22)
+        x, y = area.centro
+        for i in range(90):
+            x += 4 if i < 45 else -4
+            y += 1
+            alvo = objeto(1, x, y, "pessoa")
+            dx, dy = controle.passo(alvo, area, i/30, .26)
+            x, y = x-dx, y-dy
+            self.assertLess(area.distancia(x, y), 10)
+            self.assertFalse(controle.sem_progresso)
+
+    def test_troca_de_id_e_perda_reiniciam_a_medicao(self):
+        area, controle = Area(1000, 500), Acompanhamento()
+        for i in range(10):
+            controle.passo(objeto(9, 580, 250), area, i*.1, .26)
+        self.assertTrue(controle.sem_progresso)
+        controle.passo(objeto(8, 580, 250), area, 1., .26)
+        self.assertFalse(controle.sem_progresso)
+        controle.limpar()
+        self.assertIsNone(controle.identidade)
+        self.assertIsNone(controle.anterior)
+
+
 class TelaTest(unittest.TestCase):
     def test_coordenadas_em_monitor_a_esquerda(self):
         with patch("tela.WINDOWS", True), patch("tela.win", create=True) as win:
@@ -593,6 +652,9 @@ class TelaTest(unittest.TestCase):
             self.assertEqual(aro.canvas.create_oval.call_args.args, (400, 150, 600, 350))
             aro.mostrar(JANELA, 10, True, "ALVO #1")
             self.assertEqual(aro.canvas.create_oval.call_args.args, (450, 200, 550, 300))
+            aro.mostrar(JANELA, 10, True, "ALVO #1 · NO CENTRO")
+            aro.canvas.itemconfigure.assert_called_once_with("legenda", text="50 px    •    ALVO #1 · NO CENTRO")
+            self.assertEqual(aro.canvas.delete.call_count, 2)
             win.SetWindowPos.assert_called_once()
             aro.ocultar()
             aro.janela.withdraw.assert_called_once()

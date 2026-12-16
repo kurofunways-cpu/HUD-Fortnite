@@ -38,11 +38,12 @@ def classes_de_equipes(nomes):
 
 def extrair(resultado, classes):
     caixas = resultado.boxes
-    if caixas is None or caixas.id is None:
+    if caixas is None:
         return []
-    linhas = zip(caixas.id.cpu().tolist(), caixas.xyxy.cpu().tolist(),
-                 caixas.conf.cpu().tolist(), caixas.cls.cpu().tolist())
-    return [Deteccao(int(i), tuple(caixa), float(conf), classes[int(classe)])
+    posicoes = caixas.xyxy.cpu().tolist()
+    ids = caixas.id.cpu().tolist() if caixas.id is not None else [None] * len(posicoes)
+    linhas = zip(ids, posicoes, caixas.conf.cpu().tolist(), caixas.cls.cpu().tolist())
+    return [Deteccao(int(i) if i is not None else None, tuple(caixa), float(conf), classes[int(classe)])
             for i, caixa, conf, classe in linhas if int(classe) in classes]
 
 
@@ -66,6 +67,17 @@ class Fonte:
         self.thread = Thread(target=self._executar, daemon=True)
 
     def enviar(self, item):
+        # Há um único produtor. Na tela, substitua a imagem ainda não consumida
+        # pela mais recente. No vídeo, preserve a ordem e todos os quadros.
+        if self.caminho is None and isinstance(item, Quadro):
+            if self.fim.is_set() or item.regiao is not self.regiao:
+                return
+            try:
+                self.fila.get_nowait()
+            except queue.Empty:
+                pass
+            self.fila.put_nowait(item)
+            return
         while not self.fim.is_set():
             try:
                 self.fila.put(item, timeout=.05)
@@ -91,7 +103,7 @@ class Fonte:
             dispositivo, tamanho = "cpu", 640
         else:
             modelo = YOLO("yolo11n.pt")
-            classes = {0: "desconhecido"}  # COCO 0 indica pessoa, sem equipe.
+            classes = {0: "pessoa"}  # COCO 0 indica pessoa, sem equipe.
             dispositivo, tamanho = (0 if torch.cuda.is_available() else "cpu"), 512
 
         with ExitStack() as recursos:

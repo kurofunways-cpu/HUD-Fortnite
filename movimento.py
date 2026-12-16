@@ -6,6 +6,7 @@ from __future__ import annotations
 import ctypes
 import sys
 from ctypes import wintypes
+from math import hypot
 
 
 def calcular_passo(erro_x: float, erro_y: float, ganho: float = 0.14,
@@ -16,6 +17,46 @@ def calcular_passo(erro_x: float, erro_y: float, ganho: float = 0.14,
         passo = max(-limite, min(limite, valor * ganho))
         return int(round(passo)) or (1 if valor > 0 else -1)
     return eixo(erro_x), eixo(erro_y)
+
+
+class Acompanhamento:
+    """Normaliza a resposta no tempo e mede o erro visual após os comandos."""
+
+    def __init__(self):
+        self.limpar()
+
+    def limpar(self):
+        self.identidade = None
+        self.anterior = None
+        self.inicio = None
+        self.referencia = None
+        self.sem_progresso = False
+        self.recusado = False
+
+    def passo(self, alvo, area, instante, ganho):
+        x, y = alvo.ponto
+        cx, cy = area.centro
+        erro_x, erro_y = x-cx, y-cy
+        distancia = hypot(erro_x, erro_y)
+        mesmo = (alvo.id is not None and alvo.id == self.identidade
+                 and self.anterior is not None and 0 < instante - self.anterior <= .3)
+        if not mesmo:
+            self.limpar()
+        intervalo = instante - self.anterior if mesmo else 1/30
+        self.identidade, self.anterior = alvo.id, instante
+
+        # O ganho é uma fração do erro a 60 Hz. Limite a compensação de
+        # intervalos longos para não transformar uma pausa em um salto.
+        fracao = min(.75, 1 - (1 - ganho) ** min(4., intervalo * 60))
+        passo = calcular_passo(erro_x, erro_y, ganho=fracao, limite=60, zona_morta=2)
+        # Uma pequena diferença estável é normal ao seguir uma pessoa em movimento.
+        if distancia <= 10:
+            self.inicio = self.referencia = None
+        elif self.recusado or self.inicio is None or distancia < self.referencia - 2:
+            self.inicio, self.referencia = instante, distancia
+        self.sem_progresso = self.inicio is not None and instante - self.inicio >= .6
+        self.recusado = False
+        return passo
 
 
 def mover_relativo(dx: int, dy: int) -> bool:

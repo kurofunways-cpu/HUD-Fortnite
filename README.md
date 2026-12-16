@@ -1,65 +1,57 @@
-# HUD V10.1 · Mira circular
+# HUD V10.2 · Mira circular
 
-[Baixar a V10.1 para Windows](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v10-mira-circular.zip)
+[Baixar a V10.2 para Windows](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v10-mira-circular.zip)
 
-Se você tem a V10, feche o HUD e execute **atualizar.bat** na pasta atual. Depois abra **iniciar.bat**. Não é necessário reinstalar as dependências. O raio salvo continua valendo.
+Na V10 ou V10.1, feche o HUD e execute **atualizar.bat** na pasta atual. Depois abra **iniciar.bat**. O raio salvo continua valendo. Não é necessário reinstalar as dependências.
 
 Para uma instalação nova, extraia o ZIP em uma pasta nova. Com Python 3.11 ou 3.12 de 64 bits e Tk instalados, abra **iniciar.bat**. A demonstração roda sem instalar o detector, baixar modelos ou movimentar o mouse.
 
 **Atenção** — a [Epic proíbe trapaças e automações](https://legal.epicgames.com/epicgames/tos?lang=pt-BR). Até a presença de software de trapaça no dispositivo pode resultar em suspensão ou encerramento da conta. Para avaliar a lógica, use a demonstração ou uma gravação em ambiente separado.
 
+## Seleção automática
+
+O HUD seleciona o alvo assim que o centro de uma caixa válida entra no círculo, incluindo a borda. A seleção independe de tecla ou clique. Se apenas um canto da caixa tocar o círculo, ela fica de fora.
+
+**O modelo padrão não identifica equipes.** Ele considera qualquer pessoa que passar pelos filtros, inclusive um possível aliado. O filtro **Ignorar meu personagem** estima o primeiro plano pelo tamanho e pela posição da caixa e pode errar. Um detector de equipes permite selecionar somente as caixas classificadas como adversários.
+
+Quando há mais de uma pessoa elegível, o HUD escolhe a mais próxima do centro. Em caso de empate, prefere a maior confiança e depois o menor ID. Ele mantém o [ID do rastreador](https://docs.ultralytics.com/modes/track/) enquanto for válido, mesmo se outra pessoa cruzar a frente. Uma detecção sem ID vale somente para o quadro atual. A saída do círculo, uma troca para aliado, uma perda de detecção ou um ID duplicado liberam o alvo. A próxima seleção é automática.
+
 ## Experimente o círculo
 
 1. Arraste a borda verde ou o ponto à direita. A roda do mouse e o controle lateral também ajustam o raio. A medida vai de 4% a 48% do lado menor da imagem. O HUD salva a porcentagem ao fechar.
-2. Observe a cruz amarela seguir um adversário rosa. O aliado azul fica fora da seleção, mesmo se estiver no centro.
-3. Diminua o círculo até o centro do alvo sair. A seleção passa para outro adversário válido ou desaparece. O botão **Restaurar raio** volta a 22%.
+2. Observe a cruz amarela seguir um adversário rosa. Na demonstração, os personagens têm equipes definidas. O aliado azul fica fora da seleção, mesmo no centro.
+3. Diminua o círculo até o centro do alvo sair. A seleção passa para outro alvo válido ou desaparece. **Restaurar raio** volta a 22%.
 
 | Comando | Efeito |
 | --- | --- |
 | F6 / F7 | Reduz / aumenta o raio em um ponto percentual |
 | P | Pausa ou retoma o HUD, inclusive a câmera no modo ao vivo |
 | Esc | Pausa o HUD inteiro |
-| Clique em uma caixa cinza no vídeo | Marca ou desmarca um adversário |
-| F8 | Marca ou desmarca a única pessoa no círculo. Com várias pessoas, centralize uma delas |
 
-## Como a seleção funciona
+## Detector e gravações
 
-O HUD mede a distância entre o centro da imagem e o centro de cada caixa. A borda conta como dentro. Se só um canto da caixa tocar o círculo, ela fica de fora.
+Execute **instalar.bat** uma vez e abra **iniciar.bat → Abrir vídeo**. O primeiro uso pode baixar o modelo YOLO11n com a classe [pessoa do COCO](https://docs.ultralytics.com/datasets/detect/coco/). A demonstração e o vídeo nunca enviam comandos ao mouse.
 
-Ao adquirir um alvo, o HUD escolhe o adversário mais perto do centro. Em caso de empate, prefere a maior confiança e depois o menor ID. Ele mantém o mesmo ID enquanto for válido, mesmo se outro adversário cruzar a frente. A posição é sempre a do quadro atual. A saída do círculo, uma troca para aliado, uma perda de detecção ou um ID duplicado cancelam a seleção imediatamente.
-
-A velocidade controla a cruz amarela da prévia. Ela volta a partir do centro ao trocar de alvo. **A demonstração e o vídeo nunca enviam comandos ao mouse.**
-
-## Detecção em vídeo
-
-Execute **instalar.bat** uma vez e abra **iniciar.bat → Abrir vídeo**. O primeiro uso pode baixar o modelo YOLO11n. O [modelo padrão do COCO](https://docs.ultralytics.com/datasets/detect/coco/) identifica pessoas, sem reconhecer equipes. Pessoas desconhecidas ficam em cinza e só podem ser selecionadas depois da marcação. O HUD rejeita uma marcação ambígua em caixas sobrepostas.
-
-Ao perder um [ID de rastreamento](https://docs.ultralytics.com/modes/track/), o HUD apaga a marcação. Um rastreador pode trocar identidades durante oclusões. O filtro **Ignorar meu personagem** estima o primeiro plano pelo tamanho e pela posição da caixa e pode errar.
-
-Para classificação automática, a V10.1 aceita um detector YOLO próprio em [ONNX](https://docs.ultralytics.com/integrations/onnx/) com metadados de classe e entrada de 640 px. Coloque o arquivo confiável `equipes.onnx` ao lado de `app.py` antes de executar **instalar.bat**. As classes aceitas são `enemy` ou `inimigo` e `ally` ou `aliado`. Outras classes são ignoradas. **Esse modelo de equipes não acompanha o projeto.**
+O HUD aceita um detector YOLO próprio em [ONNX](https://docs.ultralytics.com/integrations/onnx/) com metadados de classe e entrada de 640 px. Coloque o arquivo confiável `equipes.onnx` ao lado de `app.py` antes de executar **instalar.bat**. As classes aceitas são `enemy` ou `inimigo` e `ally` ou `aliado`. Outras classes são ignoradas. **Esse modelo de equipes não acompanha o projeto.**
 
 ## Janela do Windows
 
-A opção **Tela ao vivo** acompanha a área interna da janela ativa intitulada Fortnite. A captura e o círculo usam as mesmas dimensões em pixels, mesmo quando a prévia é menor. O círculo sobre a janela deixa os cliques passarem. Ele aparece em verde quando não há alvo e em amarelo quando há seleção. O ajuste por arraste fica na prévia. F6 e F7 também funcionam com a janela de origem em foco.
+A opção **Tela ao vivo** acompanha a área interna da janela ativa intitulada Fortnite. A captura e o círculo usam as mesmas dimensões em pixels, mesmo quando a prévia é menor. O círculo sobre a janela deixa os cliques passarem. Ele aparece em verde quando não há alvo e em amarelo quando há seleção.
 
-A captura para ao perder o foco ou pausar. O HUD descarta as marcações e os quadros pendentes da sessão anterior. Quadros de tela com mais de 300 ms não permitem seleção. Se o detector estiver lento, pode não haver alvo.
-
-**A câmera é automática durante a captura ao vivo**, inclusive depois de retomar com P. Não há botão separado. Ocultar o círculo só muda a exibição. O HUD calcula o movimento antes de renderizar a prévia e admite uma diferença de até 2 pixels por eixo no centro da janela.
-
-Com o detector padrão, use **F8** para confirmar quem é o adversário. O centro da caixa deve estar dentro do círculo. Quando houver várias pessoas, a cruz precisa estar sobre uma única caixa. O detector de equipes pode identificar adversários sem a marcação manual.
+**A câmera é automática durante a captura ao vivo.** O HUD usa o quadro mais recente disponível e ajusta o movimento ao tempo entre detecções. Perder o foco ou pausar interrompe a captura e descarta a seleção. Quadros com mais de 300 ms não permitem selecionar nem mover.
 
 | Texto do círculo | Significado |
 | --- | --- |
 | AGUARDANDO IMAGEM / QUADRO ATRASADO | Falta uma imagem recente para avaliar o alvo. |
-| SEM DETECÇÃO | Nenhuma detecção válida com ID passou pelos filtros. |
+| SEM DETECÇÃO | Nenhuma detecção válida passou pelos filtros. |
 | FORA DO RAIO | Os centros das caixas estão fora da área. |
-| F8 PARA MARCAR | O HUD aguarda a identificação manual da equipe. |
-| CENTRALIZE UMA PESSOA | A seleção manual está ambígua. |
 | SEM ADVERSÁRIO | Não há adversário elegível entre as equipes identificadas. |
-| ALVO # | O HUD selecionou um ID. Isso não confirma que a câmera do jogo se moveu. |
+| ALVO · … px DO CENTRO | Distância observada entre o centro da caixa e o centro da imagem. O número após # é o ID, quando disponível. |
+| NO CENTRO | A diferença observada é de até 2 pixels em cada eixo. |
+| SEM APROXIMAÇÃO | O mesmo ID ficou a mais de 10 pixels do centro por pelo menos 0,6 s sem reduzir a distância de referência em mais de 2 pixels. |
 | MOVIMENTO RECUSADO | O Windows não aceitou o comando desse quadro. |
 
-O Windows ou o jogo podem recusar os eventos. A sobreposição pode não aparecer em tela cheia exclusiva. A integração não foi validada em partida.
+O indicador mede posições na imagem. Um comando aceito pelo Windows não garante que o jogo mova a câmera. A sobreposição pode não aparecer em tela cheia exclusiva. A integração não foi validada em partida.
 
 ## Testes e atualização
 

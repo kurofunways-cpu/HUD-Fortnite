@@ -1,4 +1,4 @@
-"""HUD V10.1 — círculo ajustável e acompanhamento por ID."""
+"""HUD V10.2 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -9,7 +9,7 @@ from tkinter import filedialog
 
 from circulo import MAXIMO, MINIMO, PADRAO, Area, MiraVisual, Selecao, Vista, limitar
 from fontes import DEMO, MODELO_EQUIPES, Fonte, demonstracao
-from movimento import calcular_passo, mover_relativo
+from movimento import Acompanhamento, mover_relativo
 from tela import Aro, WINDOWS, definir_escala, regiao_ativa, teclas_ativas
 
 FUNDO, PAINEL, BORDA = "#0b111c", "#141f30", "#2a3c53"
@@ -30,7 +30,7 @@ def raio_salvo():
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V10.1  •  Mira circular")
+        root.title("HUD V10.2  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -54,7 +54,7 @@ class HUD:
         self.quadros = 0
         self.percentual = tk.IntVar(value=raio_salvo())
         self.ignorar = tk.BooleanVar(value=True)
-        self.movimento_recusado = False
+        self.camera = Acompanhamento()
         self.ganho = tk.DoubleVar(value=.26)
         self.info = tk.StringVar()
         self.estado = tk.StringVar()
@@ -71,7 +71,7 @@ class HUD:
         if self.root.tk.call("tk", "windowingsystem") == "x11":
             self.canvas.bind("<Button-4>", self._roda)
             self.canvas.bind("<Button-5>", self._roda)
-        for tecla in ("Escape", "p", "P", "F6", "F7", "F8"):
+        for tecla in ("Escape", "p", "P", "F6", "F7"):
             root.bind(f"<KeyPress-{tecla}>", self._local)
         root.protocol("WM_DELETE_WINDOW", self.fechar)
         self._trocar("demo")
@@ -103,7 +103,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  10.1", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  10.2", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("video", "Abrir vídeo"), ("tela", "Tela ao vivo")):
             b = botao(topo, nome, lambda m=modo: self._trocar(m))
@@ -139,8 +139,6 @@ class HUD:
         self.legenda.pack(fill="x", pady=(4, 8))
         self.avatar = opcao(painel, "Ignorar meu personagem", self.ignorar, self._alterou_filtro)
         self.avatar.pack(fill="x")
-        self.limpar = botao(painel, "Limpar marcações", self._limpar)
-        self.limpar.pack(fill="x", pady=(5, 0))
         tk.Frame(painel, bg=BORDA, height=1).pack(fill="x", pady=9)
         texto(painel, "VELOCIDADE DA MIRA", SUAVE, 9, "bold").pack(fill="x")
         self.velocidade = escala(painel, self.ganho, .05, .65, .01)
@@ -171,20 +169,6 @@ class HUD:
     def _pressionar(self, e):
         vista = self.vista
         self.arrastando = vista.na_borda(e.x, e.y)
-        if self.arrastando:
-            return
-        if self.modo == "video":
-            self._marcar(vista.original(e.x, e.y))
-
-    def _marcar(self, ponto=None):
-        marcado = (self.selecao.marcar(*ponto) if ponto is not None
-                   else self.selecao.marcar_no_circulo(self.area))
-        if marcado:
-            self.ultima_mudanca = time.monotonic()
-            self.info.set("Marcação atualizada. Repita a ação para remover.")
-        else:
-            self.info.set("Escolha uma única caixa cinza com ID.")
-        self._desenhar()
 
     def _arrastar(self, e):
         if self.arrastando:
@@ -198,11 +182,6 @@ class HUD:
     def _roda(self, e):
         passo = 1 if e.num == 4 or (e.num != 5 and e.delta > 0) else -1
         self.percentual.set(limitar(self.percentual.get() + passo))
-
-    def _limpar(self):
-        self.selecao.marcados.clear()
-        self.ultima_mudanca = time.monotonic()
-        self._desenhar()
 
     def _alterou_filtro(self):
         self.ultima_mudanca = time.monotonic()
@@ -221,15 +200,19 @@ class HUD:
         elif tecla in ("f6", "f7"):
             passo = 1 if tecla == "f7" else -1
             self.percentual.set(limitar(self.percentual.get() + passo))
-        elif tecla == "f8" and self.ativo and self.modo in ("video", "tela"):
-            if self.modo == "video" or time.monotonic() - self.instante <= VALIDADE_TELA:
-                self._marcar()
 
     def _situacao(self, alvo):
         if alvo is not None:
-            if self.movimento_recusado:
+            nome = f"ALVO #{alvo.id}" if alvo.id is not None else "ALVO"
+            if self.camera.recusado:
                 return "MOVIMENTO RECUSADO"
-            return f"ALVO #{alvo.id}"
+            x, y = alvo.ponto
+            cx, cy = self.area.centro
+            if abs(x-cx) <= 2 and abs(y-cy) <= 2:
+                return f"{nome} · NO CENTRO"
+            if self.camera.sem_progresso and alvo.id == self.camera.identidade:
+                return f"{nome} · SEM APROXIMAÇÃO"
+            return f"{nome} · {round(self.area.distancia(x, y))} px DO CENTRO"
         if not self.instante:
             return "AGUARDANDO IMAGEM"
         if self.atrasado or time.monotonic() - self.instante > VALIDADE_TELA:
@@ -239,10 +222,6 @@ class HUD:
         dentro = [d for d in self.selecao.visiveis if self.area.contem(d.ponto)]
         if not dentro:
             return "FORA DO RAIO"
-        if self.selecao.candidato_f8(self.area):
-            return "F8 PARA MARCAR"
-        if any(d.equipe == "desconhecido" for d in dentro):
-            return "CENTRALIZE UMA PESSOA"
         return "SEM ADVERSÁRIO"
 
     def _exibir_aro(self):
@@ -269,7 +248,7 @@ class HUD:
             self.deteccoes = []
             self.imagem = self.foto = None
             self.instante = 0.
-            self.movimento_recusado = False
+            self.camera.limpar()
             self.ultima_mudanca = time.monotonic()
             self.pressionadas = teclas_ativas() if atual else set()
             if atual:
@@ -297,7 +276,7 @@ class HUD:
         self.regiao = None
         self.ativo = self.arrastando = False
         self.modo = None
-        self.movimento_recusado = False
+        self.camera.limpar()
         self.selecao = Selecao()
         self.deteccoes = []
         self.imagem = self.foto = None
@@ -336,10 +315,8 @@ class HUD:
             self.fonte.thread.start()
             if MODELO_EQUIPES.is_file():
                 legenda = "O modelo local informa a equipe. Somente adversários são elegíveis."
-            elif modo == "tela":
-                legenda = "F8 marca a pessoa no círculo. Se houver várias, centralize uma delas e use F8."
             else:
-                legenda = "Clique em uma caixa cinza para marcar ou desmarcar um adversário."
+                legenda = "Seleção automática de pessoas. O modelo padrão também pode selecionar aliados."
             self.legenda.config(text=legenda)
             self.info.set("Câmera automática com a janela em foco. Esc pausa o HUD."
                           if modo == "tela" else "Carregando o modelo e o vídeo…")
@@ -354,7 +331,6 @@ class HUD:
         self.parar.config(state=rodando)
         ajustavel = "normal" if self.fonte else "disabled"
         self.avatar.config(state=ajustavel)
-        self.limpar.config(state=ajustavel if not MODELO_EQUIPES.is_file() else "disabled")
         self.exibir.config(state="normal" if self.modo == "tela" else "disabled")
         self.velocidade.config(state=rodando)
 
@@ -362,7 +338,7 @@ class HUD:
         if self.modo is None:
             return
         self.ativo = not self.ativo
-        self.movimento_recusado = False
+        self.camera.limpar()
         self.selecao.id_atual = None
         if self.modo == "tela":
             self.aro.ocultar()
@@ -388,22 +364,18 @@ class HUD:
         return self.selecao.escolher(self.area)
 
     def _mover(self):
-        # A câmera acompanha a sessão ao vivo. Só usamos a posição do quadro atual.
-        self.movimento_recusado = False
         if (self.modo != "tela" or not self.ativo or self.arrastando
                 or self.instante <= self.ultima_mudanca):
+            self.camera.limpar()
             return
         alvo = self._alvo()
         if alvo is None or self.regiao is None or self.regiao != regiao_ativa():
+            self.camera.limpar()
             return
-        x, y = alvo.ponto
-        cx, cy = self.area.centro
-        # A tolerância de dois pixels é da janela, independentemente da prévia.
-        ganho = self.ganho.get() * min(1., 960 / self.area.largura)
-        dx, dy = calcular_passo(x-cx, y-cy, ganho=ganho, limite=60, zona_morta=2)
+        dx, dy = self.camera.passo(alvo, self.area, self.instante, self.ganho.get())
         if dx or dy:
-            self.movimento_recusado = not mover_relativo(dx, dy)
-            if self.movimento_recusado:
+            self.camera.recusado = not mover_relativo(dx, dy)
+            if self.camera.recusado:
                 self.info.set("O Windows recusou o movimento deste quadro.")
 
     def _quadro(self, quadro):
@@ -415,13 +387,14 @@ class HUD:
                     or quadro.capturado <= self.instante):
                 return
             if quadro.dimensoes and quadro.dimensoes != (self.regiao.largura, self.regiao.altura):
+                self.camera.limpar()
                 self.selecao = Selecao()
                 self.deteccoes = []
                 self._desenhar()
                 return
-        if self.imagem is None or self.atrasado or self.movimento_recusado:
+        if self.imagem is None or self.atrasado or self.camera.recusado:
             self.atrasado = False
-            self.info.set("Modelo carregado. Somente adversários dentro do raio são selecionados.")
+            self.info.set("Modelo carregado. Seleção automática dentro do círculo.")
         self.instante = quadro.capturado
         self.imagem = quadro.imagem
         self.foto = None
@@ -441,6 +414,7 @@ class HUD:
         self._desenhar()
 
     def _expirar(self):
+        self.camera.limpar()
         self.deteccoes = []
         self.atrasado = True
         self.info.set("Sem quadro recente. Seleção liberada.")
@@ -511,7 +485,8 @@ class HUD:
         cx, cy = v.projetar(*v.area.centro)
         r = v.raio
         alvo = self._alvo()
-        self.estado.set(f"Alvo  #{alvo.id}" if alvo else
+        self.estado.set(f"Alvo  #{alvo.id}" if alvo and alvo.id is not None else
+                        "Alvo" if alvo else
                         "Fonte parada" if not self.modo else
                         "Pausado" if not self.ativo else "Sem alvo")
         self.medida.set(f"{v.area.percentual}%   ·   {round(v.area.raio)} px")
@@ -524,7 +499,7 @@ class HUD:
             x2, y2 = v.projetar(*d.caixa[2:])
             x, y = v.projetar(*d.ponto)
             cor = OURO if d is alvo else AZUL if d.equipe == "aliado" else (
-                ROSA if self.selecao.inimigo(d) else SUAVE)
+                ROSA if d.equipe == "inimigo" else SUAVE)
             if self.modo == "demo":
                 c.create_oval(x1, y1, x2, y2, outline=cor, width=2, fill=PAINEL)
                 c.create_oval(x-5, y-5, x+5, y+5, outline="", fill=cor)
@@ -533,7 +508,8 @@ class HUD:
             else:
                 c.create_rectangle(x1, y1, x2, y2, outline=cor, width=3 if d is alvo else 2)
                 c.create_oval(x-3, y-3, x+3, y+3, fill=cor, outline=FUNDO)
-                c.create_text(x1, max(10, y1-9), text=f"#{d.id}", fill=cor, anchor="w",
+                nome = f"#{d.id}" if d.id is not None else "Detectado"
+                c.create_text(x1, max(10, y1-9), text=nome, fill=cor, anchor="w",
                               font=(FONTE, 10, "bold"))
         for cor, espessura in ((FUNDO, 4), (MENTA, 2)):
             c.create_oval(cx-r, cy-r, cx+r, cy+r, outline=cor, width=espessura)

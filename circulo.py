@@ -7,7 +7,7 @@ from math import exp, hypot, isfinite
 from typing import Literal
 
 MINIMO, PADRAO, MAXIMO = 4, 22, 48
-Equipe = Literal["inimigo", "aliado", "desconhecido"]
+Equipe = Literal["inimigo", "aliado", "pessoa"]
 
 
 def limitar(percentual: float) -> int:
@@ -79,7 +79,7 @@ class Deteccao:
     id: int | None
     caixa: tuple[float, float, float, float]
     confianca: float = 1.0
-    equipe: Equipe = "desconhecido"
+    equipe: Equipe = "pessoa"
 
     @property
     def ponto(self):
@@ -88,7 +88,7 @@ class Deteccao:
 
     def valida(self, area: Area):
         x1, y1, x2, y2 = self.caixa
-        return (self.id is not None and self.id >= 0
+        return ((self.id is None or self.id >= 0)
                 and 0 <= x1 < x2 <= area.largura and 0 <= y1 < y2 <= area.altura
                 and isfinite(self.confianca) and 0 <= self.confianca <= 1)
 
@@ -99,73 +99,35 @@ class Deteccao:
                 and abs(self.ponto[0] - area.largura / 2) < area.largura * .22
                 and y2 > area.altura * .88 and y1 > area.altura * .18)
 
-    def contem(self, x, y):
-        x1, y1, x2, y2 = self.caixa
-        return x1 <= x <= x2 and y1 <= y <= y2
-
 
 class Selecao:
-    """Mantém só o ID, nunca uma posição antiga. Revalida em cada quadro e ajuste."""
+    """A posição sempre vem do quadro atual. Só um ID confirmado tem preferência."""
 
     def __init__(self):
         self.visiveis: list[Deteccao] = []
-        self.marcados: set[int] = set()
         self.id_atual = None
 
     def atualizar(self, deteccoes, area: Area, ignorar_avatar=True):
-        contagem = Counter(d.id for d in deteccoes)
+        contagem = Counter(d.id for d in deteccoes if d.id is not None)
         self.visiveis = [
             d for d in deteccoes
-            if contagem[d.id] == 1 and d.valida(area)
+            if (d.id is None or contagem[d.id] == 1) and d.valida(area)
             and not (ignorar_avatar and d.primeiro_plano(area))
         ]
-        self.marcados.intersection_update(d.id for d in self.visiveis
-                                          if d.equipe == "desconhecido")
         if not any(d.id == self.id_atual and self.elegivel(d, area) for d in self.visiveis):
             self.id_atual = None
 
-    def marcar(self, x, y):
-        candidatos = [d for d in self.visiveis if d.contem(x, y)]
-        if len(candidatos) != 1 or candidatos[0].equipe != "desconhecido":
-            return False
-        return self._alternar_marca(candidatos[0].id)
-
-    def candidato_f8(self, area: Area):
-        """Exige uma escolha inequívoca. Nunca marca alguém fora do raio."""
-        no_centro = [d for d in self.visiveis if d.contem(*area.centro)]
-        if no_centro:
-            if len(no_centro) != 1:
-                return None
-            pessoa = no_centro[0]
-            if pessoa.equipe == "desconhecido" and area.contem(pessoa.ponto):
-                return pessoa
-            return None
-        dentro = [d for d in self.visiveis if area.contem(d.ponto)]
-        if len(dentro) == 1 and dentro[0].equipe == "desconhecido":
-            return dentro[0]
-        return None
-
-    def marcar_no_circulo(self, area: Area):
-        pessoa = self.candidato_f8(area)
-        if pessoa is None:
-            return False
-        return self._alternar_marca(pessoa.id)
-
-    def _alternar_marca(self, identidade):
-        self.marcados.symmetric_difference_update([identidade])
-        if self.id_atual == identidade:
-            self.id_atual = None
-        return True
-
-    def inimigo(self, d):
-        return d.equipe == "inimigo" or (d.equipe == "desconhecido" and d.id in self.marcados)
-
-    def elegivel(self, d, area):
-        return self.inimigo(d) and area.contem(d.ponto)
+    @staticmethod
+    def elegivel(d, area):
+        # O detector genérico identifica pessoas, sem inferir a equipe.
+        # O modelo de equipes usa exclusivamente as classes inimigo e aliado.
+        return d.equipe in ("pessoa", "inimigo") and area.contem(d.ponto)
 
     def escolher(self, area: Area):
         def prioridade(d):
-            return (d.id != self.id_atual, area.distancia(*d.ponto), -d.confianca, d.id)
+            manter = self.id_atual is not None and d.id == self.id_atual
+            return (not manter, area.distancia(*d.ponto), -d.confianca,
+                    d.id if d.id is not None else float("inf"))
 
         alvo = min((d for d in self.visiveis if self.elegivel(d, area)),
                    key=prioridade, default=None)
@@ -187,6 +149,9 @@ class MiraVisual:
         if alvo is None or not area.contem(alvo.ponto):
             self.limpar()
             return None
+        if alvo.id is None:
+            self.limpar()
+            return alvo.ponto
         if self.id != alvo.id or self.ponto is None or not area.contem(self.ponto):
             self.id, self.ponto = alvo.id, area.centro
             self.instante = agora

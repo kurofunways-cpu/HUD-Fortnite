@@ -1,24 +1,22 @@
-HUD V10.1 — MIRA CIRCULAR
+HUD V10.2 — SELEÇÃO AUTOMÁTICA
 
-Se você já usa a V10, feche o HUD e abra atualizar.bat na mesma pasta.
+Se você já usa a V10 ou a V10.1, feche o HUD e abra atualizar.bat na mesma pasta.
 
 1. Em uma instalação nova, extraia o ZIP e use Python 3.11 ou 3.12 com Tk.
 2. Abra iniciar.bat para experimentar a demonstração sem instalar o detector.
-3. Arraste a borda verde ou o ponto à direita do círculo. Também vale usar
-   a roda do mouse, F6 para diminuir ou F7 para aumentar. O raio fica salvo.
-4. Rosa indica adversário. Azul indica aliado. A cruz amarela segue o alvo
-   até o centro dele sair do círculo. Se ninguém for elegível, ela some.
+3. Arraste a borda ou use a roda do mouse. F6 diminui e F7 aumenta o raio.
+4. A seleção acontece assim que o centro de uma caixa entra no círculo.
+   A cruz amarela indica o alvo. A seleção termina se ele sair ou desaparecer.
 5. P pausa ou retoma o HUD. Esc pausa o HUD inteiro.
 
-Em Tela ao vivo, a câmera acompanha o alvo automaticamente, inclusive
-ao retomar. O círculo indica quando falta uma detecção ou o alvo está
-fora do raio. Use F8 para marcar a única pessoa dentro do círculo como
-adversária. Se houver várias, centralize uma antes de usar F8. Ao perder
-o ID, a marcação é apagada. A câmera só acompanha um alvo válido em foco.
+Em Tela ao vivo, a câmera acompanha a seleção automaticamente enquanto
+a janela está em foco. O círculo informa a distância observada até o centro.
+SEM APROXIMAÇÃO indica que o alvo continua distante apesar dos comandos.
+O jogo pode não responder a um movimento aceito pelo Windows.
 
 Para gravações, execute instalar.bat e depois iniciar.bat. Em Abrir vídeo,
-clique na caixa cinza para marcar um adversário. O detector padrão reconhece
-pessoas sem distinguir equipes. O modelo opcional de equipes não está incluso.
+a seleção também é automática. O modelo padrão reconhece pessoas e pode
+selecionar aliados. O modelo opcional de equipes não está incluso.
 
 A demonstração e o vídeo não movem o mouse. A integração com a janela
 do Windows é experimental. A Epic proíbe bots e pode suspender a conta

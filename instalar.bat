@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Instalar HUD V10.1
+title Instalar HUD V10.2
 set "PY_CMD="
 py -3.12 -c "import sys" >nul 2>&1
 if not errorlevel 1 set "PY_CMD=py -3.12"
