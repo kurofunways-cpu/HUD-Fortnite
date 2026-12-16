@@ -184,7 +184,8 @@ class JanelaTest(unittest.TestCase):
         h.percentual = tk.IntVar(tcl, 20)
         h.percentual.trace_add("write", h._redimensionar)
         h.ignorar = tk.BooleanVar(tcl, True)
-        h.controle = tk.BooleanVar(tcl, True)
+        h.movimento_recusado = h.atrasado = False
+        h.quadros = 0
         h.ganho = tk.DoubleVar(tcl, .26)
         h.info, h.estado, h.medida = (tk.StringVar(tcl) for _ in range(3))
         h.modo, h.ativo, h.arrastando = "tela", True, False
@@ -264,14 +265,107 @@ class JanelaTest(unittest.TestCase):
         h._quadro(Quadro(imagem, [objeto(1, 540, 250)], time.monotonic(), JANELA))
         mover.assert_called_once()
 
-    def test_pausa_e_retomada_nao_reativam_controle(self):
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    def test_camera_automatica_ao_retomar_somente_com_quadro_novo(self, mover, foco):
         h = self.h
-        h._controles = Mock()
+        h._controles = h._fundo = Mock()
         h._alternar()
+        h._mover()
         self.assertIsNone(h._alvo())
-        self.assertFalse(h.controle.get())
+        self.assertIsNone(h.fonte.regiao)
         h._alternar()
-        self.assertFalse(h.controle.get())
+        h._mover()
+        mover.assert_not_called()
+        self.assertEqual(h.fonte.regiao, JANELA)
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        h._quadro(Quadro(imagem, [objeto(5, 550, 250)], time.monotonic(), h.regiao))
+        mover.assert_called_once()
+
+    @patch("app.WINDOWS", True)
+    @patch("app.Fonte")
+    @patch("app.teclas_ativas", return_value=set())
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    def test_camera_automatica_no_primeiro_quadro_ao_vivo(self, mover, foco, teclas, fonte):
+        h = self.h
+        h._controles, h._fundo, h.legenda, h.fps = Mock(), Mock(), Mock(), Mock()
+        h._trocar("tela")
+        h._atualizar_janela()
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        h._quadro(Quadro(imagem, [objeto(12, 550, 250)], time.monotonic(), h.regiao))
+        mover.assert_called_once()
+        self.assertFalse(hasattr(h, "controle"))
+        self.assertEqual(h._situacao(h._alvo()), "ALVO #12")
+
+    @patch("app.regiao_ativa")
+    @patch("app.mover_relativo", return_value=True)
+    def test_1920x1200_com_raios_de_156_e_264_pixels(self, mover, foco):
+        h = self.h
+        h.regiao = foco.return_value = Regiao(7, 0, 0, 1920, 1200)
+        h._fundo = Mock()
+        imagem = SimpleNamespace(shape=(600, 960, 3))
+        pessoa = Deteccao(55, (670, 501, 830, 795))
+        def quadro(d):
+            h._quadro(Quadro(imagem, [d], time.monotonic(), h.regiao, (1920, 1200)))
+        h.percentual.set(13)
+        quadro(pessoa)
+        self.assertEqual(h.area.raio, 156)
+        self.assertEqual(h._situacao(h._alvo()), "FORA DO RAIO")
+        h._tecla("f8")
+        self.assertFalse(h.selecao.marcados)
+        h.percentual.set(22)
+        quadro(pessoa)
+        self.assertEqual(h.area.raio, 264)
+        self.assertEqual(h._situacao(h._alvo()), "F8 PARA MARCAR")
+        mover.assert_not_called()
+        h._tecla("f8")
+        quadro(pessoa)
+        self.assertEqual(h._alvo().id, 55)
+        dx, dy = mover.call_args.args
+        self.assertLess(dx, 0)
+        self.assertGreater(dy, 0)
+        quadro(objeto(55, 950, 600, "desconhecido"))
+        self.assertLess(mover.call_args.args[0], 0)
+        self.assertEqual(mover.call_args.args[1], 0)
+        self.assertEqual(mover.call_count, 2)
+        quadro(objeto(55, 959, 600, "desconhecido"))
+        quadro(objeto(55, 680, 600, "desconhecido"))
+        self.assertEqual(mover.call_count, 2)
+        self.assertIsNone(h._alvo())
+
+    def test_f8_ambiguo_ou_aliado_nao_marca(self):
+        h = self.h
+        a, b = [objeto(i, x, 250, "desconhecido") for i, x in [(1, 530), (2, 450)]]
+        for caixas, rotulo in (([], "SEM DETECÇÃO"),
+                               ([a, b], "CENTRALIZE UMA PESSOA"),
+                               ([objeto(3, 505, 250, "aliado")], "SEM ADVERSÁRIO")):
+            h.deteccoes = caixas
+            h._filtrar()
+            h._tecla("f8")
+            self.assertFalse(h.selecao.marcados)
+            self.assertEqual(h._situacao(h._alvo()), rotulo)
+        h.deteccoes = [a, objeto(2, 503, 250, "desconhecido")]
+        h._filtrar()
+        h._tecla("f8")
+        self.assertEqual(h.selecao.marcados, {2})
+
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", side_effect=[False, True])
+    def test_recusa_do_windows_e_informada_sem_desligar_os_proximos_quadros(self, mover, foco):
+        h = self.h
+        h._fundo = Mock()
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        quadro = Quadro(imagem, h.deteccoes, time.monotonic(), h.regiao)
+        h._quadro(quadro)
+        h._exibir_aro()
+        self.assertEqual(h.aro.mostrar.call_args.args[-1], "MOVIMENTO RECUSADO")
+        h._quadro(quadro)
+        mover.assert_called_once()
+        h._quadro(Quadro(imagem, h.deteccoes, time.monotonic(), h.regiao))
+        h._exibir_aro()
+        self.assertEqual(h.aro.mostrar.call_args.args[-1], "ALVO #1")
+        self.assertEqual(mover.call_count, 2)
 
     def test_clique_no_video_em_escala_diferente(self):
         h = self.h
@@ -350,14 +444,12 @@ class JanelaTest(unittest.TestCase):
         h._atualizar_janela()
         h._atualizar_janela()
         self.assertFalse(h.ativo)
-        self.assertFalse(h.controle.get())
         self.assertIsNone(h.fonte.regiao)
         teclas.return_value = set()
         h._atualizar_janela()
         teclas.return_value = {"p"}
         h._atualizar_janela()
         self.assertTrue(h.ativo)
-        self.assertFalse(h.controle.get())
 
     @patch("app.mover_relativo")
     def test_resolucao_incorreta_nao_move(self, mover):
@@ -393,12 +485,15 @@ class JanelaTest(unittest.TestCase):
             h._quadro(quadro)
         mover.assert_called_once()
 
-    def test_erro_do_aro_desliga_controle(self):
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    def test_erro_do_aro_nao_desliga_camera(self, mover, foco):
         h = self.h
         h.aro.mostrar.side_effect = OSError("Janela indisponível")
         h._exibir_aro()
         self.assertFalse(h.mostrar_aro.get())
-        self.assertFalse(h.controle.get())
+        h._mover()
+        mover.assert_called_once()
         h.aro.ocultar.assert_called_once()
 
 
@@ -493,10 +588,10 @@ class TelaTest(unittest.TestCase):
         aro = tela.Aro(Mock())
         aro.janela, aro.canvas = Mock(), Mock()
         with patch("tela.win", create=True) as win:
-            aro.mostrar(JANELA, 20, False, False)
+            aro.mostrar(JANELA, 20, False, "FORA DO RAIO")
             self.assertEqual(win.SetWindowPos.call_args.args[2:6], (-1000, 40, 1000, 500))
             self.assertEqual(aro.canvas.create_oval.call_args.args, (400, 150, 600, 350))
-            aro.mostrar(JANELA, 10, True, False)
+            aro.mostrar(JANELA, 10, True, "ALVO #1")
             self.assertEqual(aro.canvas.create_oval.call_args.args, (450, 200, 550, 300))
             win.SetWindowPos.assert_called_once()
             aro.ocultar()

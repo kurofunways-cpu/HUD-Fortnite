@@ -1,4 +1,4 @@
-"""HUD V10 — círculo ajustável e acompanhamento por ID."""
+"""HUD V10.1 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -30,7 +30,7 @@ def raio_salvo():
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V10  •  Mira circular")
+        root.title("HUD V10.1  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -54,7 +54,7 @@ class HUD:
         self.quadros = 0
         self.percentual = tk.IntVar(value=raio_salvo())
         self.ignorar = tk.BooleanVar(value=True)
-        self.controle = tk.BooleanVar(value=False)
+        self.movimento_recusado = False
         self.ganho = tk.DoubleVar(value=.26)
         self.info = tk.StringVar()
         self.estado = tk.StringVar()
@@ -103,7 +103,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  10", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  10.1", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("video", "Abrir vídeo"), ("tela", "Tela ao vivo")):
             b = botao(topo, nome, lambda m=modo: self._trocar(m))
@@ -147,9 +147,7 @@ class HUD:
         self.velocidade.pack(fill="x", pady=5)
         self.exibir = opcao(painel, "Círculo sobre a janela", self.mostrar_aro, self._exibir_aro)
         self.exibir.pack(fill="x")
-        self.camera = opcao(painel, "Mover câmera", self.controle, self._alterou_controle)
-        self.camera.pack(fill="x")
-        texto(painel, "Esc pausa e desliga o controle.", SUAVE, 9,
+        texto(painel, "Câmera automática no modo ao vivo.", SUAVE, 9,
               wraplength=230, justify="left").pack(fill="x")
         self.canvas = tk.Canvas(corpo, bg="#070d16", highlightthickness=1,
                                 highlightbackground=BORDA, bd=0)
@@ -176,10 +174,12 @@ class HUD:
         if self.arrastando:
             return
         if self.modo == "video":
-            self._marcar(*vista.original(e.x, e.y))
+            self._marcar(vista.original(e.x, e.y))
 
-    def _marcar(self, x, y):
-        if self.selecao.marcar(x, y):
+    def _marcar(self, ponto=None):
+        marcado = (self.selecao.marcar(*ponto) if ponto is not None
+                   else self.selecao.marcar_no_circulo(self.area))
+        if marcado:
             self.ultima_mudanca = time.monotonic()
             self.info.set("Marcação atualizada. Repita a ação para remover.")
         else:
@@ -212,11 +212,6 @@ class HUD:
         self.selecao.atualizar(self.deteccoes, self.area, self.ignorar.get())
         self._desenhar()
 
-    def _alterou_controle(self):
-        self.ultima_mudanca = time.monotonic()
-        self.info.set("Controle experimental. A Epic proíbe automação em partidas. Esc desliga."
-                      if self.controle.get() else "Controle de câmera desligado.")
-
     def _local(self, evento):
         self._tecla(evento.keysym.lower().replace("escape", "esc"))
 
@@ -228,20 +223,40 @@ class HUD:
             self.percentual.set(limitar(self.percentual.get() + passo))
         elif tecla == "f8" and self.ativo and self.modo in ("video", "tela"):
             if self.modo == "video" or time.monotonic() - self.instante <= VALIDADE_TELA:
-                self._marcar(*self.area.centro)
+                self._marcar()
+
+    def _situacao(self, alvo):
+        if alvo is not None:
+            if self.movimento_recusado:
+                return "MOVIMENTO RECUSADO"
+            return f"ALVO #{alvo.id}"
+        if not self.instante:
+            return "AGUARDANDO IMAGEM"
+        if self.atrasado or time.monotonic() - self.instante > VALIDADE_TELA:
+            return "QUADRO ATRASADO"
+        if not self.selecao.visiveis:
+            return "SEM DETECÇÃO"
+        dentro = [d for d in self.selecao.visiveis if self.area.contem(d.ponto)]
+        if not dentro:
+            return "FORA DO RAIO"
+        if self.selecao.candidato_f8(self.area):
+            return "F8 PARA MARCAR"
+        if any(d.equipe == "desconhecido" for d in dentro):
+            return "CENTRALIZE UMA PESSOA"
+        return "SEM ADVERSÁRIO"
 
     def _exibir_aro(self):
         if not (self.mostrar_aro.get() and self.regiao and self.ativo):
             self.aro.ocultar()
             return
         try:
-            self.aro.mostrar(self.regiao, self.percentual.get(), self._alvo() is not None,
-                             self.controle.get())
+            alvo = self._alvo()
+            self.aro.mostrar(self.regiao, self.percentual.get(), alvo is not None,
+                             self._situacao(alvo))
         except (OSError, tk.TclError):
             self.aro.ocultar()
             self.mostrar_aro.set(False)
-            self.controle.set(False)
-            self.info.set("Não foi possível exibir o círculo na janela. Use a prévia.")
+            self.info.set("Círculo indisponível. A câmera continua automática no modo ao vivo.")
 
     def _atualizar_janela(self):
         atual = regiao_ativa()
@@ -254,6 +269,7 @@ class HUD:
             self.deteccoes = []
             self.imagem = self.foto = None
             self.instante = 0.
+            self.movimento_recusado = False
             self.ultima_mudanca = time.monotonic()
             self.pressionadas = teclas_ativas() if atual else set()
             if atual:
@@ -281,7 +297,7 @@ class HUD:
         self.regiao = None
         self.ativo = self.arrastando = False
         self.modo = None
-        self.controle.set(False)
+        self.movimento_recusado = False
         self.selecao = Selecao()
         self.deteccoes = []
         self.imagem = self.foto = None
@@ -299,7 +315,6 @@ class HUD:
             self.info.set("A captura da janela requer Windows. Use a demonstração ou um vídeo.")
             return
         if modo == "video":
-            self.controle.set(False)
             caminho = filedialog.askopenfilename(title="Abrir vídeo", filetypes=[
                 ("Vídeos", "*.mp4 *.mkv *.avi *.mov *.webm"), ("Todos", "*.*")])
             if not caminho:
@@ -322,11 +337,11 @@ class HUD:
             if MODELO_EQUIPES.is_file():
                 legenda = "O modelo local informa a equipe. Somente adversários são elegíveis."
             elif modo == "tela":
-                legenda = "F8 marca ou desmarca uma pessoa sob o centro como adversária."
+                legenda = "F8 marca a pessoa no círculo. Se houver várias, centralize uma delas e use F8."
             else:
                 legenda = "Clique em uma caixa cinza para marcar ou desmarcar um adversário."
             self.legenda.config(text=legenda)
-            self.info.set("Volte à janela do Fortnite. A captura só funciona com ela em foco."
+            self.info.set("Câmera automática com a janela em foco. Esc pausa o HUD."
                           if modo == "tela" else "Carregando o modelo e o vídeo…")
         self._controles()
         self._filtrar()
@@ -340,8 +355,6 @@ class HUD:
         ajustavel = "normal" if self.fonte else "disabled"
         self.avatar.config(state=ajustavel)
         self.limpar.config(state=ajustavel if not MODELO_EQUIPES.is_file() else "disabled")
-        habilitar = self.modo == "tela" and self.ativo and WINDOWS
-        self.camera.config(state="normal" if habilitar else "disabled")
         self.exibir.config(state="normal" if self.modo == "tela" else "disabled")
         self.velocidade.config(state=rodando)
 
@@ -349,7 +362,7 @@ class HUD:
         if self.modo is None:
             return
         self.ativo = not self.ativo
-        self.controle.set(False)
+        self.movimento_recusado = False
         self.selecao.id_atual = None
         if self.modo == "tela":
             self.aro.ocultar()
@@ -363,8 +376,7 @@ class HUD:
             self.instante = 0.
             self.imagem = self.foto = None
         self.ultima_mudanca = time.monotonic()
-        self.info.set("Seleção retomada. Controle desligado." if self.ativo
-                      else "Seleção pausada. P retoma a seleção.")
+        self.info.set("HUD retomado." if self.ativo else "HUD pausado. P retoma.")
         self._controles()
         self._desenhar()
 
@@ -376,22 +388,23 @@ class HUD:
         return self.selecao.escolher(self.area)
 
     def _mover(self):
-        # Só um quadro novo e confirmado pode chegar ao controle experimental da V8.
-        if (self.modo != "tela" or not self.ativo or not self.controle.get()
-                or self.arrastando or self.instante <= self.ultima_mudanca
-                or time.monotonic() - self.instante > VALIDADE_TELA):
+        # A câmera acompanha a sessão ao vivo. Só usamos a posição do quadro atual.
+        self.movimento_recusado = False
+        if (self.modo != "tela" or not self.ativo or self.arrastando
+                or self.instante <= self.ultima_mudanca):
             return
         alvo = self._alvo()
         if alvo is None or self.regiao is None or self.regiao != regiao_ativa():
             return
         x, y = alvo.ponto
         cx, cy = self.area.centro
-        escala = min(1., 960 / self.area.largura)
-        dx, dy = calcular_passo((x-cx)*escala, (y-cy)*escala, ganho=self.ganho.get(),
-                                limite=60, zona_morta=6)
-        if (dx or dy) and not mover_relativo(dx, dy):
-            self.controle.set(False)
-            self.info.set("O Windows recusou o movimento. Controle desligado.")
+        # A tolerância de dois pixels é da janela, independentemente da prévia.
+        ganho = self.ganho.get() * min(1., 960 / self.area.largura)
+        dx, dy = calcular_passo(x-cx, y-cy, ganho=ganho, limite=60, zona_morta=2)
+        if dx or dy:
+            self.movimento_recusado = not mover_relativo(dx, dy)
+            if self.movimento_recusado:
+                self.info.set("O Windows recusou o movimento deste quadro.")
 
     def _quadro(self, quadro):
         if isinstance(quadro, str):
@@ -406,7 +419,7 @@ class HUD:
                 self.deteccoes = []
                 self._desenhar()
                 return
-        if self.imagem is None or self.atrasado:
+        if self.imagem is None or self.atrasado or self.movimento_recusado:
             self.atrasado = False
             self.info.set("Modelo carregado. Somente adversários dentro do raio são selecionados.")
         self.instante = quadro.capturado
@@ -422,8 +435,10 @@ class HUD:
         if self.modo == "tela" and time.monotonic() - self.instante > VALIDADE_TELA:
             self._expirar()
             return
-        self._filtrar()
+        # Não atrasar o controle com a conversão e a pintura da prévia.
+        self.selecao.atualizar(self.deteccoes, self.area, self.ignorar.get())
         self._mover()
+        self._desenhar()
 
     def _expirar(self):
         self.deteccoes = []

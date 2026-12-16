@@ -1,8 +1,10 @@
-# HUD V10 · Mira circular
+# HUD V10.1 · Mira circular
 
-[Baixar a V10 para Windows](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v10-mira-circular.zip)
+[Baixar a V10.1 para Windows](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v10-mira-circular.zip)
 
-Extraia o ZIP em uma pasta nova. Com Python 3.11 ou 3.12 de 64 bits e Tk instalados, abra **iniciar.bat**. A demonstração roda sem instalar o detector, baixar modelos ou movimentar o mouse.
+Se você tem a V10, feche o HUD e execute **atualizar.bat** na pasta atual. Depois abra **iniciar.bat**. Não é necessário reinstalar as dependências. O raio salvo continua valendo.
+
+Para uma instalação nova, extraia o ZIP em uma pasta nova. Com Python 3.11 ou 3.12 de 64 bits e Tk instalados, abra **iniciar.bat**. A demonstração roda sem instalar o detector, baixar modelos ou movimentar o mouse.
 
 **Atenção** — a [Epic proíbe trapaças e automações](https://legal.epicgames.com/epicgames/tos?lang=pt-BR). Até a presença de software de trapaça no dispositivo pode resultar em suspensão ou encerramento da conta. Para avaliar a lógica, use a demonstração ou uma gravação em ambiente separado.
 
@@ -15,10 +17,10 @@ Extraia o ZIP em uma pasta nova. Com Python 3.11 ou 3.12 de 64 bits e Tk instala
 | Comando | Efeito |
 | --- | --- |
 | F6 / F7 | Reduz / aumenta o raio em um ponto percentual |
-| P | Pausa ou retoma a seleção, com o controle de câmera desligado |
-| Esc | Pausa e desliga o controle de câmera |
+| P | Pausa ou retoma o HUD, inclusive a câmera no modo ao vivo |
+| Esc | Pausa o HUD inteiro |
 | Clique em uma caixa cinza no vídeo | Marca ou desmarca um adversário |
-| F8 | Marca ou desmarca uma única pessoa sob a cruz central |
+| F8 | Marca ou desmarca a única pessoa no círculo. Com várias pessoas, centralize uma delas |
 
 ## Como a seleção funciona
 
@@ -34,7 +36,7 @@ Execute **instalar.bat** uma vez e abra **iniciar.bat → Abrir vídeo**. O prim
 
 Ao perder um [ID de rastreamento](https://docs.ultralytics.com/modes/track/), o HUD apaga a marcação. Um rastreador pode trocar identidades durante oclusões. O filtro **Ignorar meu personagem** estima o primeiro plano pelo tamanho e pela posição da caixa e pode errar.
 
-Para classificação automática, a V10 aceita um detector YOLO próprio em [ONNX](https://docs.ultralytics.com/integrations/onnx/) com metadados de classe e entrada de 640 px. Coloque o arquivo confiável `equipes.onnx` ao lado de `app.py` antes de executar **instalar.bat**. As classes aceitas são `enemy` ou `inimigo` e `ally` ou `aliado`. Outras classes são ignoradas. **Esse modelo de equipes não acompanha o projeto.**
+Para classificação automática, a V10.1 aceita um detector YOLO próprio em [ONNX](https://docs.ultralytics.com/integrations/onnx/) com metadados de classe e entrada de 640 px. Coloque o arquivo confiável `equipes.onnx` ao lado de `app.py` antes de executar **instalar.bat**. As classes aceitas são `enemy` ou `inimigo` e `ally` ou `aliado`. Outras classes são ignoradas. **Esse modelo de equipes não acompanha o projeto.**
 
 ## Janela do Windows
 
@@ -42,7 +44,22 @@ A opção **Tela ao vivo** acompanha a área interna da janela ativa intitulada 
 
 A captura para ao perder o foco ou pausar. O HUD descarta as marcações e os quadros pendentes da sessão anterior. Quadros de tela com mais de 300 ms não permitem seleção. Se o detector estiver lento, pode não haver alvo.
 
-O controle experimental da câmera começa desligado. O Windows ou o jogo podem recusar os eventos. A sobreposição pode não aparecer em tela cheia exclusiva. A integração não foi validada em partida.
+**A câmera é automática durante a captura ao vivo**, inclusive depois de retomar com P. Não há botão separado. Ocultar o círculo só muda a exibição. O HUD calcula o movimento antes de renderizar a prévia e admite uma diferença de até 2 pixels por eixo no centro da janela.
+
+Com o detector padrão, use **F8** para confirmar quem é o adversário. O centro da caixa deve estar dentro do círculo. Quando houver várias pessoas, a cruz precisa estar sobre uma única caixa. O detector de equipes pode identificar adversários sem a marcação manual.
+
+| Texto do círculo | Significado |
+| --- | --- |
+| AGUARDANDO IMAGEM / QUADRO ATRASADO | Falta uma imagem recente para avaliar o alvo. |
+| SEM DETECÇÃO | Nenhuma detecção válida com ID passou pelos filtros. |
+| FORA DO RAIO | Os centros das caixas estão fora da área. |
+| F8 PARA MARCAR | O HUD aguarda a identificação manual da equipe. |
+| CENTRALIZE UMA PESSOA | A seleção manual está ambígua. |
+| SEM ADVERSÁRIO | Não há adversário elegível entre as equipes identificadas. |
+| ALVO # | O HUD selecionou um ID. Isso não confirma que a câmera do jogo se moveu. |
+| MOVIMENTO RECUSADO | O Windows não aceitou o comando desse quadro. |
+
+O Windows ou o jogo podem recusar os eventos. A sobreposição pode não aparecer em tela cheia exclusiva. A integração não foi validada em partida.
 
 ## Testes e atualização
 

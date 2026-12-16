@@ -96,8 +96,8 @@ class Aro:
             self.janela.withdraw()
         self.ultimo = None
 
-    def mostrar(self, regiao, percentual, selecionado, controle):
-        dados = (regiao, percentual, selecionado, controle)
+    def mostrar(self, regiao, percentual, selecionado, situacao):
+        dados = (regiao, percentual, selecionado, situacao)
         if self.ultimo == dados:
             return
         if self.janela is None:
@@ -117,9 +117,7 @@ class Aro:
         cor = "#ffda79" if selecionado else "#57e7c2"
         for tinta, largura in (("#101925", 4), (cor, 2)):
             c.create_oval(cx-r, cy-r, cx+r, cy+r, outline=tinta, width=largura)
-        legenda = f"{round(r)} px" + ("    •    ALVO" if selecionado else "")
-        if controle:
-            legenda += "    •    CONTROLE"
+        legenda = f"{round(r)} px    •    {situacao}"
         y = max(11, cy-r-15)
         for deslocamento, tinta in ((1, "#101925"), (0, cor)):
             c.create_text(cx, y+deslocamento, text=legenda, fill=tinta,

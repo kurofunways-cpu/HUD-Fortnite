@@ -128,7 +128,30 @@ class Selecao:
         candidatos = [d for d in self.visiveis if d.contem(x, y)]
         if len(candidatos) != 1 or candidatos[0].equipe != "desconhecido":
             return False
-        identidade = candidatos[0].id
+        return self._alternar_marca(candidatos[0].id)
+
+    def candidato_f8(self, area: Area):
+        """Exige uma escolha inequívoca. Nunca marca alguém fora do raio."""
+        no_centro = [d for d in self.visiveis if d.contem(*area.centro)]
+        if no_centro:
+            if len(no_centro) != 1:
+                return None
+            pessoa = no_centro[0]
+            if pessoa.equipe == "desconhecido" and area.contem(pessoa.ponto):
+                return pessoa
+            return None
+        dentro = [d for d in self.visiveis if area.contem(d.ponto)]
+        if len(dentro) == 1 and dentro[0].equipe == "desconhecido":
+            return dentro[0]
+        return None
+
+    def marcar_no_circulo(self, area: Area):
+        pessoa = self.candidato_f8(area)
+        if pessoa is None:
+            return False
+        return self._alternar_marca(pessoa.id)
+
+    def _alternar_marca(self, identidade):
         self.marcados.symmetric_difference_update([identidade])
         if self.id_atual == identidade:
             self.id_atual = None
