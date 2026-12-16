@@ -1,6 +1,6 @@
-HUD V10.2 — SELEÇÃO AUTOMÁTICA
+HUD V10.3 — SELEÇÃO AUTOMÁTICA
 
-Se você já usa a V10 ou a V10.1, feche o HUD e abra atualizar.bat na mesma pasta.
+Se você já usa uma versão da V10, feche o HUD e abra atualizar.bat na mesma pasta.
 
 1. Em uma instalação nova, extraia o ZIP e use Python 3.11 ou 3.12 com Tk.
 2. Abra iniciar.bat para experimentar a demonstração sem instalar o detector.
@@ -11,6 +11,8 @@ Se você já usa a V10 ou a V10.1, feche o HUD e abra atualizar.bat na mesma pas
 
 Em Tela ao vivo, a câmera acompanha a seleção automaticamente enquanto
 a janela está em foco. O círculo informa a distância observada até o centro.
+SEM CONFIRMAÇÃO indica que o alvo não pôde ser localizado na imagem atual.
+DETECTOR ATRASADO indica que a análise do YOLO passou de 280 ms.
 SEM APROXIMAÇÃO indica que o alvo continua distante apesar dos comandos.
 O jogo pode não responder a um movimento aceito pelo Windows.
 

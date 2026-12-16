@@ -5,11 +5,11 @@ import math
 import queue
 import time
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import Event, Thread
 
-from circulo import Deteccao
+from circulo import Area, Deteccao, Selecao
 from tela import Regiao, regiao_ativa
 
 DEMO = (960, 540)
@@ -54,6 +54,170 @@ class Quadro:
     capturado: float
     regiao: Regiao | None = None
     dimensoes: tuple[int, int] | None = None
+    aviso: str = ""
+    atraso_ms: int | None = None
+
+
+def substituir(fila, item):
+    """Fila unitária com um único produtor. Nunca acumula trabalho atrasado."""
+    try:
+        fila.get_nowait()
+    except queue.Empty:
+        pass
+    fila.put_nowait(item)
+
+
+@dataclass
+class Referencia:
+    objeto: Deteccao
+    instante: float
+    recorte: object
+    origem: tuple[int, int]
+    posicao: tuple[int, int]
+    confirmada: bool = False
+
+    @classmethod
+    def criar(cls, d, quadro):
+        h, w = quadro.imagem.shape[:2]
+        sx, sy = w / quadro.dimensoes[0], h / quadro.dimensoes[1]
+        x1, y1, x2, y2 = d.caixa
+        # A região interna evita trazer junto a maior parte do cenário.
+        largura, altura = x2-x1, y2-y1
+        x, y = round((x1+.19*largura)*sx), round((y1+.13*altura)*sy)
+        fim_x, fim_y = round((x2-.19*largura)*sx), round((y1+.46*altura)*sy)
+        recorte = quadro.imagem[y:fim_y, x:fim_x]
+        if min(recorte.shape[:2]) < 7 or recorte.std(axis=(0, 1)).max() < 5:
+            return None
+        return cls(d, quadro.capturado, recorte.copy(), (x, y), (x, y))
+
+    def localizar(self, quadro, cv2, minimo):
+        """Busca na imagem atual. Uma falha nunca devolve a última posição."""
+        import numpy as np
+        imagem = quadro.imagem
+        h, w = imagem.shape[:2]
+        th, tw = self.recorte.shape[:2]
+        x, y = self.posicao
+        margem = max(32, round(w * (.22 if not self.confirmada else .11)))
+        inicio_x, inicio_y = max(0, x-margem), max(0, y-margem)
+        janela = imagem[inicio_y:y+th+margem, inicio_x:x+tw+margem]
+        if janela.shape[0] < th or janela.shape[1] < tw:
+            return None
+
+        # Busca ampla em resolução reduzida, seguida de uma verificação
+        # em cores só na vizinhança do melhor candidato.
+        passo = min(3, max(1, min(th, tw)//10))
+        def reduzir(a):
+            cinza = cv2.cvtColor(a, cv2.COLOR_BGR2GRAY)
+            if passo == 1:
+                return cinza
+            return cv2.resize(cinza, (a.shape[1]//passo, a.shape[0]//passo),
+                              interpolation=cv2.INTER_AREA)
+
+        mapa = cv2.matchTemplate(reduzir(janela), reduzir(self.recorte), cv2.TM_CCOEFF_NORMED)
+        py, px = np.unravel_index(mapa.argmax(), mapa.shape)
+        melhor = float(mapa[py, px])
+        if not math.isfinite(melhor) or melhor < minimo - .17:
+            return None
+        # Dois máximos distantes e quase iguais tornam a ligação ambígua.
+        mx, my = max(2, tw//(2*passo)), max(2, th//(2*passo))
+        mapa[max(0, py-my):py+my+1, max(0, px-mx):px+mx+1] = -1
+        if float(mapa.max()) > melhor - .055:
+            return None
+        x, y = inicio_x + int(px)*passo, inicio_y + int(py)*passo
+        folga = 2*passo+1
+        l, t = max(0, x-folga), max(0, y-folga)
+        detalhe = imagem[t:y+th+folga, l:x+tw+folga]
+        if detalhe.shape[0] < th or detalhe.shape[1] < tw:
+            return None
+        mapa = cv2.matchTemplate(detalhe, self.recorte, cv2.TM_CCOEFF_NORMED)
+        py, px = np.unravel_index(mapa.argmax(), mapa.shape)
+        score = float(mapa[py, px])
+        if not math.isfinite(score) or score < minimo:
+            return None
+        novo = l + int(px), t + int(py)
+        self.confirmada = True
+        dx = (novo[0] - self.origem[0]) * quadro.dimensoes[0] / w
+        dy = (novo[1] - self.origem[1]) * quadro.dimensoes[1] / h
+        l, t, r, b = self.objeto.caixa
+        self.posicao = novo
+        return replace(self.objeto, caixa=(l+dx, t+dy, r+dx, b+dy))
+
+
+class ConfirmacaoVisual:
+    """Confirma medições no quadro mais novo, entre duas inferências do YOLO."""
+
+    VALIDADE = .28
+
+    def __init__(self):
+        self.referencias = []
+        self.sessao = None
+        self.ultimo = None
+        self.atraso_ms = None
+
+    def medir(self, atual, resultado, cv2, ignorar_avatar=True, alvo_id=None):
+        if self.sessao is not atual.regiao:
+            self.sessao = atual.regiao
+            self.referencias = []
+            self.ultimo = self.atraso_ms = None
+        if resultado is not None and (resultado.regiao is not atual.regiao
+                or resultado.dimensoes != atual.dimensoes
+                or resultado.capturado > atual.capturado
+                or (self.ultimo is not None and resultado.capturado <= self.ultimo)):
+            resultado = None
+        area = Area(*atual.dimensoes)
+        self.referencias = [r for r in self.referencias
+                            if 0 <= atual.capturado-r.instante <= self.VALIDADE]
+        diretos = []
+        if resultado is not None:
+            self.ultimo = resultado.capturado
+            atraso = atual.capturado - self.ultimo
+            self.atraso_ms = round(atraso * 1000)
+            filtro = Selecao()
+            filtro.atualizar(resultado.deteccoes, area, ignorar_avatar)
+            anteriores = {(r.objeto.id, r.objeto.equipe) for r in self.referencias
+                          if r.confirmada and r.objeto.id is not None}
+            # Não iniciar uma seleção usando só uma observação fraca.
+            candidatos = [d for d in filtro.visiveis if d.confianca >= .25 or
+                           (d.confianca >= .10 and (d.id, d.equipe) in anteriores)]
+            candidatos.sort(key=lambda d: (alvo_id is not None and d.id != alvo_id,
+                                            area.distancia(*d.ponto)))
+            # Uma falha do detector não apaga o candidato confirmado, mesmo
+            # se o detector encontrar outra pessoa em outro ponto da imagem.
+            if resultado.deteccoes:
+                ids = {d.id for d in resultado.deteccoes}
+                self.referencias = [r for r in self.referencias if r.confirmada
+                                    and r.objeto.id == alvo_id and alvo_id is not None
+                                    and alvo_id not in ids]
+            if atraso <= self.VALIDADE:
+                for d in candidatos[:4-len(self.referencias)]:
+                    ref = Referencia.criar(d, resultado)
+                    if ref is not None:
+                        self.referencias.append(ref)
+                    elif atraso <= .045:
+                        # Caixa pequena ou plana. Uma única medição direta e recente.
+                        diretos.append(d)
+
+        visiveis = list(diretos)
+        # Com uma identidade nova ou classe de aliado na mesma posição,
+        # a detecção atual tem precedência sobre qualquer referência anterior.
+        for ref in sorted(self.referencias, key=lambda r: r.instante, reverse=True):
+            antiga = ref.instante != self.ultimo
+            d = ref.localizar(atual, cv2, .78 if antiga else .68)
+            if d is None or not d.valida(area):
+                continue
+            x, y = d.ponto
+            if antiga and any(v.caixa[0] <= x <= v.caixa[2] and
+                              v.caixa[1] <= y <= v.caixa[3] for v in visiveis):
+                continue
+            visiveis.append(d)
+        aviso = ""
+        if self.ultimo is None:
+            aviso = "AGUARDANDO DETECTOR"
+        elif atual.capturado - self.ultimo > self.VALIDADE:
+            aviso = "DETECTOR ATRASADO"
+        elif not visiveis and self.referencias:
+            aviso = "SEM CONFIRMAÇÃO"
+        return replace(atual, deteccoes=visiveis, aviso=aviso, atraso_ms=self.atraso_ms)
 
 
 class Fonte:
@@ -62,6 +226,8 @@ class Fonte:
     def __init__(self, caminho=None):
         self.caminho = caminho
         self.regiao = None
+        self.ignorar_avatar = True
+        self.alvo_id = None
         self.fim = Event()
         self.fila = queue.Queue(maxsize=1)
         self.thread = Thread(target=self._executar, daemon=True)
@@ -72,11 +238,7 @@ class Fonte:
         if self.caminho is None and isinstance(item, Quadro):
             if self.fim.is_set() or item.regiao is not self.regiao:
                 return
-            try:
-                self.fila.get_nowait()
-            except queue.Empty:
-                pass
-            self.fila.put_nowait(item)
+            substituir(self.fila, item)
             return
         while not self.fim.is_set():
             try:
@@ -106,40 +268,85 @@ class Fonte:
             classes = {0: "pessoa"}  # COCO 0 indica pessoa, sem equipe.
             dispositivo, tamanho = (0 if torch.cuda.is_available() else "cpu"), 512
 
-        with ExitStack() as recursos:
-            if self.caminho:
-                video = cv2.VideoCapture(self.caminho)
-                recursos.callback(video.release)
-                if not video.isOpened():
-                    raise RuntimeError("Não foi possível abrir o vídeo.")
-                fps = video.get(cv2.CAP_PROP_FPS)
-                intervalo = 1 / fps if 1 <= fps <= 240 else 1 / 30
-            else:
-                import mss
-                import numpy as np
-                tela = recursos.enter_context(mss.mss())
-                intervalo = 1 / 30
+        def detectar(imagem, limite):
+            resultado = modelo.track(imagem, persist=True, tracker="botsort.yaml",
+                                     classes=list(classes), conf=limite, imgsz=tamanho,
+                                     verbose=False, device=dispositivo)[0]
+            return extrair(resultado, classes)
 
+        if not self.caminho:
+            self._tela(cv2, detectar)
+            return
+        with ExitStack() as recursos:
+            video = cv2.VideoCapture(self.caminho)
+            recursos.callback(video.release)
+            if not video.isOpened():
+                raise RuntimeError("Não foi possível abrir o vídeo.")
+            fps = video.get(cv2.CAP_PROP_FPS)
+            intervalo = 1 / fps if 1 <= fps <= 240 else 1 / 30
             while not self.fim.is_set():
-                regiao = self.regiao
-                if not self.caminho and (regiao is None or regiao != regiao_ativa()):
-                    self.fim.wait(.04)
-                    continue
                 inicio = time.monotonic()
-                if self.caminho:
-                    ok, imagem = video.read()
-                    if not ok:
-                        return
-                else:
-                    imagem = cv2.cvtColor(np.asarray(tela.grab(regiao.captura())), cv2.COLOR_BGRA2BGR)
-                # As caixas do detector voltam nas coordenadas originais. A prévia
-                # pode ser reduzida depois, sem mudar o raio em pixels da janela.
+                ok, imagem = video.read()
+                if not ok:
+                    return
                 h, w = imagem.shape[:2]
-                resultado = modelo.track(imagem, persist=True, tracker="botsort.yaml",
-                                         classes=list(classes), conf=.25, imgsz=tamanho,
-                                         verbose=False, device=dispositivo)[0]
-                if w > 960:
-                    imagem = cv2.resize(imagem, (960, max(1, round(h * 960 / w))))
-                self.enviar(Quadro(imagem, extrair(resultado, classes), inicio,
-                                   regiao, (w, h)))
+                deteccoes = detectar(imagem, .25)
+                self.enviar(Quadro(self._previa(imagem, cv2), deteccoes, inicio, None, (w, h)))
                 self.fim.wait(max(0, intervalo - (time.monotonic() - inicio)))
+
+    @staticmethod
+    def _previa(imagem, cv2):
+        h, w = imagem.shape[:2]
+        if w <= 960:
+            return imagem
+        return cv2.resize(imagem, (960, max(1, round(h * 960 / w))))
+
+    def _tela(self, cv2, detectar):
+        import mss
+        import numpy as np
+
+        entrada, saida = queue.Queue(maxsize=1), queue.Queue(maxsize=1)
+        encerrado = Event()
+
+        def inferir():
+            while not encerrado.is_set() and not self.fim.is_set():
+                try:
+                    imagem, quadro = entrada.get(timeout=.1)
+                except queue.Empty:
+                    continue
+                if quadro.regiao is not self.regiao:
+                    continue
+                try:
+                    deteccoes = detectar(imagem, .10)
+                except Exception as erro:
+                    substituir(saida, erro)
+                    return
+                if quadro.regiao is self.regiao:
+                    substituir(saida, replace(quadro, deteccoes=deteccoes))
+
+        visual = ConfirmacaoVisual()
+        Thread(target=inferir, daemon=True).start()
+        try:
+            with mss.mss() as tela:
+                while not self.fim.is_set():
+                    regiao = self.regiao
+                    if regiao is None or regiao != regiao_ativa():
+                        self.fim.wait(.04)
+                        continue
+                    inicio = time.monotonic()
+                    imagem = cv2.cvtColor(np.asarray(tela.grab(regiao.captura())), cv2.COLOR_BGRA2BGR)
+                    h, w = imagem.shape[:2]
+                    if regiao is not self.regiao or (w, h) != (regiao.largura, regiao.altura):
+                        continue
+                    atual = Quadro(self._previa(imagem, cv2), [], inicio, regiao, (w, h))
+                    try:
+                        resultado = saida.get_nowait()
+                    except queue.Empty:
+                        resultado = None
+                    if isinstance(resultado, Exception):
+                        raise resultado
+                    substituir(entrada, (imagem, atual))
+                    self.enviar(visual.medir(atual, resultado, cv2, self.ignorar_avatar, self.alvo_id))
+                    self.fim.wait(max(0, 1/60 - (time.monotonic()-inicio)))
+        finally:
+            encerrado.set()

@@ -11,7 +11,13 @@ import tela
 from movimento import Acompanhamento
 from tela import Regiao
 from circulo import MAXIMO, MINIMO, Area, Deteccao, MiraVisual, Selecao, Vista
-from fontes import Fonte, Quadro, classes_de_equipes, demonstracao, extrair
+from fontes import ConfirmacaoVisual, Fonte, Quadro, classes_de_equipes, demonstracao, extrair
+
+try:
+    import cv2
+    import numpy as np
+except ImportError:
+    cv2 = None
 
 
 def objeto(i, x, y, equipe="inimigo", conf=.9):
@@ -152,15 +158,18 @@ class FontesTest(unittest.TestCase):
 
         def receber(quadro):
             quadros.append(quadro)
-            fonte.fim.set()
+            if quadro.atraso_ms is not None or len(quadros) >= 30:
+                fonte.fim.set()
 
         fonte.enviar = receber
         with patch.dict("sys.modules", modulos):
             fonte._ler()
         captura = modulos["mss"].mss.return_value.__enter__.return_value
-        captura.grab.assert_called_once_with(fonte.regiao.captura())
+        captura.grab.assert_called_with(fonte.regiao.captura())
+        self.assertIsNotNone(quadros[-1].atraso_ms)
+        self.assertEqual(detector.track.call_args.kwargs["conf"], .10)
         self.assertIs(detector.track.call_args.args[0], cv2.cvtColor.return_value)
-        cv2.resize.assert_called_once_with(cv2.cvtColor.return_value, (960, 540))
+        cv2.resize.assert_called_with(cv2.cvtColor.return_value, (960, 540))
         self.assertIs(quadros[0].regiao, fonte.regiao)
         self.assertEqual(quadros[0].dimensoes, (1600, 900))
         self.assertIs(quadros[0].imagem, cv2.resize.return_value)
@@ -178,6 +187,99 @@ class FontesTest(unittest.TestCase):
 JANELA = Regiao(7, -1000, 40, 1000, 500)
 
 
+@unittest.skipIf(cv2 is None, "Requer as dependências de vídeo do projeto.")
+class VisualTest(unittest.TestCase):
+    def setUp(self):
+        self.cv = ConfirmacaoVisual()
+        self.regiao = Regiao(7, 0, 0, 1280, 720)
+        self.caixa = Deteccao(3, (440, 220, 560, 500), .89)
+        rng = np.random.default_rng(42)
+        # Textura fixa em uma pessoa simulada. A prévia tem metade da resolução.
+        self.textura = rng.integers(30, 230, size=(35, 15, 3), dtype=np.uint8)
+        self.textura = self.textura.repeat(4, axis=0).repeat(4, axis=1)
+        self.base = self.quadro(0, [self.caixa])
+
+    def quadro(self, t, deteccoes=(), x=0, y=0, vazio=False, duplo=False):
+        imagem = np.full((360, 640, 3), 24, dtype=np.uint8)
+        if not vazio:
+            imagem[110+y:250+y, 220+x:280+x] = self.textura
+            if duplo:
+                imagem[110:250, 320:380] = self.textura
+        return Quadro(imagem, list(deteccoes), t, self.regiao, (1280, 720))
+
+    def medir(self, atual, ref=None):
+        return self.cv.medir(atual, ref, cv2, alvo_id=3)
+
+    def test_movimento_manual_e_mudanca_de_sentido(self):
+        for i, x in enumerate([99, 60, 25, -14, -60, -8, 24]):
+            q = self.medir(self.quadro(.04+.02*i, x=x, y=-8), self.base if i == 0 else None)
+            self.assertEqual(len(q.deteccoes), 1)
+            self.assertEqual(q.deteccoes[0].ponto, (500+2*x, 344))
+            self.assertEqual(q.deteccoes[0].id, 3)
+
+    def test_perda_breve_com_imagem_confirmada_e_limite_temporal(self):
+        self.medir(self.quadro(.03), self.base)
+        falha = self.quadro(.07)
+        q = self.medir(self.quadro(.11, x=20), falha)
+        self.assertEqual(q.deteccoes[0].ponto, (540, 360))
+        self.assertEqual(self.medir(self.quadro(.281)).deteccoes, [])
+
+    def test_sem_evidencia_visual_nao_reutiliza_posicao(self):
+        self.medir(self.quadro(.03), self.base)
+        q = self.medir(self.quadro(.08, vazio=True))
+        self.assertEqual(q.deteccoes, [])
+        self.assertEqual(q.aviso, "SEM CONFIRMAÇÃO")
+        self.assertEqual(self.medir(self.quadro(.11, x=6)).deteccoes[0].ponto, (512, 360))
+
+    def test_segundo_pico_ambiguo_nao_move(self):
+        self.assertEqual(self.medir(self.quadro(.06, duplo=True), self.base).deteccoes, [])
+
+    def test_confirmacao_fraca_nao_inicia_outro_id(self):
+        fraca = Deteccao(3, self.caixa.caixa, .14)
+        self.assertEqual(self.medir(self.quadro(.02), self.quadro(0, [fraca])).deteccoes, [])
+        self.medir(self.quadro(.06), self.quadro(.04, [self.caixa]))
+        q = self.medir(self.quadro(.12, x=8), self.quadro(.1, [fraca]))
+        self.assertEqual(q.deteccoes[0].confianca, .14)
+        self.assertEqual(q.deteccoes[0].ponto, (516, 360))
+
+    def test_deteccao_de_outra_pessoa_nao_apaga_referencia_visivel(self):
+        self.medir(self.quadro(.03), self.base)
+        outra = Deteccao(11, (825, 80, 935, 210))
+        q = self.medir(self.quadro(.12, x=10), self.quadro(.05, [outra]))
+        self.assertEqual([d.id for d in q.deteccoes], [3])
+
+    def test_aliado_cancela_id_e_referencia(self):
+        self.medir(self.quadro(.04), self.base)
+        aliado = Deteccao(3, self.caixa.caixa, .85, "aliado")
+        q = self.medir(self.quadro(.1), self.quadro(.08, [aliado]))
+        s = Selecao()
+        area = Area(*q.dimensoes)
+        s.atualizar(q.deteccoes, area)
+        self.assertIsNone(s.escolher(area))
+
+    def test_sem_movimento_fora_da_area_apos_correcao_visual(self):
+        q = self.medir(self.quadro(.05, x=-80), self.base)
+        s = Selecao()
+        area = Area(*q.dimensoes)
+        self.assertTrue(area.contem(self.caixa.ponto))
+        self.assertFalse(area.contem(q.deteccoes[0].ponto))
+        s.atualizar(q.deteccoes, area)
+        self.assertIsNone(s.escolher(area))
+
+    def test_nova_sessao_mesma_geometria_e_resultado_antigo(self):
+        self.medir(self.quadro(.04), self.base)
+        self.regiao = Regiao(7, 0, 0, 1280, 720)
+        q = self.medir(self.quadro(.1), self.base)
+        self.assertEqual(q.deteccoes, [])
+        self.assertIsNone(q.atraso_ms)
+
+    def test_inferencia_lenta_nao_reaparece_com_data_recente(self):
+        q = self.medir(self.quadro(.4), self.base)
+        self.assertEqual(q.deteccoes, [])
+        self.assertEqual(q.aviso, "DETECTOR ATRASADO")
+        self.assertEqual(q.atraso_ms, 400)
+
+
 class JanelaTest(unittest.TestCase):
     """Variáveis reais do Tcl, sem exigir display, Windows ou modelo instalado."""
 
@@ -193,6 +295,7 @@ class JanelaTest(unittest.TestCase):
         h.percentual.trace_add("write", h._redimensionar)
         h.ignorar = tk.BooleanVar(tcl, True)
         h.camera = Acompanhamento()
+        h.aviso_visual, h.atraso_ms, h.ultima_previa = "", None, 0.
         h.atrasado = False
         h.quadros = 0
         h.ganho = tk.DoubleVar(tcl, .26)
@@ -595,6 +698,13 @@ class MovimentoTest(unittest.TestCase):
                         self.assertLessEqual(area.distancia(x, y), anterior)
                     self.assertLessEqual(max(abs(cx-x), abs(cy-y)), 2)
                     self.assertFalse(controle.sem_progresso)
+
+    def test_acerca_ate_um_pixel_e_tolera_pequena_oscilacao(self):
+        area, controle = Area(1000, 500), Acompanhamento()
+        for i, (erro, parado) in enumerate([(2, False), (1, True), (-2, True), (-3, False)]):
+            passo = controle.passo(objeto(1, 500+erro, 250), area, i/60, .40)
+            self.assertEqual(passo == (0, 0), parado)
+            self.assertEqual(controle.centralizado, parado)
 
     def test_acompanha_movimento_continuo_e_inversao(self):
         controle = Acompanhamento()

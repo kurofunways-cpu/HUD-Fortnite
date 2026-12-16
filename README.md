@@ -1,8 +1,8 @@
-# HUD V10.2 · Mira circular
+# HUD V10.3 · Mira circular
 
-[Baixar a V10.2 para Windows](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v10-mira-circular.zip)
+[Baixar a V10.3 para Windows](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v10-mira-circular.zip)
 
-Na V10 ou V10.1, feche o HUD e execute **atualizar.bat** na pasta atual. Depois abra **iniciar.bat**. O raio salvo continua valendo. Não é necessário reinstalar as dependências.
+Na V10, V10.1 ou V10.2, feche o HUD e execute **atualizar.bat** na pasta atual. Depois abra **iniciar.bat**. O raio salvo continua valendo. Não é necessário reinstalar as dependências.
 
 Para uma instalação nova, extraia o ZIP em uma pasta nova. Com Python 3.11 ou 3.12 de 64 bits e Tk instalados, abra **iniciar.bat**. A demonstração roda sem instalar o detector, baixar modelos ou movimentar o mouse.
 
@@ -14,7 +14,17 @@ O HUD seleciona o alvo assim que o centro de uma caixa válida entra no círculo
 
 **O modelo padrão não identifica equipes.** Ele considera qualquer pessoa que passar pelos filtros, inclusive um possível aliado. O filtro **Ignorar meu personagem** estima o primeiro plano pelo tamanho e pela posição da caixa e pode errar. Um detector de equipes permite selecionar somente as caixas classificadas como adversários.
 
-Quando há mais de uma pessoa elegível, o HUD escolhe a mais próxima do centro. Em caso de empate, prefere a maior confiança e depois o menor ID. Ele mantém o [ID do rastreador](https://docs.ultralytics.com/modes/track/) enquanto for válido, mesmo se outra pessoa cruzar a frente. Uma detecção sem ID vale somente para o quadro atual. A saída do círculo, uma troca para aliado, uma perda de detecção ou um ID duplicado liberam o alvo. A próxima seleção é automática.
+Quando há mais de uma pessoa elegível, o HUD escolhe a mais próxima do centro. Em caso de empate, prefere a maior confiança e depois o menor ID. Ele mantém o [ID do rastreador](https://docs.ultralytics.com/modes/track/) enquanto for válido, mesmo se outra pessoa cruzar a frente. Uma caixa sem ID não tem prioridade. Sair do círculo, perder a confirmação visual, passar para a classe aliado ou apresentar um ID duplicado libera a seleção. A próxima seleção é automática.
+
+## O que mudou na V10.3
+
+A captura da janela e o YOLO trabalham em paralelo. Cada um usa a imagem mais recente disponível. Assim, quando a câmera gira durante o processamento, o HUD procura a posição atual da pessoa antes de enviar um comando. A prévia do painel é redesenhada até 15 vezes por segundo. A captura pode chegar a 60 quadros por segundo, conforme o computador.
+
+O HUD compara uma região interna de cada caixa com a imagem nova em duas etapas. A busca inicial usa uma versão reduzida. A segunda verifica o resultado em cores. Se o detector perder o alvo por um instante, a referência visual vale por até **280 ms** e exige uma correspondência na imagem atual. Dois candidatos quase idênticos ou uma região sem detalhes podem impedir a confirmação. O HUD não continua movendo a câmera para uma posição antiga.
+
+O modo ao vivo aceita uma detecção com confiança entre 0,10 e 0,25 apenas para recuperar um ID já confirmado da mesma equipe. Uma nova seleção exige pelo menos 0,25. O ganho inicial passou de 0,26 a 0,40. A câmera tenta chegar a um pixel por eixo e depois tolera até dois para reduzir a oscilação.
+
+As referências técnicas incluem [ByteTrack](https://arxiv.org/abs/2110.06864), [rastreamento com Ultralytics](https://docs.ultralytics.com/modes/track/) e [comparação de regiões no OpenCV](https://docs.opencv.org/4.x/d4/dc6/tutorial_py_template_matching.html).
 
 ## Experimente o círculo
 
@@ -43,6 +53,9 @@ A opção **Tela ao vivo** acompanha a área interna da janela ativa intitulada 
 | Texto do círculo | Significado |
 | --- | --- |
 | AGUARDANDO IMAGEM / QUADRO ATRASADO | Falta uma imagem recente para avaliar o alvo. |
+| AGUARDANDO DETECTOR | O YOLO ainda não devolveu a primeira análise da sessão. |
+| DETECTOR ATRASADO | A análise tem mais de 280 ms. O rodapé mostra o atraso observado em milissegundos. |
+| SEM CONFIRMAÇÃO | O detector encontrou uma caixa, mas a imagem atual não permite confirmar a posição. |
 | SEM DETECÇÃO | Nenhuma detecção válida passou pelos filtros. |
 | FORA DO RAIO | Os centros das caixas estão fora da área. |
 | SEM ADVERSÁRIO | Não há adversário elegível entre as equipes identificadas. |
@@ -55,6 +68,6 @@ O indicador mede posições na imagem. Um comando aceito pelo Windows não garan
 
 ## Testes e atualização
 
-Execute `python -m unittest -v` na pasta do projeto. Os testes usam quadros sintéticos e simulam as chamadas do Windows sem capturar o jogo nem mover o mouse.
+Execute `python -m unittest -v` na pasta do projeto. Os testes usam quadros sintéticos e simulam as chamadas do Windows sem capturar o jogo nem mover o mouse. Os testes visuais exigem as dependências de vídeo instaladas por `instalar.bat`.
 
 O **atualizar.bat** desta pasta acompanha a branch [v10-mira-circular](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/v10-mira-circular). As versões `main` e `v9-circulo` continuam separadas.

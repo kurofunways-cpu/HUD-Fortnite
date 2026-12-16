@@ -1,4 +1,4 @@
-"""HUD V10.2 — círculo ajustável e acompanhamento por ID."""
+"""HUD V10.3 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -30,7 +30,7 @@ def raio_salvo():
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V10.2  •  Mira circular")
+        root.title("HUD V10.3  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -55,7 +55,10 @@ class HUD:
         self.percentual = tk.IntVar(value=raio_salvo())
         self.ignorar = tk.BooleanVar(value=True)
         self.camera = Acompanhamento()
-        self.ganho = tk.DoubleVar(value=.26)
+        self.aviso_visual = ""
+        self.ultima_previa = 0.
+        self.atraso_ms = None
+        self.ganho = tk.DoubleVar(value=.40)
         self.info = tk.StringVar()
         self.estado = tk.StringVar()
         self.medida = tk.StringVar()
@@ -103,7 +106,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  10.2", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  10.3", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("video", "Abrir vídeo"), ("tela", "Tela ao vivo")):
             b = botao(topo, nome, lambda m=modo: self._trocar(m))
@@ -184,6 +187,8 @@ class HUD:
         self.percentual.set(limitar(self.percentual.get() + passo))
 
     def _alterou_filtro(self):
+        if self.fonte:
+            self.fonte.ignorar_avatar = self.ignorar.get()
         self.ultima_mudanca = time.monotonic()
         self._filtrar()
 
@@ -208,7 +213,7 @@ class HUD:
                 return "MOVIMENTO RECUSADO"
             x, y = alvo.ponto
             cx, cy = self.area.centro
-            if abs(x-cx) <= 2 and abs(y-cy) <= 2:
+            if self.camera.centralizado and abs(x-cx) <= 2 and abs(y-cy) <= 2:
                 return f"{nome} · NO CENTRO"
             if self.camera.sem_progresso and alvo.id == self.camera.identidade:
                 return f"{nome} · SEM APROXIMAÇÃO"
@@ -218,7 +223,7 @@ class HUD:
         if self.atrasado or time.monotonic() - self.instante > VALIDADE_TELA:
             return "QUADRO ATRASADO"
         if not self.selecao.visiveis:
-            return "SEM DETECÇÃO"
+            return self.aviso_visual or "SEM DETECÇÃO"
         dentro = [d for d in self.selecao.visiveis if self.area.contem(d.ponto)]
         if not dentro:
             return "FORA DO RAIO"
@@ -248,6 +253,7 @@ class HUD:
             self.deteccoes = []
             self.imagem = self.foto = None
             self.instante = 0.
+            self.aviso_visual, self.atraso_ms = "", None
             self.camera.limpar()
             self.ultima_mudanca = time.monotonic()
             self.pressionadas = teclas_ativas() if atual else set()
@@ -275,6 +281,8 @@ class HUD:
         self.pressionadas.clear()
         self.regiao = None
         self.ativo = self.arrastando = False
+        self.aviso_visual, self.atraso_ms = "", None
+        self.ultima_previa = 0.
         self.modo = None
         self.camera.limpar()
         self.selecao = Selecao()
@@ -312,6 +320,7 @@ class HUD:
             self.info.set("Demonstração local   /   Ajuste o raio e observe a cruz amarela. O mouse fica livre.")
         else:
             self.fonte = Fonte(caminho)
+            self.fonte.ignorar_avatar = self.ignorar.get()
             self.fonte.thread.start()
             if MODELO_EQUIPES.is_file():
                 legenda = "O modelo local informa a equipe. Somente adversários são elegíveis."
@@ -394,10 +403,11 @@ class HUD:
                 return
         if self.imagem is None or self.atrasado or self.camera.recusado:
             self.atrasado = False
-            self.info.set("Modelo carregado. Seleção automática dentro do círculo.")
+            self.info.set("Seleção automática dentro do círculo.")
         self.instante = quadro.capturado
+        self.aviso_visual = quadro.aviso
+        self.atraso_ms = quadro.atraso_ms
         self.imagem = quadro.imagem
-        self.foto = None
         h, w = self.imagem.shape[:2]
         w, h = quadro.dimensoes or (w, h)
         if (w, h) != self.dimensoes:
@@ -411,9 +421,18 @@ class HUD:
         # Não atrasar o controle com a conversão e a pintura da prévia.
         self.selecao.atualizar(self.deteccoes, self.area, self.ignorar.get())
         self._mover()
+        if self.modo == "tela":
+            self.fonte.alvo_id = self.selecao.id_atual
+            # A prévia com PIL não precisa ser redesenhada a cada captura.
+            agora = time.monotonic()
+            if agora - self.ultima_previa < 1/15:
+                return
+            self.ultima_previa = agora
+        self.foto = None
         self._desenhar()
 
     def _expirar(self):
+        self.foto = None
         self.camera.limpar()
         self.deteccoes = []
         self.atrasado = True
@@ -441,10 +460,12 @@ class HUD:
         if self.modo == "tela":
             self._exibir_aro()
         if self.modo and agora - self.inicio_contagem >= 1:
-            self.fps.set(f"{self.quadros / (agora - self.inicio_contagem):.0f} FPS")
+            atraso = f" · YOLO {self.atraso_ms} ms" if self.atraso_ms is not None else ""
+            self.fps.set(f"{self.quadros / (agora - self.inicio_contagem):.0f} FPS{atraso}")
             self.quadros = 0
             self.inicio_contagem = agora
-        self.root.after(30 if self.modo == "demo" else 16, self._ciclo)
+        intervalo = {"demo": 30, "tela": 8}.get(self.modo, 16)
+        self.root.after(intervalo, self._ciclo)
 
     def fechar(self):
         self._parar("")

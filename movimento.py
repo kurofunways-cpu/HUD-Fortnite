@@ -32,6 +32,7 @@ class Acompanhamento:
         self.referencia = None
         self.sem_progresso = False
         self.recusado = False
+        self.centralizado = False
 
     def passo(self, alvo, area, instante, ganho):
         x, y = alvo.ponto
@@ -48,7 +49,11 @@ class Acompanhamento:
         # O ganho é uma fração do erro a 60 Hz. Limite a compensação de
         # intervalos longos para não transformar uma pausa em um salto.
         fracao = min(.75, 1 - (1 - ganho) ** min(4., intervalo * 60))
-        passo = calcular_passo(erro_x, erro_y, ganho=fracao, limite=60, zona_morta=2)
+        # Aproxime até um pixel. Depois aceite dois para absorver pequenas
+        # oscilações na medida sem ficar alternando a direção do movimento.
+        tolerancia = 2 if self.centralizado else 1
+        passo = calcular_passo(erro_x, erro_y, ganho=fracao, limite=60, zona_morta=tolerancia)
+        self.centralizado = passo == (0, 0)
         # Uma pequena diferença estável é normal ao seguir uma pessoa em movimento.
         if distancia <= 10:
             self.inicio = self.referencia = None

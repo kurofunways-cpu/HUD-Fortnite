@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title HUD V10.2
+title HUD V10.3
 if exist ".venv\Scripts\python.exe" (
   ".venv\Scripts\python.exe" app.py
 ) else (
