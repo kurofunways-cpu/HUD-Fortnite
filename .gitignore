@@ -223,3 +223,6 @@ __marimo__/
 /equipes.onnx
 /yolo11n.pt
 /.backup_atualizacao/
+
+/sunxds_*.pt
+/sunxds_*.pt.part

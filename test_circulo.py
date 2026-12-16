@@ -146,14 +146,14 @@ class FontesTest(unittest.TestCase):
     @patch("fontes.regiao_ativa")
     def test_captura_recorta_a_janela_e_reduz_so_a_previa(self, foco, modelo):
         from unittest.mock import MagicMock
-        modulos = {nome: MagicMock() for nome in ("mss", "numpy", "cv2", "torch", "ultralytics")}
+        modulos = {nome: MagicMock() for nome in ("mss", "numpy", "cv2", "detector")}
         fonte = Fonte()
         fonte.regiao = foco.return_value = Regiao(42, -1600, 40, 1600, 900)
         modelo.is_file.return_value = False
         cv2 = modulos["cv2"]
         cv2.cvtColor.return_value.shape = (900, 1600, 3)
-        detector = modulos["ultralytics"].YOLO.return_value
-        detector.track.return_value = [SimpleNamespace(boxes=None)]
+        detector = modulos["detector"].Detector.return_value
+        detector.return_value = []
         quadros = []
 
         def receber(quadro):
@@ -167,8 +167,8 @@ class FontesTest(unittest.TestCase):
         captura = modulos["mss"].mss.return_value.__enter__.return_value
         captura.grab.assert_called_with(fonte.regiao.captura())
         self.assertIsNotNone(quadros[-1].atraso_ms)
-        self.assertEqual(detector.track.call_args.kwargs["conf"], .10)
-        self.assertIs(detector.track.call_args.args[0], cv2.cvtColor.return_value)
+        self.assertEqual(detector.call_args.args[1], .10)
+        self.assertIs(detector.call_args.args[0], cv2.cvtColor.return_value)
         cv2.resize.assert_called_with(cv2.cvtColor.return_value, (960, 540))
         self.assertIs(quadros[0].regiao, fonte.regiao)
         self.assertEqual(quadros[0].dimensoes, (1600, 900))
@@ -223,6 +223,17 @@ class VisualTest(unittest.TestCase):
         q = self.medir(self.quadro(.11, x=20), falha)
         self.assertEqual(q.deteccoes[0].ponto, (540, 360))
         self.assertEqual(self.medir(self.quadro(.281)).deteccoes, [])
+
+    def test_extensao_curta_so_com_confirmacoes_continuas(self):
+        self.medir(self.quadro(.03), self.base)
+        for t in (.26, .28, .30, .32, .339):
+            self.assertTrue(self.medir(self.quadro(t)).deteccoes)
+        self.assertFalse(self.medir(self.quadro(.341)).deteccoes)
+
+    def test_extensao_nao_aceita_imagem_vazia(self):
+        self.medir(self.quadro(.03), self.base)
+        self.medir(self.quadro(.27))
+        self.assertFalse(self.medir(self.quadro(.29, vazio=True)).deteccoes)
 
     def test_sem_evidencia_visual_nao_reutiliza_posicao(self):
         self.medir(self.quadro(.03), self.base)
@@ -314,18 +325,33 @@ class JanelaTest(unittest.TestCase):
 
     def test_arrastar_borda_limpa_alvo_imediatamente(self):
         h = self.h
-        self.assertEqual(h.estado.get(), "Alvo  #1")
+        self.assertEqual(h.estado.get(), "Alvo #1 · 75 px")
         h._pressionar(SimpleNamespace(x=600, y=350))
         self.assertTrue(h.arrastando)
         h._arrastar(SimpleNamespace(x=500, y=300))
         self.assertEqual(h.percentual.get(), 10)
-        self.assertEqual(h.estado.get(), "Sem alvo")
+        self.assertEqual(h.estado.get(), "Fora do raio · 75 px")
         h._soltar(None)
         self.assertFalse(h.arrastando)
         h._roda(SimpleNamespace(num=4))
         self.assertEqual(h.percentual.get(), 11)
         h._roda(SimpleNamespace(num=5))
         self.assertEqual(h.percentual.get(), 10)
+
+    @patch("app.mover_relativo")
+    def test_foto_reavalia_raio_sem_movimento(self, mover):
+        h = self.h
+        h.modo, h.regiao = "foto", None
+        h._fundo = Mock()
+        h.percentual.set(13)
+        imagem = SimpleNamespace(shape=(600, 960, 3))
+        d = Deteccao(1, (661, 495, 843, 798), .672)
+        h._quadro(Quadro(imagem, [d], time.monotonic(), None, (1920, 1200)))
+        self.assertEqual(h.estado.get(), "Fora do raio · 213 px")
+        h.percentual.set(22)
+        self.assertEqual(h.estado.get(), "Alvo #1 · 213 px")
+        self.assertIn("67%", h.info.get())
+        mover.assert_not_called()
 
     @patch("app.regiao_ativa", return_value=JANELA)
     @patch("app.mover_relativo")
@@ -423,7 +449,7 @@ class JanelaTest(unittest.TestCase):
         h.percentual.set(13)
         quadro(pessoa)
         self.assertEqual(h.area.raio, 156)
-        self.assertEqual(h._situacao(h._alvo()), "FORA DO RAIO")
+        self.assertEqual(h._situacao(h._alvo()), "FORA DO RAIO · 215 px DO CENTRO")
         mover.assert_not_called()
         h.percentual.set(22)
         quadro(pessoa)

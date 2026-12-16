@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Instalar HUD V10.3
+title Instalar HUD V11
 set "PY_CMD="
 py -3.12 -c "import sys" >nul 2>&1
 if not errorlevel 1 set "PY_CMD=py -3.12"
@@ -28,7 +28,10 @@ echo Instalando dependencias diretamente do PyPI...
 if errorlevel 1 goto erro
 if exist "equipes.onnx" (
   echo Instalando suporte ao modelo de equipes...
-  "%ENV_PY%" -m pip install "onnxruntime>=1.18,<2"
+  "%ENV_PY%" -m pip install "ultralytics>=8.3.217,<9" "lap>=0.5.12"
+  if errorlevel 1 goto erro
+) else (
+  "%ENV_PY%" detector.py
   if errorlevel 1 goto erro
 )
 echo.

@@ -1,4 +1,4 @@
-"""HUD V10.3 — círculo ajustável e acompanhamento por ID."""
+"""HUD V11 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -16,7 +16,7 @@ FUNDO, PAINEL, BORDA = "#0b111c", "#141f30", "#2a3c53"
 TEXTO, SUAVE, MENTA = "#eff5ff", "#adc0d9", "#57e7c2"
 AZUL, ROSA, OURO = "#68bcff", "#ff788b", "#ffda79"
 FONTE = "Segoe UI"
-PREFERENCIA = Path.home() / ".hud-v10-raio"
+PREFERENCIA = Path.home() / ".hud-v11-raio"
 VALIDADE_TELA = .30
 
 
@@ -30,7 +30,7 @@ def raio_salvo():
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V10.3  •  Mira circular")
+        root.title("HUD V11  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -106,9 +106,10 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  10.3", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  11", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
-        for modo, nome in (("demo", "Demonstração"), ("video", "Abrir vídeo"), ("tela", "Tela ao vivo")):
+        for modo, nome in (("demo", "Demonstração"), ("foto", "Imagem"),
+                           ("video", "Vídeo"), ("tela", "Tela ao vivo")):
             b = botao(topo, nome, lambda m=modo: self._trocar(m))
             b.pack(side="left", padx=3)
             self.botoes[modo] = b
@@ -224,9 +225,10 @@ class HUD:
             return "QUADRO ATRASADO"
         if not self.selecao.visiveis:
             return self.aviso_visual or "SEM DETECÇÃO"
-        dentro = [d for d in self.selecao.visiveis if self.area.contem(d.ponto)]
-        if not dentro:
-            return "FORA DO RAIO"
+        distancias = [self.area.distancia(*d.ponto) for d in self.selecao.visiveis
+                      if d.equipe != "aliado"]
+        if distancias and min(distancias) > self.area.raio:
+            return f"FORA DO RAIO · {min(distancias):.0f} px DO CENTRO"
         return "SEM ADVERSÁRIO"
 
     def _exibir_aro(self):
@@ -301,6 +303,11 @@ class HUD:
         if modo == "tela" and not WINDOWS:
             self.info.set("A captura da janela requer Windows. Use a demonstração ou um vídeo.")
             return
+        if modo == "foto":
+            caminho = filedialog.askopenfilename(title="Analisar imagem", filetypes=[
+                ("Imagens", "*.png *.jpg *.jpeg *.webp *.bmp"), ("Todos", "*.*")])
+            if not caminho:
+                return
         if modo == "video":
             caminho = filedialog.askopenfilename(title="Abrir vídeo", filetypes=[
                 ("Vídeos", "*.mp4 *.mkv *.avi *.mov *.webm"), ("Todos", "*.*")])
@@ -308,6 +315,8 @@ class HUD:
                 return
         self._parar("")
         self.modo = modo
+        if modo == "foto":
+            self.fps.set("Imagem estática")
         self.dimensoes = DEMO
         self.ativo = True
         self.quadros = 0
@@ -319,16 +328,16 @@ class HUD:
             self.legenda.config(text="Rosa indica adversário. Azul indica aliado. A cruz amarela segue o alvo escolhido.")
             self.info.set("Demonstração local   /   Ajuste o raio e observe a cruz amarela. O mouse fica livre.")
         else:
-            self.fonte = Fonte(caminho)
+            self.fonte = Fonte(caminho, foto=modo == "foto")
             self.fonte.ignorar_avatar = self.ignorar.get()
             self.fonte.thread.start()
             if MODELO_EQUIPES.is_file():
                 legenda = "O modelo local informa a equipe. Somente adversários são elegíveis."
             else:
-                legenda = "Seleção automática de pessoas. O modelo padrão também pode selecionar aliados."
+                legenda = "SunXDS · CPU. Detecta jogadores na região central. Pode selecionar aliados."
             self.legenda.config(text=legenda)
             self.info.set("Câmera automática com a janela em foco. Esc pausa o HUD."
-                          if modo == "tela" else "Carregando o modelo e o vídeo…")
+                          if modo == "tela" else "Carregando o detector…")
         self._controles()
         self._filtrar()
 
@@ -459,7 +468,7 @@ class HUD:
                     self._desenhar()
         if self.modo == "tela":
             self._exibir_aro()
-        if self.modo and agora - self.inicio_contagem >= 1:
+        if self.modo and self.modo != "foto" and agora - self.inicio_contagem >= 1:
             atraso = f" · YOLO {self.atraso_ms} ms" if self.atraso_ms is not None else ""
             self.fps.set(f"{self.quadros / (agora - self.inicio_contagem):.0f} FPS{atraso}")
             self.quadros = 0
@@ -501,15 +510,39 @@ class HUD:
             c.create_text(x1+16, y1+14, anchor="nw", text="SIMULAÇÃO   /   03 PERSONAGENS",
                           fill=SUAVE, font=(FONTE, 9, "bold"))
 
+    def _estado_da_selecao(self, alvo):
+        if not self.modo:
+            return "Fonte parada"
+        if not self.ativo:
+            return "Pausado"
+        nome = f"Alvo #{alvo.id}" if alvo and alvo.id is not None else "Alvo"
+        if self.modo == "demo":
+            return nome if alvo else "Sem alvo"
+        if self.atrasado:
+            return "Quadro atrasado"
+        if not self.instante:
+            return "Aguardando imagem"
+        area = self.area
+        proximo = alvo or min((d for d in self.selecao.visiveis if d.equipe != "aliado"),
+                              key=lambda d: area.distancia(*d.ponto), default=None)
+        if proximo is None:
+            if self.modo == "foto":
+                self.info.set("Nenhum jogador elegível detectado na imagem.")
+            return self.aviso_visual.capitalize() or "Sem alvo"
+        distancia = area.distancia(*proximo.ponto)
+        if self.modo == "foto":
+            self.info.set(f"Distância ao centro {distancia:.0f} px   /   Raio {area.raio:.0f} px"
+                          f"   /   Confiança do detector {proximo.confianca:.0%}")
+        if alvo is None and distancia <= area.raio:
+            return "Sem alvo"
+        return f"{nome if alvo else 'Fora do raio'} · {distancia:.0f} px"
+
     def _desenhar(self):
         c, v = self.canvas, self.vista
         cx, cy = v.projetar(*v.area.centro)
         r = v.raio
         alvo = self._alvo()
-        self.estado.set(f"Alvo  #{alvo.id}" if alvo and alvo.id is not None else
-                        "Alvo" if alvo else
-                        "Fonte parada" if not self.modo else
-                        "Pausado" if not self.ativo else "Sem alvo")
+        self.estado.set(self._estado_da_selecao(alvo))
         self.medida.set(f"{v.area.percentual}%   ·   {round(v.area.raio)} px")
         c.delete("all")
         self._fundo(v)
@@ -530,6 +563,7 @@ class HUD:
                 c.create_rectangle(x1, y1, x2, y2, outline=cor, width=3 if d is alvo else 2)
                 c.create_oval(x-3, y-3, x+3, y+3, fill=cor, outline=FUNDO)
                 nome = f"#{d.id}" if d.id is not None else "Detectado"
+                nome += f"  ·  {d.confianca:.0%}"
                 c.create_text(x1, max(10, y1-9), text=nome, fill=cor, anchor="w",
                               font=(FONTE, 10, "bold"))
         for cor, espessura in ((FUNDO, 4), (MENTA, 2)):
@@ -537,7 +571,8 @@ class HUD:
         c.create_line(cx-8, cy, cx+8, cy, fill=TEXTO, width=2)
         c.create_line(cx, cy-8, cx, cy+8, fill=TEXTO, width=2)
         c.create_oval(cx+r-6, cy-6, cx+r+6, cy+6, fill=MENTA, outline=FUNDO, width=2)
-        ponto = self.mira.atualizar(alvo, v.area, time.monotonic(), self.ganho.get())
+        ponto = (alvo.ponto if self.modo == "foto" and alvo else
+                 self.mira.atualizar(alvo, v.area, time.monotonic(), self.ganho.get()))
         if ponto:
             x, y = v.projetar(*ponto)
             for dx, dy in ((1, 0), (0, 1)):

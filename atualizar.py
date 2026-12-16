@@ -17,9 +17,10 @@ from urllib.request import Request, urlopen
 
 OWNER = "kurofunways-cpu"
 REPO = "HUD-Fortnite"
-BRANCH = "v10-mira-circular"
+BRANCH = "v11-deteccao-visual"
 BASE = Path(__file__).resolve().parent
 ARQUIVOS = (
+    "modelo.py", "detector.py", "test_detector.py", "PESQUISA.md",
     "app.py", "circulo.py", "fontes.py", "movimento.py", "tela.py", "iniciar.bat", "instalar.bat",
     "requirements.txt", "LEIA_PRIMEIRO.txt", "README.md", "test_circulo.py",
 )
@@ -80,7 +81,7 @@ def executar() -> int:
     backup_dir = BASE / ".backup_atualizacao"
     backup_dir.mkdir(exist_ok=True)
     # Prepara todos os downloads antes de substituir qualquer arquivo.
-    with tempfile.TemporaryDirectory(prefix="hud-update-") as temporaria:
+    with tempfile.TemporaryDirectory(prefix="hud-update-", dir=BASE) as temporaria:
         tmp = Path(temporaria)
         for nome, dados in pendentes.items():
             (tmp / nome).write_bytes(dados)
@@ -93,8 +94,8 @@ def executar() -> int:
             print("Atualizado:", nome)
 
     print("Atualização concluída; seu ambiente .venv foi preservado.")
-    if "requirements.txt" in pendentes:
-        print("As dependências mudaram. Execute instalar.bat antes de iniciar.")
+    if {"requirements.txt", "modelo.py", "detector.py"}.intersection(pendentes):
+        print("Execute instalar.bat para verificar o modelo e as dependências.")
     return 0
 
 

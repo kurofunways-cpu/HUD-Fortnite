@@ -1,0 +1,178 @@
+"""Testes locais. Não baixam dados nem enviam comandos ao sistema."""
+from __future__ import annotations
+
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+import detector
+import modelo
+from circulo import Area, Deteccao
+from fontes import Fonte
+
+try:
+    import cv2
+except ImportError:
+    cv2 = None
+
+
+def pessoa(x, conf=.9, identidade=None):
+    return Deteccao(identidade, (x-20, 40, x+20, 140), conf)
+
+
+class TesteRede(unittest.TestCase):
+    def test_hash_obrigatorio_antes_de_interpretar_arquivo(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            arq = Path(pasta) / modelo.NOME
+            arq.write_bytes(bytes(modelo.BYTES))
+            with patch.object(modelo, "ZipFile") as abrir, self.assertRaisesRegex(ValueError, "SHA-256"):
+                modelo.construir(320, arq)
+            abrir.assert_not_called()
+
+    def test_falta_de_pesos_nao_faz_download_automatico(self):
+        with tempfile.TemporaryDirectory() as pasta, patch.object(modelo, "urlopen") as obter:
+            with self.assertRaisesRegex(FileNotFoundError, "instalar.bat"):
+                modelo.construir(320, Path(pasta) / modelo.NOME)
+            obter.assert_not_called()
+
+    def test_baixar_arquivo_invalido_preserva_existente(self):
+        with tempfile.TemporaryDirectory() as pasta, patch.object(modelo, "urlopen") as obter:
+            arq = Path(pasta) / modelo.NOME
+            arq.write_bytes(b"anterior")
+            obter.return_value.__enter__.return_value.read.return_value = b"erro"
+            with self.assertRaises(ValueError):
+                modelo.instalar(arq)
+            self.assertEqual(arq.read_bytes(), b"anterior")
+            self.assertEqual(list(arq.parent.iterdir()), [arq])
+
+    def test_instalacao_repetida_usa_cache_validado(self):
+        with tempfile.TemporaryDirectory() as pasta, patch.object(modelo, "urlopen") as obter:
+            arq = Path(pasta) / modelo.NOME
+            dados = b"pesos locais"
+            obter.return_value.__enter__.return_value.read.return_value = dados
+            with patch.object(modelo, "BYTES", len(dados)), patch.object(
+                    modelo, "SHA256", modelo.hashlib.sha256(dados).hexdigest()):
+                modelo.instalar(arq)
+                modelo.instalar(arq)
+            self.assertEqual(arq.read_bytes(), dados)
+            obter.assert_called_once_with(modelo.URL, timeout=60)
+
+    def test_formatos_de_entrada(self):
+        for lado in (320, 384, 448, 512, 640):
+            grade = detector.grade(lado)
+            self.assertEqual(grade.shape, (3, sum((lado//p)**2 for p in (8, 16, 32))))
+            np.testing.assert_array_equal(grade[:, 0], [.5, .5, 8])
+        with self.assertRaises(ValueError):
+            modelo.construir(319)
+
+    @unittest.skipUnless(modelo.PESOS.is_file(), "Execute instalar.bat para o teste do modelo real.")
+    def test_rede_instalada(self):
+        rede = detector.Detector()
+        imagem = np.zeros((360, 640, 3), dtype=np.uint8)
+        bruto = rede.sessao.run(None, {"images": np.zeros((1, 3, 320, 320), np.float32)})[0]
+        self.assertEqual(bruto.shape, (1, 66, 2100))
+        self.assertTrue(np.isfinite(bruto).all())
+        self.assertEqual(rede(imagem, .25, 0), [])
+
+
+class TesteCoordenadas(unittest.TestCase):
+    def test_centro_engloba_todos_os_raios(self):
+        for w, h in ((1920, 1200), (2560, 1080), (719, 1280), (1025, 601)):
+            l, t, r, b = detector.centro(w, h)
+            self.assertEqual(r-l, b-t)
+            self.assertEqual(r-l, min(w, h))
+            a = Area(w, h, 48)
+            x, y = a.centro
+            self.assertTrue(l <= x-a.raio < x+a.raio <= r)
+            self.assertTrue(t <= y-a.raio < y+a.raio <= b)
+
+    @unittest.skipIf(cv2 is None, "Requer OpenCV.")
+    def test_canais_e_margens(self):
+        imagem = np.zeros((60, 120, 3), dtype=np.uint8)
+        imagem[:] = [12, 34, 56]
+        rgb, tf = detector.preparar(imagem, 320)
+        self.assertEqual(rgb.shape, (1, 3, 320, 320))
+        self.assertTrue(rgb.flags.c_contiguous)
+        np.testing.assert_allclose(rgb[0, :, 100, 100]*255, [56, 34, 12], atol=1e-4)
+        np.testing.assert_allclose(rgb[0, :, 0, 0]*255, [114]*3, atol=1e-4)
+        self.assertEqual(tf, (0, 0, 120, 60, 0, 80, .375, .375))
+
+    def test_bordas_dfl_nms_e_segunda_classe(self):
+        bruto = np.full((1, 66, 3), -50., np.float32)
+        bruto[0, [2, 19, 34, 51], :] = 50
+        bruto[0, 64, :] = [4, 3, 5]
+        bruto[0, 65, 2] = 9
+        ancoras = np.array([[10, 10.1, 22], [15, 15, 18], [8, 8, 8]])
+        tf = (360, 0, 1200, 1200, 0, 0, 3.75, 3.75)
+        ds = detector.decodificar(bruto, ancoras, tf, .25)
+        self.assertEqual(len(ds), 1)
+        np.testing.assert_allclose(ds[0].caixa, [600, 360, 720, 540])
+        self.assertEqual(ds[0].equipe, "pessoa")
+        self.assertGreater(ds[0].confianca, .98)
+
+    def test_sem_jogador(self):
+        bruto = np.full((1, 66, 2100), -40., np.float32)
+        bruto[0, 65, :] = 10
+        self.assertEqual(detector.decodificar(bruto, detector.grade(320), None, .1), [])
+
+
+class TesteAssociacao(unittest.TestCase):
+    def setUp(self):
+        self.ids = detector.Identidades()
+
+    def test_fraca_nao_cria_nem_ressuscita_identidade(self):
+        self.assertEqual(self.ids.atualizar([pessoa(60, .12)], 0), [])
+        a = self.ids.atualizar([pessoa(60)], .1)[0]
+        self.assertEqual(self.ids.atualizar([pessoa(64, .12)], .2)[0].id, a.id)
+        self.assertEqual(self.ids.atualizar([pessoa(65, .12)], .6), [])
+
+    def test_sem_caixa_visual_nao_inventa_medicao(self):
+        a = self.ids.atualizar([pessoa(60)], 0)[0]
+        self.assertEqual(self.ids.atualizar([], .1, [pessoa(180, identidade=a.id)]), [])
+
+    def test_movimento_rapido_com_medida_no_mesmo_quadro(self):
+        a = self.ids.atualizar([pessoa(60)], 0)[0]
+        b = self.ids.atualizar([pessoa(302)], .09, [pessoa(300, identidade=a.id)])[0]
+        self.assertEqual(a.id, b.id)
+        self.assertEqual(b.ponto, (302, 90))
+
+    def test_no_cruzamento_a_ordem_das_caixas_nao_determina_identidade(self):
+        a, b = self.ids.atualizar([pessoa(60), pessoa(180)], 0)
+        medidas = [pessoa(180, identidade=a.id), pessoa(60, identidade=b.id)]
+        novos = self.ids.atualizar([pessoa(65), pessoa(185)], .06, medidas)
+        self.assertEqual([d.id for d in novos], [b.id, a.id])
+
+    def test_duas_deteccoes_nao_recebem_o_mesmo_id(self):
+        a = self.ids.atualizar([pessoa(60)], 0)[0]
+        ds = self.ids.atualizar([pessoa(65), pessoa(80)], .06)
+        self.assertEqual(len({d.id for d in ds}), 2)
+        self.assertEqual(ds[0].id, a.id)
+
+    def test_forte_tem_prioridade_sobre_fraca(self):
+        a = self.ids.atualizar([pessoa(60)], 0)[0]
+        self.assertEqual(self.ids.atualizar([pessoa(60, .12), pessoa(68)], .1),
+                         [pessoa(68, identidade=a.id)])
+
+
+class TesteImagem(unittest.TestCase):
+    @unittest.skipIf(cv2 is None, "Requer OpenCV.")
+    def test_foto_preserva_dimensoes_e_nao_fecha_ao_terminar(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as pasta, patch("detector.Detector") as rede:
+            arquivo = Path(pasta) / "captura com espaço.png"
+            Image.new("RGB", (1920, 1200), (88, 123, 224)).save(arquivo)
+            rede.return_value.return_value = [pessoa(60)]
+            fonte = Fonte(str(arquivo), foto=True)
+            fonte.thread.start()
+            quadro = fonte.fila.get(timeout=5)
+            fonte.thread.join(1)
+            self.assertFalse(fonte.thread.is_alive())
+            self.assertTrue(fonte.fila.empty())
+            self.assertEqual(quadro.dimensoes, (1920, 1200))
+            self.assertEqual(quadro.imagem.shape, (600, 960, 3))
+            self.assertEqual(quadro.imagem[0, 0].tolist(), [224, 123, 88])
+            self.assertEqual(quadro.deteccoes, [pessoa(60)])
+            self.assertIsNone(quadro.regiao)

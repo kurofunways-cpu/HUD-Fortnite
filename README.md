@@ -1,73 +1,65 @@
-# HUD V10.3 · Mira circular
+# HUD V11 · Mira circular
 
-[Baixar a V10.3 para Windows](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v10-mira-circular.zip)
+[Baixar o ZIP da V11](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/v10-mira-circular)
 
-Na V10, V10.1 ou V10.2, feche o HUD e execute **atualizar.bat** na pasta atual. Depois abra **iniciar.bat**. O raio salvo continua valendo. Não é necessário reinstalar as dependências.
+A V11 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
 
-Para uma instalação nova, extraia o ZIP em uma pasta nova. Com Python 3.11 ou 3.12 de 64 bits e Tk instalados, abra **iniciar.bat**. A demonstração roda sem instalar o detector, baixar modelos ou movimentar o mouse.
+**Risco para a conta.** A [Epic proíbe trapaças e automações](https://legal.epicgames.com/epicgames/tos?lang=pt-BR). Até a presença dessas ferramentas no dispositivo pode resultar em suspensão ou encerramento da conta. Para avaliar o detector, use uma máquina separada e imagens ou gravações locais.
 
-**Atenção** — a [Epic proíbe trapaças e automações](https://legal.epicgames.com/epicgames/tos?lang=pt-BR). Até a presença de software de trapaça no dispositivo pode resultar em suspensão ou encerramento da conta. Para avaliar a lógica, use a demonstração ou uma gravação em ambiente separado.
+## Instalação no Windows
 
-## Seleção automática
+1. Extraia o ZIP em uma pasta nova. O atualizador da V10 acompanha a V10. A V11 tem ambiente e preferência de raio próprios.
+2. Use [Python 3.12 de 64 bits](https://www.python.org/downloads/release/python-31210/) ou Python 3.11 de 64 bits com Tk e o iniciador `py`.
+3. Abra **instalar.bat** com internet. Ele cria o ambiente local, instala as dependências, baixa os pesos de uma revisão fixa, confere o SHA-256 e testa uma inferência em CPU. A instalação padrão dispensa PyTorch e CUDA.
+4. Abra **iniciar.bat** e escolha **Imagem**. Selecione uma captura. O painel mostra a caixa, a distância e a confiança. Para experimentar o círculo sem baixar o modelo, abra diretamente **iniciar.bat** e use **Demonstração**.
 
-O HUD seleciona o alvo assim que o centro de uma caixa válida entra no círculo, incluindo a borda. A seleção independe de tecla ou clique. Se apenas um canto da caixa tocar o círculo, ela fica de fora.
+Os pesos ficam na pasta do programa. As capturas e os vídeos são processados localmente. O HUD não envia as imagens para serviços externos.
 
-**O modelo padrão não identifica equipes.** Ele considera qualquer pessoa que passar pelos filtros, inclusive um possível aliado. O filtro **Ignorar meu personagem** estima o primeiro plano pelo tamanho e pela posição da caixa e pode errar. Um detector de equipes permite selecionar somente as caixas classificadas como adversários.
+## Como ler o resultado
 
-Quando há mais de uma pessoa elegível, o HUD escolhe a mais próxima do centro. Em caso de empate, prefere a maior confiança e depois o menor ID. Ele mantém o [ID do rastreador](https://docs.ultralytics.com/modes/track/) enquanto for válido, mesmo se outra pessoa cruzar a frente. Uma caixa sem ID não tem prioridade. Sair do círculo, perder a confirmação visual, passar para a classe aliado ou apresentar um ID duplicado libera a seleção. A próxima seleção é automática.
+Em uma imagem de 1920 × 1200, um jogador a 213 px do centro fica fora de um raio de 156 px e dentro de um raio de 264 px. Encostar só a borda da caixa no círculo não basta. A seleção inclui o centro da caixa exatamente sobre a linha.
 
-## O que mudou na V10.3
-
-A captura da janela e o YOLO trabalham em paralelo. Cada um usa a imagem mais recente disponível. Assim, quando a câmera gira durante o processamento, o HUD procura a posição atual da pessoa antes de enviar um comando. A prévia do painel é redesenhada até 15 vezes por segundo. A captura pode chegar a 60 quadros por segundo, conforme o computador.
-
-O HUD compara uma região interna de cada caixa com a imagem nova em duas etapas. A busca inicial usa uma versão reduzida. A segunda verifica o resultado em cores. Se o detector perder o alvo por um instante, a referência visual vale por até **280 ms** e exige uma correspondência na imagem atual. Dois candidatos quase idênticos ou uma região sem detalhes podem impedir a confirmação. O HUD não continua movendo a câmera para uma posição antiga.
-
-O modo ao vivo aceita uma detecção com confiança entre 0,10 e 0,25 apenas para recuperar um ID já confirmado da mesma equipe. Uma nova seleção exige pelo menos 0,25. O ganho inicial passou de 0,26 a 0,40. A câmera tenta chegar a um pixel por eixo e depois tolera até dois para reduzir a oscilação.
-
-As referências técnicas incluem [ByteTrack](https://arxiv.org/abs/2110.06864), [rastreamento com Ultralytics](https://docs.ultralytics.com/modes/track/) e [comparação de regiões no OpenCV](https://docs.opencv.org/4.x/d4/dc6/tutorial_py_template_matching.html).
-
-## Experimente o círculo
-
-1. Arraste a borda verde ou o ponto à direita. A roda do mouse e o controle lateral também ajustam o raio. A medida vai de 4% a 48% do lado menor da imagem. O HUD salva a porcentagem ao fechar.
-2. Observe a cruz amarela seguir um adversário rosa. Na demonstração, os personagens têm equipes definidas. O aliado azul fica fora da seleção, mesmo no centro.
-3. Diminua o círculo até o centro do alvo sair. A seleção passa para outro alvo válido ou desaparece. **Restaurar raio** volta a 22%.
-
-| Comando | Efeito |
+| Controle | Função |
 | --- | --- |
+| Arrastar a borda, roda ou barra lateral | Ajusta o raio entre 4% e 48% do lado menor da imagem |
 | F6 / F7 | Reduz / aumenta o raio em um ponto percentual |
-| P | Pausa ou retoma o HUD, inclusive a câmera no modo ao vivo |
-| Esc | Pausa o HUD inteiro |
+| Restaurar raio | Volta a 22%, o padrão inicial da V11 |
+| P / Esc | P pausa ou retoma. Esc pausa o HUD inteiro |
+| Ignorar meu personagem | Filtra pelo tamanho e pela posição da caixa em primeiro plano. Pode errar |
+| Círculo sobre a janela | Mostra ou oculta apenas o desenho |
+| Velocidade da mira | Ajusta o ganho do movimento e a animação da prévia |
 
-## Detector e gravações
+O modelo padrão detecta jogadores no quadrado central que contém todos os raios possíveis. **Ele não distingue aliados de adversários.** A caixa amarela mostra a seleção. A porcentagem ao lado do número é a confiança da rede na detecção, sem indicar a equipe.
 
-Execute **instalar.bat** uma vez e abra **iniciar.bat → Abrir vídeo**. O primeiro uso pode baixar o modelo YOLO11n com a classe [pessoa do COCO](https://docs.ultralytics.com/datasets/detect/coco/). A demonstração e o vídeo nunca enviam comandos ao mouse.
+A seleção inicial favorece a menor distância. O HUD mantém o mesmo ID enquanto houver confirmação e o centro continuar no círculo. Saída do raio, perda de evidência, pausa ou perda de foco interrompem a seleção. A próxima aquisição é automática.
 
-O HUD aceita um detector YOLO próprio em [ONNX](https://docs.ultralytics.com/integrations/onnx/) com metadados de classe e entrada de 640 px. Coloque o arquivo confiável `equipes.onnx` ao lado de `app.py` antes de executar **instalar.bat**. As classes aceitas são `enemy` ou `inimigo` e `ally` ou `aliado`. Outras classes são ignoradas. **Esse modelo de equipes não acompanha o projeto.**
+## Modos e diagnóstico
 
-## Janela do Windows
+**Demonstração**, **Imagem** e **Vídeo** não enviam eventos de mouse. Na demonstração, rosa indica adversário e azul indica aliado. No vídeo, o HUD analisa os quadros em ordem. A reprodução pode ser mais lenta que a gravação.
 
-A opção **Tela ao vivo** acompanha a área interna da janela ativa intitulada Fortnite. A captura e o círculo usam as mesmas dimensões em pixels, mesmo quando a prévia é menor. O círculo sobre a janela deixa os cliques passarem. Ele aparece em verde quando não há alvo e em amarelo quando há seleção.
+**Tela ao vivo** acompanha a área interna da janela ativa intitulada Fortnite no Windows. A câmera fica ativa automaticamente durante a captura. O HUD usa movimento relativo do Windows, sem clicar, ler memória do jogo ou carregar drivers. A captura tenta obter até 60 quadros por segundo e a prévia é redesenhada até 15 vezes por segundo. O indicador de FPS mede os quadros recebidos pela interface. O valor YOLO em ms mede o intervalo entre a captura analisada e a imagem em que o resultado foi recebido.
 
-**A câmera é automática durante a captura ao vivo.** O HUD usa o quadro mais recente disponível e ajusta o movimento ao tempo entre detecções. Perder o foco ou pausar interrompe a captura e descarta a seleção. Quadros com mais de 300 ms não permitem selecionar nem mover.
-
-| Texto do círculo | Significado |
+| Mensagem | Significado |
 | --- | --- |
-| AGUARDANDO IMAGEM / QUADRO ATRASADO | Falta uma imagem recente para avaliar o alvo. |
-| AGUARDANDO DETECTOR | O YOLO ainda não devolveu a primeira análise da sessão. |
-| DETECTOR ATRASADO | A análise tem mais de 280 ms. O rodapé mostra o atraso observado em milissegundos. |
-| SEM CONFIRMAÇÃO | O detector encontrou uma caixa, mas a imagem atual não permite confirmar a posição. |
-| SEM DETECÇÃO | Nenhuma detecção válida passou pelos filtros. |
-| FORA DO RAIO | Os centros das caixas estão fora da área. |
-| SEM ADVERSÁRIO | Não há adversário elegível entre as equipes identificadas. |
-| ALVO · … px DO CENTRO | Distância observada entre o centro da caixa e o centro da imagem. O número após # é o ID, quando disponível. |
-| NO CENTRO | A diferença observada é de até 2 pixels em cada eixo. |
-| SEM APROXIMAÇÃO | O mesmo ID ficou a mais de 10 pixels do centro por pelo menos 0,6 s sem reduzir a distância de referência em mais de 2 pixels. |
-| MOVIMENTO RECUSADO | O Windows não aceitou o comando desse quadro. |
+| AGUARDANDO IMAGEM / AGUARDANDO DETECTOR | Falta a primeira captura ou a primeira análise da sessão |
+| SEM DETECÇÃO | Nenhuma caixa passou pelos filtros |
+| SEM CONFIRMAÇÃO | Há uma referência, mas a imagem atual não confirma sua posição |
+| FORA DO RAIO | A distância exibida supera o raio |
+| SEM ADVERSÁRIO | Não há caixa elegível do modelo de equipes |
+| QUADRO ATRASADO | Uma imagem com mais de 300 ms não pode comandar o movimento |
+| DETECTOR ATRASADO | A última análise tem mais de 280 ms |
+| NO CENTRO | A diferença visual é de até dois pixels por eixo |
+| SEM APROXIMAÇÃO | O erro do mesmo ID continua acima de 10 px há pelo menos 0,6 s sem melhora superior a 2 px em relação à referência |
+| MOVIMENTO RECUSADO | O Windows não aceitou o comando desse quadro |
 
-O indicador mede posições na imagem. Um comando aceito pelo Windows não garante que o jogo mova a câmera. A sobreposição pode não aparecer em tela cheia exclusiva. A integração não foi validada em partida.
+A sobreposição pode não aparecer em tela cheia exclusiva. A resposta da câmera dentro do jogo não foi validada. A documentação de [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput) descreve a inserção de eventos no Windows. O retorno da função não confirma que a câmera se moveu.
 
-## Testes e atualização
+## Modelo opcional de equipes
 
-Execute `python -m unittest -v` na pasta do projeto. Os testes usam quadros sintéticos e simulam as chamadas do Windows sem capturar o jogo nem mover o mouse. Os testes visuais exigem as dependências de vídeo instaladas por `instalar.bat`.
+Um modelo próprio confiável `equipes.onnx` ao lado de `app.py` tem prioridade sobre o SunXDS. Ele deve ser um detector YOLO com entrada de 640 px, metadados de classes e ao menos a classe `enemy` ou `inimigo`. As classes `ally` e `aliado` são tratadas como aliadas. Outras classes são ignoradas. Execute **instalar.bat** depois de acrescentar ou retirar o modelo. Essa opção instala Ultralytics e usa BoT-SORT. O arquivo de equipes não acompanha o projeto.
 
-O **atualizar.bat** desta pasta acompanha a branch [v10-mira-circular](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/v10-mira-circular). As versões `main` e `v9-circulo` continuam separadas.
+## Testes e manutenção
+
+Depois de instalar, abra um terminal na pasta e execute `.venv\Scripts\python.exe -m unittest -v`. Os testes são locais e simulam as chamadas de mouse. O teste com pesos reais requer o modelo padrão instalado. A instalação opcional de equipes pode pular esse teste.
+
+Feche o HUD e use **atualizar.bat** para acompanhar a versão desta branch. Os arquivos substituídos têm cópia em `.backup_atualizacao`. O atualizador preserva a pasta `.venv`, as preferências e os pesos locais. Se houver alterações no detector ou nas dependências, rode **instalar.bat** novamente.

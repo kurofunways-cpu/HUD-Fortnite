@@ -75,6 +75,7 @@ class Referencia:
     origem: tuple[int, int]
     posicao: tuple[int, int]
     confirmada: bool = False
+    ultima_confirmacao: float | None = None
 
     @classmethod
     def criar(cls, d, quadro):
@@ -136,6 +137,7 @@ class Referencia:
             return None
         novo = l + int(px), t + int(py)
         self.confirmada = True
+        self.ultima_confirmacao = quadro.capturado
         dx = (novo[0] - self.origem[0]) * quadro.dimensoes[0] / w
         dy = (novo[1] - self.origem[1]) * quadro.dimensoes[1] / h
         l, t, r, b = self.objeto.caixa
@@ -147,6 +149,14 @@ class ConfirmacaoVisual:
     """Confirma medições no quadro mais novo, entre duas inferências do YOLO."""
 
     VALIDADE = .28
+    LIMITE_CONTINUO = .34
+
+    def _vigente(self, ref, instante):
+        idade = instante - ref.instante
+        return (0 <= idade <= self.VALIDADE or
+                (self.VALIDADE < idade <= self.LIMITE_CONTINUO
+                 and ref.ultima_confirmacao is not None
+                 and 0 < instante - ref.ultima_confirmacao <= .04))
 
     def __init__(self):
         self.referencias = []
@@ -166,7 +176,7 @@ class ConfirmacaoVisual:
             resultado = None
         area = Area(*atual.dimensoes)
         self.referencias = [r for r in self.referencias
-                            if 0 <= atual.capturado-r.instante <= self.VALIDADE]
+                            if self._vigente(r, atual.capturado)]
         diretos = []
         if resultado is not None:
             self.ultimo = resultado.capturado
@@ -202,7 +212,9 @@ class ConfirmacaoVisual:
         # a detecção atual tem precedência sobre qualquer referência anterior.
         for ref in sorted(self.referencias, key=lambda r: r.instante, reverse=True):
             antiga = ref.instante != self.ultimo
-            d = ref.localizar(atual, cv2, .78 if antiga else .68)
+            estendida = atual.capturado - ref.instante > self.VALIDADE
+            minimo = .86 if estendida else (.78 if antiga else .68)
+            d = ref.localizar(atual, cv2, minimo)
             if d is None or not d.valida(area):
                 continue
             x, y = d.ponto
@@ -223,7 +235,8 @@ class ConfirmacaoVisual:
 class Fonte:
     """Uma fila por sessão. Um resultado de uma fonte encerrada nunca entra na próxima."""
 
-    def __init__(self, caminho=None):
+    def __init__(self, caminho=None, *, foto=False):
+        self.foto = foto
         self.caminho = caminho
         self.regiao = None
         self.ignorar_avatar = True
@@ -250,32 +263,39 @@ class Fonte:
     def _executar(self):
         try:
             self._ler()
-            self.enviar("Fim do vídeo.")
+            if not self.foto:
+                self.enviar("Fim do vídeo.")
         except Exception as erro:
             self.enviar(f"Falha ao iniciar ou ler a fonte — {erro}")
 
     def _ler(self):
         import cv2
-        import torch
-        from ultralytics import YOLO
-
         if MODELO_EQUIPES.is_file():
+            from ultralytics import YOLO
             modelo = YOLO(str(MODELO_EQUIPES), task="detect")
             classes = classes_de_equipes(modelo.names)
-            dispositivo, tamanho = "cpu", 640
-        else:
-            modelo = YOLO("yolo11n.pt")
-            classes = {0: "pessoa"}  # COCO 0 indica pessoa, sem equipe.
-            dispositivo, tamanho = (0 if torch.cuda.is_available() else "cpu"), 512
 
-        def detectar(imagem, limite):
-            resultado = modelo.track(imagem, persist=True, tracker="botsort.yaml",
-                                     classes=list(classes), conf=limite, imgsz=tamanho,
-                                     verbose=False, device=dispositivo)[0]
-            return extrair(resultado, classes)
+            def detectar(imagem, limite, instante, contexto=None, visuais=()):
+                resultado = modelo.track(imagem, persist=True, tracker="botsort.yaml",
+                                         classes=list(classes), conf=limite, imgsz=640,
+                                         verbose=False, device="cpu")[0]
+                return extrair(resultado, classes)
+        else:
+            from detector import Detector
+            detectar = Detector()
 
         if not self.caminho:
             self._tela(cv2, detectar)
+            return
+        if self.foto:
+            import numpy as np
+            from PIL import Image, ImageOps
+            with Image.open(self.caminho) as arquivo:
+                imagem = np.asarray(ImageOps.exif_transpose(arquivo).convert("RGB"))[:, :, ::-1].copy()
+            h, w = imagem.shape[:2]
+            inicio = time.monotonic()
+            deteccoes = detectar(imagem, .25, inicio)
+            self.enviar(Quadro(self._previa(imagem, cv2), deteccoes, inicio, None, (w, h)))
             return
         with ExitStack() as recursos:
             video = cv2.VideoCapture(self.caminho)
@@ -290,7 +310,7 @@ class Fonte:
                 if not ok:
                     return
                 h, w = imagem.shape[:2]
-                deteccoes = detectar(imagem, .25)
+                deteccoes = detectar(imagem, .25, inicio)
                 self.enviar(Quadro(self._previa(imagem, cv2), deteccoes, inicio, None, (w, h)))
                 self.fim.wait(max(0, intervalo - (time.monotonic() - inicio)))
 
@@ -317,7 +337,8 @@ class Fonte:
                 if quadro.regiao is not self.regiao:
                     continue
                 try:
-                    deteccoes = detectar(imagem, .10)
+                    deteccoes = detectar(imagem, .10, quadro.capturado, quadro.regiao,
+                                         quadro.deteccoes)
                 except Exception as erro:
                     substituir(saida, erro)
                     return
@@ -345,8 +366,10 @@ class Fonte:
                         resultado = None
                     if isinstance(resultado, Exception):
                         raise resultado
-                    substituir(entrada, (imagem, atual))
-                    self.enviar(visual.medir(atual, resultado, cv2, self.ignorar_avatar, self.alvo_id))
+                    medido = visual.medir(atual, resultado, cv2, self.ignorar_avatar, self.alvo_id)
+                    # A inferência recebe as posições confirmadas nesta mesma captura.
+                    substituir(entrada, (imagem, medido))
+                    self.enviar(medido)
                     self.fim.wait(max(0, 1/60 - (time.monotonic()-inicio)))
         finally:
             encerrado.set()

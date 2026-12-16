@@ -1,27 +1,22 @@
-HUD V10.3 — SELEÇÃO AUTOMÁTICA
+HUD V11 para Windows 64 bits
 
-Se você já usa uma versão da V10, feche o HUD e abra atualizar.bat na mesma pasta.
+A Epic proíbe trapaças e automações. A presença de software de trapaça no
+dispositivo pode causar suspensão ou encerramento da conta. Para avaliar o
+detector, use uma máquina separada e uma imagem ou gravação local.
+https://legal.epicgames.com/epicgames/tos?lang=pt-BR
 
-1. Em uma instalação nova, extraia o ZIP e use Python 3.11 ou 3.12 com Tk.
-2. Abra iniciar.bat para experimentar a demonstração sem instalar o detector.
-3. Arraste a borda ou use a roda do mouse. F6 diminui e F7 aumenta o raio.
-4. A seleção acontece assim que o centro de uma caixa entra no círculo.
-   A cruz amarela indica o alvo. A seleção termina se ele sair ou desaparecer.
-5. P pausa ou retoma o HUD. Esc pausa o HUD inteiro.
+1. Extraia o ZIP em uma pasta nova. O atualizador da V10 mantém a V10.
+2. Use Python 3.11 ou 3.12 de 64 bits com Tk e o iniciador py.
+3. Execute instalar.bat com internet. Ele verifica o modelo e testa a rede.
+4. Abra iniciar.bat e clique em Imagem. Escolha um PNG, JPG, BMP ou WebP.
+5. Arraste a borda verde para ver a distância, a confiança e a seleção.
 
-Em Tela ao vivo, a câmera acompanha a seleção automaticamente enquanto
-a janela está em foco. O círculo informa a distância observada até o centro.
-SEM CONFIRMAÇÃO indica que o alvo não pôde ser localizado na imagem atual.
-DETECTOR ATRASADO indica que a análise do YOLO passou de 280 ms.
-SEM APROXIMAÇÃO indica que o alvo continua distante apesar dos comandos.
-O jogo pode não responder a um movimento aceito pelo Windows.
+O raio inicial é 22% do lado menor. Em 1920 × 1200, isso dá 264 px.
+A seleção é automática quando o centro da caixa entra no círculo.
+O modelo padrão não identifica equipes. Ele também pode selecionar aliados.
 
-Para gravações, execute instalar.bat e depois iniciar.bat. Em Abrir vídeo,
-a seleção também é automática. O modelo padrão reconhece pessoas e pode
-selecionar aliados. O modelo opcional de equipes não está incluso.
+Demonstração, Imagem e Vídeo não movem o mouse. A câmera é automática
+na captura ao vivo. Esc pausa o HUD inteiro. P retoma.
 
-A demonstração e o vídeo não movem o mouse. A integração com a janela
-do Windows é experimental. A Epic proíbe bots e pode suspender a conta
-até pela presença de software de trapaça no dispositivo.
-
-Consulte README.md para os detalhes, controles e limitações.
+A resposta do jogo no Windows não foi verificada. Consulte README.md
+para os indicadores e PESQUISA.md para os testes e as limitações.
