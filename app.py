@@ -1,4 +1,4 @@
-"""HUD V9 — seleção circular por quadro, com demonstração local."""
+"""HUD V10 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -7,16 +7,17 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog
 
-from circulo import MAXIMO, MINIMO, PADRAO, Area, Selecao, Vista, limitar
+from circulo import MAXIMO, MINIMO, PADRAO, Area, MiraVisual, Selecao, Vista, limitar
 from fontes import DEMO, MODELO_EQUIPES, Fonte, demonstracao
-from movimento import calcular_passo, janela_fortnite_ativa, mover_relativo
+from movimento import calcular_passo, mover_relativo
+from tela import Aro, WINDOWS, definir_escala, regiao_ativa, teclas_ativas
 
 FUNDO, PAINEL, BORDA = "#0b111c", "#141f30", "#2a3c53"
 TEXTO, SUAVE, MENTA = "#eff5ff", "#adc0d9", "#57e7c2"
 AZUL, ROSA, OURO = "#68bcff", "#ff788b", "#ffda79"
 FONTE = "Segoe UI"
-PREFERENCIA = Path.home() / ".hud-v9-raio"
-VALIDADE_TELA = .45
+PREFERENCIA = Path.home() / ".hud-v10-raio"
+VALIDADE_TELA = .30
 
 
 def raio_salvo():
@@ -29,13 +30,17 @@ def raio_salvo():
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V9  •  Seleção circular")
+        root.title("HUD V10  •  Mira circular")
         root.configure(bg=FUNDO)
-        root.geometry("1080x690")
-        root.minsize(890, 620)
+        root.geometry("1120x730")
+        root.minsize(920, 660)
         self.modo = "demo"
-        self.fonte = self.listener = None
-        self.teclas = queue.SimpleQueue()
+        self.fonte = None
+        self.regiao = None
+        self.aro = Aro(root)
+        self.mostrar_aro = tk.BooleanVar(value=True)
+        self.pressionadas = set()
+        self.mira = MiraVisual()
         self.selecao = Selecao()
         self.dimensoes = DEMO
         self.deteccoes = []
@@ -63,11 +68,11 @@ class HUD:
         self.canvas.bind("<ButtonRelease-1>", self._soltar)
         self.canvas.bind("<Motion>", self._cursor)
         self.canvas.bind("<MouseWheel>", self._roda)
-        self.canvas.bind("<Button-4>", self._roda)
-        self.canvas.bind("<Button-5>", self._roda)
-        root.bind("<Escape>", lambda e: self._local("esc"))
-        root.bind("<KeyPress-p>", lambda e: self._local("p"))
-        root.bind("<KeyPress-P>", lambda e: self._local("p"))
+        if self.root.tk.call("tk", "windowingsystem") == "x11":
+            self.canvas.bind("<Button-4>", self._roda)
+            self.canvas.bind("<Button-5>", self._roda)
+        for tecla in ("Escape", "p", "P", "F6", "F7", "F8"):
+            root.bind(f"<KeyPress-{tecla}>", self._local)
         root.protocol("WM_DELETE_WINDOW", self.fechar)
         self._trocar("demo")
         root.after(16, self._ciclo)
@@ -98,7 +103,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  09", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  10", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("video", "Abrir vídeo"), ("tela", "Tela ao vivo")):
             b = botao(topo, nome, lambda m=modo: self._trocar(m))
@@ -116,7 +121,7 @@ class HUD:
 
         corpo = tk.Frame(self.root, bg=FUNDO)
         corpo.pack(expand=True, fill="both", padx=20)
-        lateral = tk.Frame(corpo, bg=PAINEL, width=248)
+        lateral = tk.Frame(corpo, bg=PAINEL, width=265)
         lateral.pack(side="right", fill="y", padx=(14, 0))
         lateral.pack_propagate(False)
         painel = tk.Frame(lateral, bg=PAINEL)
@@ -124,26 +129,28 @@ class HUD:
         texto(painel, "RAIO DO CÍRCULO", SUAVE, 9, "bold").pack(fill="x")
         texto(painel, textvariable=self.medida, cor=MENTA, tamanho=16, peso="bold").pack(fill="x")
         escala(painel, self.percentual, MINIMO, MAXIMO, 1).pack(fill="x", pady=6)
-        texto(painel, "Arraste a borda ou use a roda do mouse na prévia.",
-              SUAVE, 9, wraplength=207, justify="left").pack(fill="x", pady=(1, 8))
+        texto(painel, "Arraste a borda ou use a roda.\nF6 diminui e F7 aumenta.",
+              SUAVE, 9, justify="left").pack(fill="x", pady=(1, 8))
         botao(painel, "Restaurar raio", lambda: self.percentual.set(PADRAO)).pack(fill="x")
-        tk.Frame(painel, bg=BORDA, height=1).pack(fill="x", pady=12)
+        tk.Frame(painel, bg=BORDA, height=1).pack(fill="x", pady=9)
         texto(painel, "SELEÇÃO", SUAVE, 9, "bold").pack(fill="x")
         texto(painel, textvariable=self.estado, cor=OURO, tamanho=12, peso="bold").pack(fill="x")
-        self.legenda = texto(painel, cor=SUAVE, tamanho=9, wraplength=205, justify="left")
+        self.legenda = texto(painel, cor=SUAVE, tamanho=9, wraplength=230, justify="left")
         self.legenda.pack(fill="x", pady=(4, 8))
         self.avatar = opcao(painel, "Ignorar meu personagem", self.ignorar, self._alterou_filtro)
         self.avatar.pack(fill="x")
         self.limpar = botao(painel, "Limpar marcações", self._limpar)
         self.limpar.pack(fill="x", pady=(5, 0))
-        tk.Frame(painel, bg=BORDA, height=1).pack(fill="x", pady=12)
-        self.camera = opcao(painel, "Mover câmera", self.controle, self._alterou_controle)
-        self.camera.pack(fill="x")
-        texto(painel, "Velocidade", SUAVE, 9).pack(fill="x")
+        tk.Frame(painel, bg=BORDA, height=1).pack(fill="x", pady=9)
+        texto(painel, "VELOCIDADE DA MIRA", SUAVE, 9, "bold").pack(fill="x")
         self.velocidade = escala(painel, self.ganho, .05, .65, .01)
         self.velocidade.pack(fill="x", pady=5)
+        self.exibir = opcao(painel, "Círculo sobre a janela", self.mostrar_aro, self._exibir_aro)
+        self.exibir.pack(fill="x")
+        self.camera = opcao(painel, "Mover câmera", self.controle, self._alterou_controle)
+        self.camera.pack(fill="x")
         texto(painel, "Esc pausa e desliga o controle.", SUAVE, 9,
-              wraplength=207, justify="left").pack(fill="x")
+              wraplength=230, justify="left").pack(fill="x")
         self.canvas = tk.Canvas(corpo, bg="#070d16", highlightthickness=1,
                                 highlightbackground=BORDA, bd=0)
         self.canvas.pack(expand=True, fill="both")
@@ -168,13 +175,16 @@ class HUD:
         self.arrastando = vista.na_borda(e.x, e.y)
         if self.arrastando:
             return
-        if self.modo in ("tela", "video"):
-            if self.selecao.marcar(*vista.original(e.x, e.y)):
-                self.ultima_mudanca = time.monotonic()
-                self.info.set("Marcação atualizada. Clique novamente para remover.")
-            else:
-                self.info.set("Clique numa única caixa cinza com ID, longe da borda do círculo.")
-            self._desenhar()
+        if self.modo == "video":
+            self._marcar(*vista.original(e.x, e.y))
+
+    def _marcar(self, x, y):
+        if self.selecao.marcar(x, y):
+            self.ultima_mudanca = time.monotonic()
+            self.info.set("Marcação atualizada. Repita a ação para remover.")
+        else:
+            self.info.set("Escolha uma única caixa cinza com ID.")
+        self._desenhar()
 
     def _arrastar(self, e):
         if self.arrastando:
@@ -191,6 +201,7 @@ class HUD:
 
     def _limpar(self):
         self.selecao.marcados.clear()
+        self.ultima_mudanca = time.monotonic()
         self._desenhar()
 
     def _alterou_filtro(self):
@@ -206,34 +217,68 @@ class HUD:
         self.info.set("Controle experimental. A Epic proíbe automação em partidas. Esc desliga."
                       if self.controle.get() else "Controle de câmera desligado.")
 
-    def _atalhos(self):
-        # Os atalhos globais só são usados durante a captura de tela.
-        try:
-            from pynput.keyboard import Key, Listener
-            fila = self.teclas
-            def pressionada(tecla):
-                if tecla == Key.esc:
-                    fila.put("esc")
-            def solta(tecla):
-                if str(getattr(tecla, "char", "")).lower() == "p":
-                    fila.put("p")
-            self.listener = Listener(on_press=pressionada, on_release=solta)
-            self.listener.start()
-        except Exception:
-            self.listener = None
+    def _local(self, evento):
+        self._tecla(evento.keysym.lower().replace("escape", "esc"))
 
-    def _local(self, tecla):
-        if self.listener is None:
-            self.teclas.put(tecla)
+    def _tecla(self, tecla):
+        if tecla == "p" or (tecla == "esc" and self.ativo):
+            self._alternar()
+        elif tecla in ("f6", "f7"):
+            passo = 1 if tecla == "f7" else -1
+            self.percentual.set(limitar(self.percentual.get() + passo))
+        elif tecla == "f8" and self.ativo and self.modo in ("video", "tela"):
+            if self.modo == "video" or time.monotonic() - self.instante <= VALIDADE_TELA:
+                self._marcar(*self.area.centro)
+
+    def _exibir_aro(self):
+        if not (self.mostrar_aro.get() and self.regiao and self.ativo):
+            self.aro.ocultar()
+            return
+        try:
+            self.aro.mostrar(self.regiao, self.percentual.get(), self._alvo() is not None,
+                             self.controle.get())
+        except (OSError, tk.TclError):
+            self.aro.ocultar()
+            self.mostrar_aro.set(False)
+            self.controle.set(False)
+            self.info.set("Não foi possível exibir o círculo na janela. Use a prévia.")
+
+    def _atualizar_janela(self):
+        atual = regiao_ativa()
+        if atual != self.regiao:
+            # Cada entrada em foco ganha um novo objeto, mesmo no mesmo lugar.
+            # Um resultado pendente da sessão anterior é descartado por identidade.
+            self.regiao = atual
+            self.fonte.regiao = atual if self.ativo else None
+            self.selecao = Selecao()
+            self.deteccoes = []
+            self.imagem = self.foto = None
+            self.instante = 0.
+            self.ultima_mudanca = time.monotonic()
+            self.pressionadas = teclas_ativas() if atual else set()
+            if atual:
+                self.dimensoes = (atual.largura, atual.altura)
+                self.info.set("Aguardando detecções na janela ativa…")
+            else:
+                self.info.set("Fora de foco. Captura e movimento interrompidos.")
+            self._desenhar()
+        if atual:
+            teclas = teclas_ativas()
+            novas = teclas - self.pressionadas
+            self.pressionadas = teclas
+            if "esc" in teclas:
+                self._tecla("esc")
+            else:
+                for tecla in sorted(novas):
+                    self._tecla(tecla)
 
     def _parar(self, mensagem):
         if self.fonte:
             self.fonte.fim.set()
             self.fonte = None
-        if self.listener:
-            self.listener.stop()
-            self.listener = None
-        self.teclas = queue.SimpleQueue()
+        self.aro.ocultar()
+        self.pressionadas.clear()
+        self.regiao = None
         self.ativo = self.arrastando = False
         self.modo = None
         self.controle.set(False)
@@ -250,6 +295,9 @@ class HUD:
 
     def _trocar(self, modo):
         caminho = None
+        if modo == "tela" and not WINDOWS:
+            self.info.set("A captura da janela requer Windows. Use a demonstração ou um vídeo.")
+            return
         if modo == "video":
             self.controle.set(False)
             caminho = filedialog.askopenfilename(title="Abrir vídeo", filetypes=[
@@ -266,16 +314,20 @@ class HUD:
         if modo == "demo":
             self.tempo_demo = 0
             self.deteccoes = demonstracao(0)
-            self.legenda.config(text="Rosa indica adversário. Azul indica aliado. O alvo escolhido fica em amarelo.")
-            self.info.set("Demonstração local  ·  Ajuste o círculo e observe quem entra e sai.")
+            self.legenda.config(text="Rosa indica adversário. Azul indica aliado. A cruz amarela segue o alvo escolhido.")
+            self.info.set("Demonstração local   /   Ajuste o raio e observe a cruz amarela. O mouse fica livre.")
         else:
-            if modo == "tela":
-                self._atalhos()
             self.fonte = Fonte(caminho)
             self.fonte.thread.start()
-            self.legenda.config(text="O modelo local fornece as equipes." if MODELO_EQUIPES.is_file()
-                                else "Clique numa caixa cinza para marcar ou desmarcar um adversário.")
-            self.info.set("Carregando o modelo e a fonte…")
+            if MODELO_EQUIPES.is_file():
+                legenda = "O modelo local informa a equipe. Somente adversários são elegíveis."
+            elif modo == "tela":
+                legenda = "F8 marca ou desmarca uma pessoa sob o centro como adversária."
+            else:
+                legenda = "Clique em uma caixa cinza para marcar ou desmarcar um adversário."
+            self.legenda.config(text=legenda)
+            self.info.set("Volte à janela do Fortnite. A captura só funciona com ela em foco."
+                          if modo == "tela" else "Carregando o modelo e o vídeo…")
         self._controles()
         self._filtrar()
 
@@ -288,15 +340,28 @@ class HUD:
         ajustavel = "normal" if self.fonte else "disabled"
         self.avatar.config(state=ajustavel)
         self.limpar.config(state=ajustavel if not MODELO_EQUIPES.is_file() else "disabled")
-        habilitar = self.modo == "tela" and self.listener is not None and self.ativo
+        habilitar = self.modo == "tela" and self.ativo and WINDOWS
         self.camera.config(state="normal" if habilitar else "disabled")
-        self.velocidade.config(state="normal" if habilitar else "disabled")
+        self.exibir.config(state="normal" if self.modo == "tela" else "disabled")
+        self.velocidade.config(state=rodando)
 
     def _alternar(self):
         if self.modo is None:
             return
         self.ativo = not self.ativo
         self.controle.set(False)
+        self.selecao.id_atual = None
+        if self.modo == "tela":
+            self.aro.ocultar()
+            if self.ativo:
+                self.regiao = regiao_ativa()
+                if self.regiao:
+                    self.dimensoes = (self.regiao.largura, self.regiao.altura)
+            self.fonte.regiao = self.regiao if self.ativo else None
+            self.selecao = Selecao()
+            self.deteccoes = []
+            self.instante = 0.
+            self.imagem = self.foto = None
         self.ultima_mudanca = time.monotonic()
         self.info.set("Seleção retomada. Controle desligado." if self.ativo
                       else "Seleção pausada. P retoma a seleção.")
@@ -304,7 +369,9 @@ class HUD:
         self._desenhar()
 
     def _alvo(self):
-        if not self.ativo:
+        if not self.ativo or (self.modo == "tela" and
+                               time.monotonic() - self.instante > VALIDADE_TELA):
+            self.selecao.id_atual = None
             return None
         return self.selecao.escolher(self.area)
 
@@ -315,11 +382,13 @@ class HUD:
                 or time.monotonic() - self.instante > VALIDADE_TELA):
             return
         alvo = self._alvo()
-        if alvo is None or not janela_fortnite_ativa():
+        if alvo is None or self.regiao is None or self.regiao != regiao_ativa():
             return
         x, y = alvo.ponto
         cx, cy = self.area.centro
-        dx, dy = calcular_passo(x-cx, y-cy, ganho=self.ganho.get(), limite=60, zona_morta=6)
+        escala = min(1., 960 / self.area.largura)
+        dx, dy = calcular_passo((x-cx)*escala, (y-cy)*escala, ganho=self.ganho.get(),
+                                limite=60, zona_morta=6)
         if (dx or dy) and not mover_relativo(dx, dy):
             self.controle.set(False)
             self.info.set("O Windows recusou o movimento. Controle desligado.")
@@ -328,34 +397,47 @@ class HUD:
         if isinstance(quadro, str):
             self._parar(quadro)
             return
+        if self.modo == "tela":
+            if (not self.ativo or self.regiao is None or quadro.regiao is not self.regiao
+                    or quadro.capturado <= self.instante):
+                return
+            if quadro.dimensoes and quadro.dimensoes != (self.regiao.largura, self.regiao.altura):
+                self.selecao = Selecao()
+                self.deteccoes = []
+                self._desenhar()
+                return
         if self.imagem is None or self.atrasado:
             self.atrasado = False
-            self.info.set("Atalhos globais indisponíveis. Controle desativado."
-                          if self.modo == "tela" and self.listener is None
-                          else "Modelo carregado. Somente adversários dentro do raio são selecionados.")
+            self.info.set("Modelo carregado. Somente adversários dentro do raio são selecionados.")
         self.instante = quadro.capturado
         self.imagem = quadro.imagem
         self.foto = None
         h, w = self.imagem.shape[:2]
+        w, h = quadro.dimensoes or (w, h)
         if (w, h) != self.dimensoes:
             self.selecao = Selecao()
         self.dimensoes = w, h
         self.deteccoes = quadro.deteccoes
-        if self.modo == "tela" and time.monotonic() - self.instante > VALIDADE_TELA:
-            self.deteccoes = []
-            self.atrasado = True
-            self.info.set("Quadro de tela atrasado. Seleção liberada.")
         self.quadros += 1
+        if self.modo == "tela" and time.monotonic() - self.instante > VALIDADE_TELA:
+            self._expirar()
+            return
         self._filtrar()
         self._mover()
+
+    def _expirar(self):
+        self.deteccoes = []
+        self.atrasado = True
+        self.info.set("Sem quadro recente. Seleção liberada.")
+        self._filtrar()
 
     def _ciclo(self):
         agora = time.monotonic()
         delta, self.anterior = agora - self.anterior, agora
-        while not self.teclas.empty():
-            tecla = self.teclas.get_nowait()
-            if tecla == "p" or (tecla == "esc" and self.ativo):
-                self._alternar()
+        if self.modo == "tela":
+            self._atualizar_janela()
+            if self.deteccoes and agora - self.instante > VALIDADE_TELA:
+                self._expirar()
         if self.modo == "demo" and self.ativo:
             self.tempo_demo += min(delta, .1)
             self.deteccoes = demonstracao(self.tempo_demo)
@@ -365,9 +447,10 @@ class HUD:
             try:
                 self._quadro(self.fonte.fila.get_nowait())
             except queue.Empty:
-                if self.modo == "tela" and self.deteccoes and agora - self.instante > VALIDADE_TELA:
-                    self.deteccoes = []
-                    self._filtrar()
+                if self.modo == "video" and self.selecao.id_atual is not None:
+                    self._desenhar()
+        if self.modo == "tela":
+            self._exibir_aro()
         if self.modo and agora - self.inicio_contagem >= 1:
             self.fps.set(f"{self.quadros / (agora - self.inicio_contagem):.0f} FPS")
             self.quadros = 0
@@ -393,6 +476,10 @@ class HUD:
                 rgb = Image.fromarray(self.imagem[:, :, ::-1])
                 self.foto = ImageTk.PhotoImage(rgb.resize(tamanho, Image.Resampling.BILINEAR))
             c.create_image(vista.largura/2, vista.altura/2, image=self.foto)
+        elif self.modo == "tela":
+            c.create_text(vista.largura/2, vista.altura/2 + vista.raio + 18, fill=SUAVE,
+                          text="Aguardando janela ativa" if not self.regiao else "Aguardando imagem…",
+                          font=(FONTE, 10))
         elif self.modo == "demo":
             c.create_rectangle(x1, y1, x2, y2, fill="#101c2c", outline=BORDA)
             for x in range(0, DEMO[0], 60):
@@ -438,12 +525,17 @@ class HUD:
         c.create_line(cx-8, cy, cx+8, cy, fill=TEXTO, width=2)
         c.create_line(cx, cy-8, cx, cy+8, fill=TEXTO, width=2)
         c.create_oval(cx+r-6, cy-6, cx+r+6, cy+6, fill=MENTA, outline=FUNDO, width=2)
-        if alvo:
-            x, y = v.projetar(*alvo.ponto)
-            c.create_oval(x-8, y-8, x+8, y+8, outline=OURO, width=2)
+        ponto = self.mira.atualizar(alvo, v.area, time.monotonic(), self.ganho.get())
+        if ponto:
+            x, y = v.projetar(*ponto)
+            for dx, dy in ((1, 0), (0, 1)):
+                for cor, espessura in ((FUNDO, 4), (OURO, 2)):
+                    c.create_line(x-10*dx, y-10*dy, x+10*dx, y+10*dy, fill=cor, width=espessura)
+            c.create_oval(x-7, y-7, x+7, y+7, outline=OURO, width=2)
 
 
 if __name__ == "__main__":
+    definir_escala()
     janela = tk.Tk()
     HUD(janela)
     janela.mainloop()

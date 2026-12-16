@@ -7,9 +7,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import app
-import movimento
-from circulo import MAXIMO, MINIMO, Area, Deteccao, Selecao, Vista
-from fontes import Quadro, classes_de_equipes, demonstracao, extrair
+import tela
+from tela import Regiao
+from circulo import MAXIMO, MINIMO, Area, Deteccao, MiraVisual, Selecao, Vista
+from fontes import Fonte, Quadro, classes_de_equipes, demonstracao, extrair
 
 
 def objeto(i, x, y, equipe="inimigo", conf=.9):
@@ -127,9 +128,46 @@ class FontesTest(unittest.TestCase):
         caixas.id = None
         self.assertEqual(extrair(r, {0: "inimigo"}), [])
 
+    @patch("fontes.MODELO_EQUIPES")
+    @patch("fontes.regiao_ativa")
+    def test_captura_recorta_a_janela_e_reduz_so_a_previa(self, foco, modelo):
+        from unittest.mock import MagicMock
+        modulos = {nome: MagicMock() for nome in ("mss", "numpy", "cv2", "torch", "ultralytics")}
+        fonte = Fonte()
+        fonte.regiao = foco.return_value = Regiao(42, -1600, 40, 1600, 900)
+        modelo.is_file.return_value = False
+        cv2 = modulos["cv2"]
+        cv2.cvtColor.return_value.shape = (900, 1600, 3)
+        detector = modulos["ultralytics"].YOLO.return_value
+        detector.track.return_value = [SimpleNamespace(boxes=None)]
+        quadros = []
+
+        def receber(quadro):
+            quadros.append(quadro)
+            fonte.fim.set()
+
+        fonte.enviar = receber
+        with patch.dict("sys.modules", modulos):
+            fonte._ler()
+        captura = modulos["mss"].mss.return_value.__enter__.return_value
+        captura.grab.assert_called_once_with(fonte.regiao.captura())
+        self.assertIs(detector.track.call_args.args[0], cv2.cvtColor.return_value)
+        cv2.resize.assert_called_once_with(cv2.cvtColor.return_value, (960, 540))
+        self.assertIs(quadros[0].regiao, fonte.regiao)
+        self.assertEqual(quadros[0].dimensoes, (1600, 900))
+        self.assertIs(quadros[0].imagem, cv2.resize.return_value)
+
     def test_titulo_de_aba_nao_e_foco(self):
-        with patch("movimento.nome_janela_ativa", return_value="GitHub HUD-Fortnite"):
-            self.assertFalse(movimento.janela_fortnite_ativa())
+        with patch("tela.WINDOWS", True), patch("tela.win", create=True) as win:
+            def texto(hwnd, buf, tam):
+                buf.value = "GitHub HUD-Fortnite"
+                return len(buf.value)
+            win.GetWindowTextW.side_effect = texto
+            self.assertIsNone(tela.regiao_ativa())
+            win.GetClientRect.assert_not_called()
+
+
+JANELA = Regiao(7, -1000, 40, 1000, 500)
 
 
 class JanelaTest(unittest.TestCase):
@@ -151,6 +189,11 @@ class JanelaTest(unittest.TestCase):
         h.info, h.estado, h.medida = (tk.StringVar(tcl) for _ in range(3))
         h.modo, h.ativo, h.arrastando = "tela", True, False
         h.selecao = Selecao()
+        h.mira = MiraVisual()
+        h.regiao = JANELA
+        h.aro, h.fonte = Mock(), Mock()
+        h.mostrar_aro = tk.BooleanVar(tcl, True)
+        h.pressionadas = set()
         h.deteccoes = [objeto(1, 575, 250)]
         h.imagem, h.foto = None, None
         h.ultima_mudanca, h.instante = 0., time.monotonic()
@@ -171,7 +214,7 @@ class JanelaTest(unittest.TestCase):
         h._roda(SimpleNamespace(num=5))
         self.assertEqual(h.percentual.get(), 10)
 
-    @patch("app.janela_fortnite_ativa", return_value=True)
+    @patch("app.regiao_ativa", return_value=JANELA)
     @patch("app.mover_relativo")
     def test_nenhum_evento_fora_do_raio_ou_sem_foco(self, mover, foco):
         h = self.h
@@ -184,9 +227,9 @@ class JanelaTest(unittest.TestCase):
             setattr(h, campo, valor)
             h._mover()
             setattr(h, campo, antigo)
-        foco.return_value = False
+        foco.return_value = None
         h._mover()
-        foco.return_value = True
+        foco.return_value = JANELA
         h.selecao.atualizar([objeto(1, 601, 250)], h.area)
         h._mover()
         h.selecao.atualizar([], h.area)
@@ -198,27 +241,27 @@ class JanelaTest(unittest.TestCase):
         h = self.h
         h._fundo = Mock()
         h.quadros, h.atrasado = 0, False
-        h.listener = None
-        h._quadro(Quadro(SimpleNamespace(shape=(500, 1000, 3)), h.deteccoes, time.monotonic()-1))
+        h.instante = 0
+        h._quadro(Quadro(SimpleNamespace(shape=(500, 1000, 3)), h.deteccoes, time.monotonic()-1, JANELA))
         self.assertIsNone(h._alvo())
         self.assertEqual(h.selecao.visiveis, [])
         mover.assert_not_called()
 
-    @patch("app.janela_fortnite_ativa", return_value=True)
+    @patch("app.regiao_ativa", return_value=JANELA)
     @patch("app.mover_relativo")
     def test_reducao_bloqueia_quadro_pendente_e_novo_quadro_revalida(self, mover, foco):
         h = self.h
         h._fundo = Mock()
         h.quadros, h.atrasado = 0, False
-        h.listener = Mock()
+
         imagem = SimpleNamespace(shape=(500, 1000, 3))
         anterior = time.monotonic() - .02
         h.percentual.set(10)
-        h._quadro(Quadro(imagem, [objeto(1, 540, 250)], anterior))
+        h._quadro(Quadro(imagem, [objeto(1, 540, 250)], anterior, JANELA))
         mover.assert_not_called()
-        h._quadro(Quadro(imagem, [objeto(1, 575, 250)], time.monotonic()))
+        h._quadro(Quadro(imagem, [objeto(1, 575, 250)], time.monotonic(), JANELA))
         mover.assert_not_called()
-        h._quadro(Quadro(imagem, [objeto(1, 540, 250)], time.monotonic()))
+        h._quadro(Quadro(imagem, [objeto(1, 540, 250)], time.monotonic(), JANELA))
         mover.assert_called_once()
 
     def test_pausa_e_retomada_nao_reativam_controle(self):
@@ -242,3 +285,219 @@ class JanelaTest(unittest.TestCase):
         self.assertEqual(h._alvo().id, 4)
         h._limpar()
         self.assertIsNone(h._alvo())
+
+    def test_atalhos_do_raio_respeitam_limites(self):
+        h = self.h
+        h._tecla("f6")
+        self.assertEqual(h.percentual.get(), 19)
+        h._tecla("f7")
+        self.assertEqual(h.percentual.get(), 20)
+        for extremo, tecla in ((MINIMO, "f6"), (MAXIMO, "f7")):
+            h.percentual.set(extremo)
+            h._tecla(tecla)
+            self.assertEqual(h.percentual.get(), extremo)
+
+    def test_f8_marca_uma_unica_pessoa_no_centro(self):
+        h = self.h
+        h.deteccoes = [objeto(5, 503, 250, "desconhecido")]
+        h._filtrar()
+        self.assertIsNone(h._alvo())
+        h._tecla("f8")
+        self.assertEqual(h._alvo().id, 5)
+        h._tecla("f8")
+        self.assertIsNone(h._alvo())
+        h.deteccoes.append(objeto(6, 505, 248, "desconhecido"))
+        h._filtrar()
+        h._tecla("f8")
+        self.assertFalse(h.selecao.marcados)
+        h.deteccoes.pop()
+        h._filtrar()
+        h.instante = 0.
+        h._tecla("f8")
+        self.assertFalse(h.selecao.marcados)
+
+    @patch("app.teclas_ativas", return_value=set())
+    @patch("app.regiao_ativa")
+    @patch("app.mover_relativo")
+    def test_sair_e_voltar_nao_aceita_quadro_da_sessao_anterior(self, mover, foco, teclas):
+        h = self.h
+        h.selecao.marcados.add(8)
+        foco.return_value = None
+        h._atualizar_janela()
+        h._exibir_aro()
+        h.aro.ocultar.assert_called_once()
+        self.assertIsNone(h.fonte.regiao)
+        self.assertFalse(h.selecao.marcados)
+        self.assertIsNone(h._alvo())
+        foco.return_value = Regiao(7, -1000, 40, 1000, 500)
+        h._atualizar_janela()
+        self.assertEqual(h.regiao, JANELA)
+        self.assertIsNot(h.regiao, JANELA)
+        h._quadro(Quadro(None, [objeto(1, 530, 250)], time.monotonic(), JANELA))
+        self.assertIsNone(h._alvo())
+        mover.assert_not_called()
+
+    @patch("app.teclas_ativas")
+    @patch("app.regiao_ativa", return_value=JANELA)
+    def test_tecla_mantida_e_prioridade_do_esc(self, foco, teclas):
+        h = self.h
+        h._controles = Mock()
+        teclas.return_value = {"f7"}
+        h._atualizar_janela()
+        h._atualizar_janela()
+        self.assertEqual(h.percentual.get(), 21)
+        teclas.return_value = {"esc", "p"}
+        h._atualizar_janela()
+        h._atualizar_janela()
+        self.assertFalse(h.ativo)
+        self.assertFalse(h.controle.get())
+        self.assertIsNone(h.fonte.regiao)
+        teclas.return_value = set()
+        h._atualizar_janela()
+        teclas.return_value = {"p"}
+        h._atualizar_janela()
+        self.assertTrue(h.ativo)
+        self.assertFalse(h.controle.get())
+
+    @patch("app.mover_relativo")
+    def test_resolucao_incorreta_nao_move(self, mover):
+        h = self.h
+        h._quadro(Quadro(None, h.deteccoes, time.monotonic(), JANELA, (500, 300)))
+        self.assertIsNone(h._alvo())
+        mover.assert_not_called()
+
+    @patch("app.mover_relativo")
+    @patch("app.regiao_ativa", return_value=JANELA)
+    def test_resolucao_do_video_e_diferente_da_previa(self, foco, mover):
+        h = self.h
+        h._fundo = Mock()
+        h.quadros, h.atrasado = 0, False
+        img = SimpleNamespace(shape=(250, 500, 3))
+        t = time.monotonic()
+        h._quadro(Quadro(img, [objeto(8, 600, 250)], t, JANELA, (1000, 500)))
+        self.assertEqual(h._alvo().id, 8)
+        mover.assert_called_once()
+        h._quadro(Quadro(img, [objeto(8, 600.01, 250)], t+.01, JANELA, (1000, 500)))
+        self.assertIsNone(h._alvo())
+        mover.assert_called_once()
+
+    @patch("app.mover_relativo")
+    def test_mesmo_quadro_nao_dispara_duas_vezes(self, mover):
+        h = self.h
+        h._fundo = Mock()
+        h.quadros, h.atrasado = 0, False
+        img = SimpleNamespace(shape=(500, 1000, 3))
+        quadro = Quadro(img, h.deteccoes, time.monotonic(), JANELA)
+        with patch("app.regiao_ativa", return_value=JANELA):
+            h._quadro(quadro)
+            h._quadro(quadro)
+        mover.assert_called_once()
+
+    def test_erro_do_aro_desliga_controle(self):
+        h = self.h
+        h.aro.mostrar.side_effect = OSError("Janela indisponível")
+        h._exibir_aro()
+        self.assertFalse(h.mostrar_aro.get())
+        self.assertFalse(h.controle.get())
+        h.aro.ocultar.assert_called_once()
+
+
+class AcompanhamentoTest(unittest.TestCase):
+    def setUp(self):
+        self.area = Area(1000, 500, 20)
+        self.s = Selecao()
+
+    def quadro(self, *itens):
+        self.s.atualizar(itens, self.area)
+        return self.s.escolher(self.area)
+
+    def test_cruzamento_sem_troca_e_saida_imediata(self):
+        a, b = objeto(1, 510, 250), objeto(2, 550, 250)
+        self.assertIs(self.quadro(b, a), a)
+        a, b = objeto(1, 590, 250), objeto(2, 501, 250)
+        self.assertIs(self.quadro(b, a), a)
+        self.assertIs(self.quadro(objeto(1, 601, 250), b), b)
+        self.assertIsNone(self.quadro(objeto(2, 501, 250, "aliado")))
+
+    def test_reducao_troca_de_alvo_sem_esperar_outro_quadro(self):
+        a, b = objeto(1, 590, 250), objeto(2, 530, 250)
+        self.assertIs(self.quadro(a), a)
+        self.assertIs(self.quadro(a, b), a)
+        self.assertIs(self.s.escolher(Area(1000, 500, 7)), b)
+        self.assertIsNone(self.s.escolher(Area(1000, 500, 4)))
+
+    def test_nao_reaproveita_id_ambiguo_ou_invalido(self):
+        self.assertIsNone(self.quadro(objeto(-1, 500, 250), objeto(2, 500, 250, conf=1.5)))
+        self.assertIsNotNone(self.quadro(objeto(3, 505, 250)))
+        self.assertIsNone(self.quadro(objeto(3, 505, 250), objeto(3, 506, 250, "aliado")))
+        self.assertIsNone(self.s.id_atual)
+
+    def test_mira_se_desloca_e_desaparece_ao_sair(self):
+        m = MiraVisual()
+        a = objeto(2, 590, 250)
+        self.assertEqual(m.atualizar(a, self.area, 0., .2), self.area.centro)
+        x, y = m.atualizar(a, self.area, .08, .2)
+        self.assertTrue(500 < x < 590)
+        self.assertEqual(y, 250)
+        self.assertIsNone(m.atualizar(a, Area(1000, 500, 8), .09, .2))
+        self.assertIsNone(m.id)
+        self.assertIsNone(m.ponto)
+
+    def test_mira_recomeca_no_centro_ao_trocar_id(self):
+        m = MiraVisual()
+        a, b = objeto(1, 590, 250), objeto(2, 430, 250)
+        m.atualizar(a, self.area, 0, .4)
+        m.atualizar(a, self.area, .2, .4)
+        self.assertEqual(m.atualizar(b, self.area, .21, .4), self.area.centro)
+        self.assertIsNone(m.atualizar(None, self.area, .22, .4))
+
+    def test_raio_e_mira_na_demonstracao_inteira(self):
+        m = MiraVisual()
+        for i in range(2500):
+            t = i/60
+            area = Area(960, 540, MINIMO + i % (MAXIMO-MINIMO+1))
+            self.s.atualizar(demonstracao(t), area)
+            alvo = self.s.escolher(area)
+            posicao = m.atualizar(alvo, area, t, .2)
+            if alvo is None:
+                self.assertIsNone(posicao)
+            else:
+                self.assertEqual(alvo.equipe, "inimigo")
+                self.assertTrue(area.contem(alvo.ponto))
+                self.assertTrue(area.contem(posicao))
+
+
+class TelaTest(unittest.TestCase):
+    def test_coordenadas_em_monitor_a_esquerda(self):
+        with patch("tela.WINDOWS", True), patch("tela.win", create=True) as win:
+            def texto(hwnd, buf, tam):
+                buf.value = "Fortnite"
+                return 8
+
+            def tamanho(hwnd, rect):
+                rect._obj.right, rect._obj.bottom = 1000, 500
+                return 1
+
+            def origem(hwnd, ponto):
+                ponto._obj.x, ponto._obj.y = -1000, 40
+                return 1
+
+            win.GetForegroundWindow.return_value = 7
+            win.GetWindowTextW.side_effect = texto
+            win.GetClientRect.side_effect = tamanho
+            win.ClientToScreen.side_effect = origem
+            self.assertEqual(tela.regiao_ativa(), JANELA)
+            self.assertEqual(JANELA.captura(), dict(left=-1000, top=40, width=1000, height=500))
+
+    def test_aro_e_selecao_tem_mesmo_raio(self):
+        aro = tela.Aro(Mock())
+        aro.janela, aro.canvas = Mock(), Mock()
+        with patch("tela.win", create=True) as win:
+            aro.mostrar(JANELA, 20, False, False)
+            self.assertEqual(win.SetWindowPos.call_args.args[2:6], (-1000, 40, 1000, 500))
+            self.assertEqual(aro.canvas.create_oval.call_args.args, (400, 150, 600, 350))
+            aro.mostrar(JANELA, 10, True, False)
+            self.assertEqual(aro.canvas.create_oval.call_args.args, (450, 200, 550, 300))
+            win.SetWindowPos.assert_called_once()
+            aro.ocultar()
+            aro.janela.withdraw.assert_called_once()

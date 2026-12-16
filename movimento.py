@@ -18,22 +18,6 @@ def calcular_passo(erro_x: float, erro_y: float, ganho: float = 0.14,
     return eixo(erro_x), eixo(erro_y)
 
 
-def nome_janela_ativa() -> str:
-    if sys.platform != 'win32':
-        return ''
-    hwnd = ctypes.windll.user32.GetForegroundWindow()
-    if not hwnd:
-        return ''
-    buf = ctypes.create_unicode_buffer(512)
-    ctypes.windll.user32.GetWindowTextW(hwnd, buf, 512)
-    return buf.value
-
-
-def janela_fortnite_ativa() -> bool:
-    # Uma aba com o nome do repositório, por exemplo, também contém 'Fortnite'.
-    return nome_janela_ativa().strip().casefold() == 'fortnite'
-
-
 def mover_relativo(dx: int, dy: int) -> bool:
     if sys.platform != 'win32':
         return False

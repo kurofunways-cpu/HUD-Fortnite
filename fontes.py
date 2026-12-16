@@ -10,6 +10,7 @@ from pathlib import Path
 from threading import Event, Thread
 
 from circulo import Deteccao
+from tela import Regiao, regiao_ativa
 
 DEMO = (960, 540)
 MODELO_EQUIPES = Path(__file__).with_name("equipes.onnx")
@@ -50,6 +51,8 @@ class Quadro:
     imagem: object
     deteccoes: list[Deteccao]
     capturado: float
+    regiao: Regiao | None = None
+    dimensoes: tuple[int, int] | None = None
 
 
 class Fonte:
@@ -57,6 +60,7 @@ class Fonte:
 
     def __init__(self, caminho=None):
         self.caminho = caminho
+        self.regiao = None
         self.fim = Event()
         self.fila = queue.Queue(maxsize=1)
         self.thread = Thread(target=self._executar, daemon=True)
@@ -102,22 +106,28 @@ class Fonte:
                 import mss
                 import numpy as np
                 tela = recursos.enter_context(mss.mss())
-                monitor = tela.monitors[1]
-                intervalo = .075
+                intervalo = 1 / 30
 
             while not self.fim.is_set():
+                regiao = self.regiao
+                if not self.caminho and (regiao is None or regiao != regiao_ativa()):
+                    self.fim.wait(.04)
+                    continue
                 inicio = time.monotonic()
                 if self.caminho:
                     ok, imagem = video.read()
                     if not ok:
                         return
                 else:
-                    imagem = cv2.cvtColor(np.asarray(tela.grab(monitor)), cv2.COLOR_BGRA2BGR)
+                    imagem = cv2.cvtColor(np.asarray(tela.grab(regiao.captura())), cv2.COLOR_BGRA2BGR)
+                # As caixas do detector voltam nas coordenadas originais. A prévia
+                # pode ser reduzida depois, sem mudar o raio em pixels da janela.
                 h, w = imagem.shape[:2]
-                if w > 960:
-                    imagem = cv2.resize(imagem, (960, max(1, round(h * 960 / w))))
                 resultado = modelo.track(imagem, persist=True, tracker="botsort.yaml",
                                          classes=list(classes), conf=.25, imgsz=tamanho,
                                          verbose=False, device=dispositivo)[0]
-                self.enviar(Quadro(imagem, extrair(resultado, classes), inicio))
+                if w > 960:
+                    imagem = cv2.resize(imagem, (960, max(1, round(h * 960 / w))))
+                self.enviar(Quadro(imagem, extrair(resultado, classes), inicio,
+                                   regiao, (w, h)))
                 self.fim.wait(max(0, intervalo - (time.monotonic() - inicio)))

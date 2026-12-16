@@ -1,17 +1,19 @@
-HUD V9 — CÍRCULO AJUSTÁVEL
+HUD V10 — MIRA CIRCULAR
 
-1. Extraia o ZIP da V9 em uma pasta nova. O atualizador da V8 continua na main.
-2. Abra iniciar.bat para experimentar a demonstração local com Python e Tk.
-3. Arraste a borda verde, use a roda do mouse ou ajuste o raio no painel.
-4. Rosa indica adversário, azul indica aliado e amarelo indica o alvo selecionado.
-   O centro da caixa precisa ficar dentro ou na borda do círculo da prévia.
-5. Para abrir gravações, use instalar.bat com Python 3.11 ou 3.12 de 64 bits.
-   O modelo padrão só distingue pessoas. Clique na caixa cinza do adversário
-   para marcá-lo. Se o ID desaparecer, a marcação é apagada.
+1. Extraia a V10 em uma pasta nova. Use Python 3.11 ou 3.12 com Tk.
+2. Abra iniciar.bat para experimentar a demonstração sem instalar o detector.
+3. Arraste a borda verde ou o ponto à direita do círculo. Também vale usar
+   a roda do mouse, F6 para diminuir ou F7 para aumentar. O raio fica salvo.
+4. Rosa indica adversário. Azul indica aliado. A cruz amarela segue o alvo
+   até o centro dele sair do círculo. Se ninguém for elegível, ela some.
+5. P pausa ou retoma. Esc pausa e desliga o controle de câmera.
 
-P pausa ou retoma a seleção. Esc pausa e desliga o controle.
-O raio é salvo ao fechar. A demonstração e o vídeo não movem o mouse.
-O círculo aparece na prévia, sem sobreposição no jogo.
-A Epic proíbe automação de mira em partidas e pode aplicar penalidades.
+Para gravações, execute instalar.bat e depois iniciar.bat. Em Abrir vídeo,
+clique na caixa cinza para marcar um adversário. O detector padrão reconhece
+pessoas sem distinguir equipes. O modelo opcional de equipes não está incluso.
 
-Veja README.md para os detalhes, limitações e testes.
+A demonstração e o vídeo não movem o mouse. A integração com a janela
+do Windows é experimental. A Epic proíbe bots e pode suspender a conta
+até pela presença de software de trapaça no dispositivo.
+
+Consulte README.md para os detalhes, controles e limitações.
