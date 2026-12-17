@@ -93,11 +93,15 @@ class Deteccao:
                 and isfinite(self.confianca) and 0 <= self.confianca <= 1)
 
     def primeiro_plano(self, area: Area):
-        # Heurística para o avatar em terceira pessoa.
+        # O avatar no ombro esquerdo ocupa a base da janela. Um jogador
+        # próximo pode ultrapassar 88% da altura sem tocar a base.
         x1, y1, x2, y2 = self.caixa
-        return (x2-x1 > area.largura * .11
-                and abs(self.ponto[0] - area.largura / 2) < area.largura * .22
-                and y2 > area.altura * .88 and y1 > area.altura * .18)
+        w, h = area.largura, area.altura
+        cx = self.ponto[0]
+        if x2-x1 <= w*.11 or abs(cx-w/2) >= w*.22 or y1 <= h*.18 or y2 <= h*.88:
+            return False
+        return (cx < .45*w or y2-y1 >= .60*h or
+                (y2 >= .97*h and x2-x1 >= .22*w))
 
 
 class Selecao:

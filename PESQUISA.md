@@ -1,3 +1,28 @@
+# V11.4 · Movimento da câmera e perda de seleção
+
+O círculo amarelo informa que há um jogador elegível. Só a indicação **NO CENTRO** representa uma diferença medida de até dois pixels por eixo. A posição é o centro da caixa do corpo.
+
+## Controle
+
+A variação da distância por eixo altera a resposta ao longo do movimento. O reforço acumulado diminui com o tempo e tem um limite proporcional ao erro restante. Uma inversão zera esse reforço. O aviso **SEM APROXIMAÇÃO** também considera uma aproximação recente depois que o jogador se afastou.
+
+Uma simulação numérica das equações, independente do programa em Python, aplicou deslocamento de 1.440 px/s por um segundo, inverteu a direção por mais um segundo e parou. Cada unidade enviada produziu um pixel de resposta dois quadros depois. O ganho foi 0,40. A média abaixo usa a distância horizontal absoluta após a resposta pendente, durante os dois primeiros segundos.
+
+| Simulação a 60 FPS | Erro médio |
+| --- | ---: |
+| V11.3 | 33,2 px |
+| V11.4 | 13,9 px |
+
+Os parâmetros foram ajustados com simulações, inclusive esse cenário. Esse resultado não estima a taxa de acerto em jogo. Aplicativos podem responder de formas diferentes a um movimento relativo. A [documentação de SendInput](https://learn.microsoft.com/pt-br/windows/win32/api/winuser/nf-winuser-sendinput) descreve o retorno como uma contagem de eventos inseridos. A função não informa quanto a câmera girou.
+
+## Verificações reproduzíveis
+
+- Em 1920 × 1200, a caixa (766, 513, 1074, 1083) tem centro a cerca de 202 px. Antes ela era descartada pelo filtro do avatar. Agora passa pelo filtro e só pode ser selecionada com raio suficiente. A distinção por posição e tamanho continua heurística.
+- Se o primeiro recorte não corresponder à pose atual, um segundo recorte recente pode confirmar a nova posição. A imagem atual precisa conter evidência suficiente e um pico de correspondência sem ambiguidade.
+- O limite de 100 ms se aplica à imagem atual. A inferência pode ser mais antiga se o programa reencontrar a posição na imagem nova. Uma medição vencida nunca deve gerar outro movimento.
+
+Os testes de regressão estão em `test_circulo.py` e `test_detector.py`. A simulação não usa a câmera de um jogo, não requer o vídeo original e não envia movimentos do mouse. A resposta dentro do jogo em Windows permanece sem validação.
+
 # V11.3 · Tempo de análise e confirmação com movimento
 
 Na V11.2, a confirmação visual recusava uma análise que já chegasse com mais de 280 ms. Quando isso acontecia repetidamente, o detector podia reconhecer o jogador sem produzir uma seleção. O aviso **AGUARDANDO DETECTOR** indica que ainda falta o primeiro resultado daquela sessão. **DETECTOR ATRASADO** indica a idade excessiva da última imagem analisada quando falta uma posição confirmada.

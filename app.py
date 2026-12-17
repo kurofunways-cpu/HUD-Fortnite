@@ -1,4 +1,4 @@
-"""HUD V11.3 — círculo ajustável e acompanhamento por ID."""
+"""HUD V11.4 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -19,7 +19,7 @@ TEXTO, SUAVE, MENTA = "#eff5ff", "#adc0d9", "#57e7c2"
 AZUL, ROSA, OURO = "#68bcff", "#ff788b", "#ffda79"
 FONTE = "Segoe UI"
 PREFERENCIA = Path.home() / ".hud-v11-raio"
-VALIDADE_TELA = .30
+VALIDADE_TELA = .10
 
 
 def raio_salvo():
@@ -66,7 +66,7 @@ class ResumoAoVivo:
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V11.3  •  Mira circular")
+        root.title("HUD V11.4  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -143,7 +143,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  11.3", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  11.4", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("foto", "Imagem"),
                            ("video", "Vídeo"), ("tela", "Tela ao vivo")):
@@ -451,8 +451,12 @@ class HUD:
         if self.regiao is None or self.regiao != regiao_ativa():
             self.camera.limpar()
             return
+        agora = time.monotonic()
+        if agora - self.instante > VALIDADE_TELA:
+            self._expirar()
+            return
         self.resumo.alvos += 1
-        self.resumo.medir(time.monotonic(), alvo=True)
+        self.resumo.medir(agora, alvo=True)
         dx, dy = self.camera.passo(alvo, self.area, self.instante, self.ganho.get())
         if dx or dy:
             self.camera.recusado = not mover_relativo(dx, dy)
@@ -506,6 +510,11 @@ class HUD:
             if agora - self.ultima_previa < 1/15:
                 return
             self.ultima_previa = agora
+            # Atualize o aro antes de converter a imagem da prévia. Quando
+            # minimizada, a janela do painel dispensa a conversão com PIL.
+            self._exibir_aro()
+            if not self.root.winfo_viewable():
+                return
         self.foto = None
         self._desenhar()
 
@@ -522,8 +531,6 @@ class HUD:
         delta, self.anterior = agora - self.anterior, agora
         if self.modo == "tela":
             self._atualizar_janela()
-            if self.deteccoes and agora - self.instante > VALIDADE_TELA:
-                self._expirar()
         if self.modo == "demo" and self.ativo:
             self.tempo_demo += min(delta, .1)
             self.deteccoes = demonstracao(self.tempo_demo)
@@ -536,6 +543,9 @@ class HUD:
                 if self.modo == "video" and self.selecao.id_atual is not None:
                     self._desenhar()
         if self.modo == "tela":
+            # Consuma uma medição nova antes de expirar a anterior.
+            if self.deteccoes and time.monotonic() - self.instante > VALIDADE_TELA:
+                self._expirar()
             self._exibir_aro()
         if self.modo and self.modo != "foto" and agora - self.inicio_contagem >= 1:
             atraso = f" · YOLO {self.atraso_ms} ms" if self.atraso_ms is not None else ""
@@ -547,7 +557,7 @@ class HUD:
                 self.fps.set(f"{self.quadros / (agora - self.inicio_contagem):.0f} FPS{atraso}")
             self.quadros = 0
             self.inicio_contagem = agora
-        intervalo = {"demo": 30, "tela": 8}.get(self.modo, 16)
+        intervalo = {"demo": 30, "tela": 4 if self.ativo and self.regiao else 30}.get(self.modo, 16)
         self.root.after(intervalo, self._ciclo)
 
     def fechar(self):
@@ -645,7 +655,7 @@ class HUD:
         c.create_line(cx-8, cy, cx+8, cy, fill=TEXTO, width=2)
         c.create_line(cx, cy-8, cx, cy+8, fill=TEXTO, width=2)
         c.create_oval(cx+r-6, cy-6, cx+r+6, cy+6, fill=MENTA, outline=FUNDO, width=2)
-        ponto = (alvo.ponto if self.modo == "foto" and alvo else
+        ponto = (alvo.ponto if self.modo in ("foto", "tela") and alvo else
                  self.mira.atualizar(alvo, v.area, time.monotonic(), self.ganho.get()))
         if ponto:
             x, y = v.projetar(*ponto)

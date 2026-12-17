@@ -35,21 +35,28 @@ class _Eixo:
         if erro * anterior < 0:
             self.amortecer_ate = instante + max(.1, 4 * dt)
             self.reforco = 0.
-        if anterior:
-            fracao = min(fracao, max(0.43, ganho))
+        magnitude = abs(erro)
+        tendencia = 0.
         if instante < self.amortecer_ate:
-            fracao = min(fracao, .29)
+            fracao = min(fracao, .31)
         elif erro * anterior > 0:
-            # Compense o desvio persistente aos poucos. Ao aproximar do
-            # centro, descarte de imediato qualquer excesso acumulado.
-            teto = min(0.94 - fracao, 1.35 * ganho) * abs(erro)
-            peso = min(0.08, dt * 8)
-            self.reforco = min(teto, self.reforco + peso * (teto - self.reforco))
+            # O quadro pode ainda não refletir os últimos comandos. A variação
+            # do erro freia a aproximação e reage a um afastamento já no
+            # segundo quadro, mesmo durante o movimento manual.
+            escala = ganho / .40
+            teto = .32 * escala**.65 + max(0., dt - 1/30) * .27 * 30
+            fracao = min(fracao, teto)
+            delta = magnitude - abs(anterior)
+            tendencia = .40 * max(-magnitude, min(magnitude, delta))
+            # Integral com decaimento e limite proporcional ao erro restante.
+            # Ao aproximar ou inverter, não carregar a força acumulada.
+            self.reforco = min((.96 - fracao) * magnitude,
+                               .97 * self.reforco + .05 * magnitude * escala)
 
         limite = max(60, min(144, dt * 3600)) if anterior else 60
-        # Um quadro pode já estar se aproximando por causa do comando anterior.
-        freio = .10 * max(0, abs(anterior) - abs(erro)) if anterior * erro > 0 else 0
-        valor = max(1, round(min(limite, abs(erro) * fracao + self.reforco - freio)))
+        minimo = magnitude * min(fracao, .18)
+        resposta = magnitude * fracao + self.reforco + tendencia
+        valor = max(1, round(min(limite, max(minimo, resposta))))
         return valor if erro > 0 else -valor
 
 
@@ -97,6 +104,10 @@ class Acompanhamento:
             self.inicio = self.referencia = None
         elif self.recusado or self.inicio is None or distancia < self.referencia - 2:
             self.inicio, self.referencia = instante, distancia
+        else:
+            # Depois de se afastar, voltar a aproximar conta como progresso
+            # mesmo antes de atingir o mínimo de vários segundos atrás.
+            self.referencia = max(self.referencia, distancia)
         self.sem_progresso = self.inicio is not None and instante - self.inicio >= .6
         self.recusado = False
         return passo

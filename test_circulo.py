@@ -66,6 +66,16 @@ class CirculoTest(unittest.TestCase):
                                         Deteccao(3, (501, 251, 499, 249), equipe="inimigo"),
                                         Deteccao(2, (-4, 10, 1000, 460), equipe="inimigo")))
 
+    def test_jogador_proximo_na_base_nao_e_o_avatar(self):
+        area = Area(1920, 1200, 22)
+        avatar = Deteccao(1, (555, 500, 930, 1198))
+        for bordas in [(917, 502, 1204, 1067), (766, 513, 1074, 1083),
+                       (827, 491, 1151, 1085), (806, 506, 1142, 1086)]:
+            pessoa = Deteccao(2, bordas, .55)
+            self.s.atualizar([avatar, pessoa], area)
+            self.assertEqual(self.s.visiveis, [pessoa])
+            self.assertIs(self.s.escolher(area), pessoa)
+
     def test_ignorar_avatar(self):
         d = Deteccao(1, (400, 100, 600, 450), equipe="inimigo")
         self.assertIsNone(self.escolher(d))
@@ -295,6 +305,33 @@ class VisualTest(unittest.TestCase):
         self.assertEqual(q.aviso, "SEM CONFIRMAÇÃO")
         self.assertEqual(self.medir(self.quadro(.11, x=6)).deteccoes[0].ponto, (512, 360))
 
+    def test_apoio_reconfirma_no_quadro_atual_sem_encadear(self):
+        self.medir(self.quadro(.03), self.base)
+        ref = self.cv.referencias[0]
+        self.assertIsNotNone(ref.apoio)
+        with patch.object(ref, "localizar", return_value=None):
+            medida = self.medir(self.quadro(.05, x=20))
+            self.assertEqual([d.ponto for d in medida.deteccoes], [(540, 360)])
+            self.assertIsNone(ref.apoio)
+            self.assertFalse(self.medir(self.quadro(.07, x=25)).deteccoes)
+
+    def test_apoio_descarta_quadro_antigo_ou_vazio(self):
+        for tempo, vazio in [(.10, False), (.05, True)]:
+            self.cv = ConfirmacaoVisual()
+            self.medir(self.quadro(.03), self.base)
+            ref = self.cv.referencias[0]
+            with patch.object(ref, "localizar", return_value=None):
+                self.assertFalse(self.medir(self.quadro(tempo, vazio=vazio)).deteccoes)
+
+    def test_distingue_avatar_filtrado_de_ausencia_de_caixa(self):
+        avatar = Deteccao(7, (330, 210, 655, 715), .75)
+        q = self.medir(self.quadro(.04), self.quadro(0, [avatar]))
+        self.assertEqual(q.aviso, "PERSONAGEM FILTRADO")
+        self.assertFalse(q.deteccoes)
+        q = self.medir(self.quadro(.10), self.quadro(.06))
+        self.assertEqual(q.aviso, "")
+        self.assertFalse(q.deteccoes)
+
     def test_segundo_pico_ambiguo_nao_move(self):
         self.assertEqual(self.medir(self.quadro(.06, duplo=True), self.base).deteccoes, [])
 
@@ -518,6 +555,22 @@ class JanelaTest(unittest.TestCase):
         h.selecao.atualizar([], h.area)
         h._mover()
         mover.assert_not_called()
+
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    @patch("app.time.monotonic", return_value=10.)
+    def test_atraso_de_120_ms_nao_manda_movimento_e_proxima_captura_reage(self, t, mover, foco):
+        h = self.h
+        h.instante = 0.
+        h._fundo = Mock()
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        for instante in (9.88, 9.99):
+            h._quadro(Quadro(imagem, [objeto(2, 540, 250)], instante, JANELA))
+            if instante < 9.9:
+                mover.assert_not_called()
+                self.assertEqual(h._situacao(None), "QUADRO ATRASADO")
+        mover.assert_called_once()
+        self.assertEqual(h._alvo().id, 2)
 
     @patch("app.mover_relativo")
     def test_quadro_antigo_nao_reaproveita_id(self, mover):
@@ -926,6 +979,34 @@ class MovimentoTest(unittest.TestCase):
                     if n in (fps-1, 2*fps-1):
                         self.assertLessEqual(abs(x-960), 10)
                 self.assertLessEqual(abs(x-960), 2)
+
+    def test_desvio_manual_com_dois_quadros_de_atraso(self):
+        area = Area(1920, 1200, 22)
+        for fps, limite in ((30, 50), (60, 20)):
+            c = Acompanhamento()
+            fila = [0, 0]
+            erros = []
+            x = 960
+            for n in range(3*fps):
+                x += 1440/fps * (1 if n < fps else -1 if n < 2*fps else 0)
+                self.assertTrue(area.contem((x, 600)))
+                dx, dy = c.passo(objeto(1, x, 600), area, n/fps, .40)
+                self.assertEqual(dy, 0)
+                self.assertGreaterEqual((x-960)*dx, 0)
+                fila.append(dx)
+                x -= fila.pop(0)
+                if n < 2*fps:
+                    erros.append(abs(x-960))
+            self.assertLess(sum(erros)/len(erros), limite)
+            self.assertLessEqual(abs(x-960), 2)
+
+    def test_aproximacao_apos_afastamento_reinicia_aviso(self):
+        area, c = Area(1920, 1200), Acompanhamento()
+        for i in range(10):
+            c.passo(objeto(44, 980 if not i else 1044, 600), area, i/10, .40)
+        self.assertTrue(c.sem_progresso)
+        c.passo(objeto(44, 1000, 600), area, 1., .40)
+        self.assertFalse(c.sem_progresso)
 
     def test_reforco_nao_passa_para_outro_alvo_ou_eixo(self):
         area, controle = Area(1920, 1200), Acompanhamento()

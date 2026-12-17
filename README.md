@@ -1,21 +1,22 @@
-# HUD V11.3 · Mira circular
+# HUD V11.4 · Mira circular
 
-[Baixar o ZIP da V11.3](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/eafa3a44a71c0da57473faf9f64b7b8e5666ce02)
+[Baixar o ZIP da V11.4](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/82e4c3adc0d2fc67881b6f4ef3422ef8ea13bbb3)
 
-A V11.3 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
+A V11.4 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
 
 **Risco para a conta.** A [Epic proíbe trapaças e automações](https://legal.epicgames.com/epicgames/tos?lang=pt-BR). Até a presença dessas ferramentas no dispositivo pode resultar em suspensão ou encerramento da conta. Para avaliar o detector, use uma máquina separada e imagens ou gravações locais.
 
-## Atualizar da V11, V11.1 ou V11.2
+## Atualizar da V11 até a V11.3
 
-Feche o HUD e execute **atualizar.bat** na pasta atual. A atualização preserva o raio, as dependências e o arquivo de pesos. Rode **instalar.bat** para verificar os três tamanhos de entrada do detector. Abra **iniciar.bat** e confira a versão **11.3** na janela.
+Feche o HUD e execute **atualizar.bat** na pasta atual. A atualização preserva o raio, as dependências e o arquivo de pesos. Rode **instalar.bat** para verificar os três tamanhos de entrada do detector. Abra **iniciar.bat** e confira a versão **11.4** na janela.
 
-## O que muda na V11.3
+## O que muda na V11.4
 
-- **Início da análise.** Se o modelo padrão já estiver instalado, o HUD o carrega em segundo plano ao abrir. Isso dispensa recarregar a rede ao trocar de fonte. A captura só começa ao escolher o modo ao vivo.
-- **Detecção na janela inteira.** A rede usa 512 × 320, 416 × 256 ou 320 × 224 conforme o tempo de processamento. Todos os tamanhos preservam as laterais. O modo mais leve pode perder jogadores pequenos. A resolução usada aparece junto dos FPS.
-- **Movimento manual.** O rastreamento compara a aparência em vários tamanhos. Uma análise entre 280 e 450 ms só pode iniciar uma seleção se o jogador for reencontrado em duas capturas recentes. Acima de 450 ms, o HUD descarta as novas posições dessa análise. O centro da caixa na imagem atual precisa estar no círculo.
-- **Diagnóstico.** O aro mostra a espera pela primeira análise em segundos e a idade de uma análise atrasada em milissegundos. Ao pausar ou voltar ao painel, o rodapé separa o tempo até a primeira análise do tempo até a primeira seleção. Um traço indica que o evento ainda não ocorreu.
+- **Movimento.** O controle passa a medir se o alvo se aproxima ou se afasta entre capturas. Reage ao afastamento, reduz a correção na aproximação e descarta o reforço ao trocar de sentido. O controle continua automático em tela ao vivo. O programa não bloqueia o mouse físico.
+- **Atraso.** A posição que guia o movimento agora vence em 100 ms. O painel dispensa a conversão da prévia quando minimizado. A cruz da prévia ao vivo mostra a medição sem a animação usada no vídeo.
+- **Confirmação.** Quando a aparência muda, o programa pode buscar uma segunda referência do mesmo jogador por até 60 ms. Ele precisa encontrar o jogador de novo na imagem atual. Um resultado de apoio não gera outro em cadeia.
+- **Perto da câmera.** O filtro do personagem leva em conta a posição lateral e a altura da caixa. Uma caixa próxima da base e do centro pode pertencer a outro jogador. O aro indica quando o filtro descarta a única opção.
+- **Jogadores pequenos.** A análise continua cobrindo a janela inteira. Os perfis reduzidos também podem analisar um detalhe central quando há tempo de processamento. A seleção exige o centro da caixa dentro do raio.
 
 O resumo inclui quadros com alvo, quadros sem confirmação e comandos aceitos ou recusados pelo Windows. Um alvo centralizado pode dispensar um comando. Os contadores são locais e recomeçam ao retomar a captura ou recuperar o foco. Um comando aceito pelo Windows não confirma a resposta do jogo.
 
@@ -56,13 +57,14 @@ A seleção inicial favorece a menor distância. O HUD mantém o mesmo ID enquan
 | --- | --- |
 | AGUARDANDO IMAGEM / AGUARDANDO DETECTOR | Falta a primeira captura ou a primeira análise da sessão |
 | SEM DETECÇÃO | Nenhuma caixa passou pelos filtros |
+| PERSONAGEM FILTRADO | O filtro de primeiro plano descartou uma caixa e não há outro jogador visível |
 | SEM CONFIRMAÇÃO | Há uma referência, mas a imagem atual não confirma sua posição |
 | FORA DO RAIO | A distância exibida supera o raio |
 | SEM ADVERSÁRIO | Não há caixa elegível do modelo de equipes |
-| QUADRO ATRASADO | Uma imagem com mais de 300 ms não pode comandar o movimento |
+| QUADRO ATRASADO | Uma imagem com mais de 100 ms não pode comandar o movimento |
 | DETECTOR ATRASADO | A última imagem analisada tem mais de 280 ms e falta uma posição visual confirmada |
 | NO CENTRO | A diferença visual é de até dois pixels por eixo |
-| SEM APROXIMAÇÃO | O erro do mesmo ID continua acima de 10 px há pelo menos 0,6 s sem melhora superior a 2 px em relação à referência |
+| SEM APROXIMAÇÃO | O erro está acima de 10 px e o mesmo ID passou 0,6 s sem se aproximar mais de 2 px em relação à referência recente |
 | MOVIMENTO RECUSADO | O Windows não aceitou o comando desse quadro |
 
 A sobreposição pode não aparecer em tela cheia exclusiva. A resposta da câmera dentro do jogo não foi validada. A documentação de [SendInput](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-sendinput) descreve a inserção de eventos no Windows. O retorno da função não confirma que a câmera se moveu.

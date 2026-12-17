@@ -219,16 +219,25 @@ class Detector:
         if contexto is not self.contexto or self.tamanho != (w, h):
             self.ids = Identidades()
             self.contexto, self.tamanho = contexto, (w, h)
+            self.ultimo_detalhe = None
         inicio = time.monotonic()
         caixas = self._inferir(imagem, limite)
         # A segunda passagem compartilha o instante da primeira. Evite reter
         # o quadro em CPUs lentas ou se o centro já estiver bem resolvido.
         definido = any(d.confianca >= .45 and d.caixa[3]-d.caixa[1] >= .15*h
                        and math.dist(d.ponto, (w/2, h/2)) < .16*min(w, h) for d in caixas)
-        if not definido and (contexto is None or (
-                self.lado == TELA and time.monotonic() - inicio < .080)):
-            recorte = detalhe(w, h)
-            caixas = combinar(caixas, self._inferir(imagem, limite, recorte), recorte)
+        if not definido:
+            custo = time.monotonic() - inicio
+            # Nos perfis reduzidos também procurar jogadores pequenos quando
+            # há folga. Mantenha uma análise completa entre buscas de detalhe.
+            ocasional = (self.ultimo_detalhe is not None
+                         and instante - self.ultimo_detalhe >= .18 and custo < .065)
+            if contexto is None or (self.lado == TELA and custo < .080) or ocasional:
+                recorte = detalhe(w, h)
+                caixas = combinar(caixas, self._inferir(imagem, limite, recorte), recorte)
+                self.ultimo_detalhe = instante
+            elif self.ultimo_detalhe is None:
+                self.ultimo_detalhe = instante
         return self.ids.atualizar(caixas, instante, visuais)
 
 

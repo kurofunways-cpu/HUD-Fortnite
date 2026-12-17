@@ -101,6 +101,7 @@ class Referencia:
     ultima_confirmacao: float | None = None
     escala: float = 1.
     limite_continuo: float = .34
+    apoio: Referencia | None = None
 
     @classmethod
     def criar(cls, d, quadro):
@@ -162,6 +163,22 @@ class Referencia:
         l, t, r, b = self.objeto.caixa
         dx, dy = (px-fator*ox)/sx, (py-fator*oy)/sy
         return replace(self.objeto, caixa=(l*fator+dx, t*fator+dy, r*fator+dx, b*fator+dy))
+
+    def confirmar(self, quadro, cv2, minimo, permitir_apoio):
+        """Uma segunda textura pode recuperar a posição em uma mudança de pose."""
+        anterior, self.apoio = self.apoio, None
+        d = self.localizar(quadro, cv2, minimo)
+        if d is not None:
+            if permitir_apoio and d.valida(Area(*quadro.dimensoes)):
+                self.apoio = Referencia.criar(d, quadro)
+            return d
+        if not (permitir_apoio and anterior is not None
+                and 0 < quadro.capturado - anterior.instante <= .060):
+            return None
+        # A posição anterior nunca vira um comando. Procure a textura na
+        # imagem atual com verificação de ambiguidade e sem renovar o prazo.
+        # Um acerto de apoio não pode gerar outro apoio em cadeia.
+        return anterior.localizar(quadro, cv2, max(.84, minimo))
 
     def _buscar(self, imagem, cv2, minimo, limites, proxima=False):
         """Busca em escala reduzida e valida o melhor ajuste em cores."""
@@ -269,12 +286,14 @@ class ConfirmacaoVisual:
         self.ultimo = None
         self.atraso_ms = None
         self.anterior = self.perfil = None
+        self.avatar_filtrado = False
 
     def medir(self, atual, resultado, cv2, ignorar_avatar=True, alvo_id=None):
         if self.sessao is not atual.regiao:
             self.sessao = atual.regiao
             self.referencias = []
             self.ultimo = self.atraso_ms = self.anterior = self.perfil = None
+            self.avatar_filtrado = False
         if resultado is not None and (resultado.regiao is not atual.regiao
                 or resultado.dimensoes != atual.dimensoes
                 or resultado.capturado > atual.capturado
@@ -292,6 +311,8 @@ class ConfirmacaoVisual:
             self.atraso_ms = round(atraso * 1000)
             filtro = Selecao()
             filtro.atualizar(resultado.deteccoes, area, ignorar_avatar)
+            self.avatar_filtrado = ignorar_avatar and not filtro.visiveis and any(
+                d.valida(area) and d.primeiro_plano(area) for d in resultado.deteccoes)
             anteriores = {(r.objeto.id, r.objeto.equipe) for r in self.referencias
                           if r.confirmada and r.objeto.id is not None}
             # Não iniciar uma seleção usando só uma observação fraca.
@@ -338,7 +359,8 @@ class ConfirmacaoVisual:
                 continue
             estendida = atual.capturado - ref.instante > self.VALIDADE
             minimo = .86 if estendida else (.78 if antiga else .68)
-            d = ref.localizar(atual, cv2, minimo)
+            apoio = not estendida and alvo_id is not None and ref.objeto.id == alvo_id
+            d = ref.confirmar(atual, cv2, minimo, apoio)
             if d is None or not d.valida(area):
                 if not estendida:
                     manter.append(ref)
@@ -357,6 +379,8 @@ class ConfirmacaoVisual:
             aviso = "DETECTOR ATRASADO"
         elif not visiveis and self.referencias:
             aviso = "SEM CONFIRMAÇÃO"
+        elif not visiveis and ignorar_avatar and self.avatar_filtrado:
+            aviso = "PERSONAGEM FILTRADO"
         idade = None if self.ultimo is None else round((atual.capturado-self.ultimo)*1000)
         return replace(atual, deteccoes=visiveis, aviso=aviso, atraso_ms=self.atraso_ms,
                        perfil=self.perfil, idade_ms=idade)

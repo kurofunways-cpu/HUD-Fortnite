@@ -198,6 +198,21 @@ class TesteJanelaInteira(unittest.TestCase):
         self.assertEqual(abrir.call_count, 4)
 
     @patch("detector._abrir")
+    def test_perfil_reduzido_recupera_detalhe_sem_abandonar_laterais(self, abrir):
+        rede = detector.Detector(modelo.PERFIS_TELA[1])
+        janela = object()
+        pequeno = Deteccao(None, (982, 590, 1002, 638), .61)
+        with patch.object(rede, "_inferir", side_effect=[
+                [pessoa(65)], [pessoa(65)], [pequeno], [pessoa(65)]]) as inferir:
+            with patch("detector.time.monotonic", side_effect=[1., 1.03, 2., 2.03, 3., 3.03]):
+                self.assertEqual(len(rede(self.imagem, .10, 0., janela)), 1)
+                ds = rede(self.imagem, .10, .20, janela)
+                rede(self.imagem, .10, .23, janela)
+            self.assertEqual(inferir.call_count, 4)
+            self.assertEqual(inferir.call_args_list[2].args[2], (720, 450, 1200, 750))
+            self.assertEqual({d.ponto for d in ds}, {(65, 90), (992, 614)})
+
+    @patch("detector._abrir")
     def test_atraso_grave_corta_passagem_extra_imediatamente(self, abrir):
         rede = detector.Detector()
         rede.ajustar(.41)

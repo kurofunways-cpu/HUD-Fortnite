@@ -1,12 +1,14 @@
-HUD V11.3 para Windows 64 bits
+HUD V11.4 para Windows 64 bits
 
-Na V11, V11.1 ou V11.2, feche o HUD e execute atualizar.bat. Em seguida,
+Nas versões V11 até V11.3, feche o HUD e execute atualizar.bat. Em seguida,
 use instalar.bat para verificar o modelo e abra iniciar.bat.
 
 A detecção cobre a janela inteira. A seleção continua restrita ao círculo.
-O detector padrão reduz a resolução se atrasar. O aro indica o tempo de
-espera ou atraso. Ao pausar, veja os tempos de primeira análise e primeiro
-alvo no rodapé. A contagem começa quando a janela fica ativa.
+O controle reage à mudança da distância entre capturas. Uma referência
+auxiliar precisa ser confirmada na imagem atual. PERSONAGEM FILTRADO
+indica que o filtro de primeiro plano descartou uma detecção.
+Ao pausar, confira no rodapé o número de comandos aceitos e recusados
+pelo Windows. O jogo pode não responder mesmo quando o Windows aceita.
 
 A Epic proíbe trapaças e automações. A presença de software de trapaça no
 dispositivo pode causar suspensão ou encerramento da conta. Para avaliar o
