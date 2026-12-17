@@ -19,6 +19,8 @@ TEXTO, SUAVE, MENTA = "#eff5ff", "#adc0d9", "#57e7c2"
 AZUL, ROSA, OURO = "#68bcff", "#ff788b", "#ffda79"
 FONTE = "Segoe UI"
 PREFERENCIA = Path.home() / ".hud-v11-raio"
+# Use o mesmo relógio de alta resolução da captura. Em Python 3.11/3.12
+# no Windows, duas capturas distintas podem ter o mesmo time.monotonic().
 VALIDADE_TELA = .10
 
 
@@ -86,7 +88,7 @@ class HUD:
         self.arrastando = False
         self.instante = self.ultima_mudanca = 0.
         self.tempo_demo = 0.
-        self.anterior = self.inicio_contagem = time.monotonic()
+        self.anterior = self.inicio_contagem = time.perf_counter()
         self.quadros = 0
         self.percentual = tk.IntVar(value=raio_salvo())
         self.ignorar = tk.BooleanVar(value=True)
@@ -201,7 +203,7 @@ class HUD:
         return Vista(self.area, max(1, self.canvas.winfo_width()), max(1, self.canvas.winfo_height()))
 
     def _redimensionar(self, *_):
-        self.ultima_mudanca = time.monotonic()
+        self.ultima_mudanca = time.perf_counter()
         self._desenhar()
 
     def _cursor(self, e):
@@ -217,7 +219,7 @@ class HUD:
 
     def _soltar(self, e):
         if self.arrastando:
-            self.ultima_mudanca = time.monotonic()
+            self.ultima_mudanca = time.perf_counter()
         self.arrastando = False
 
     def _roda(self, e):
@@ -227,7 +229,7 @@ class HUD:
     def _alterou_filtro(self):
         if self.fonte:
             self.fonte.ignorar_avatar = self.ignorar.get()
-        self.ultima_mudanca = time.monotonic()
+        self.ultima_mudanca = time.perf_counter()
         self._filtrar()
 
     def _filtrar(self):
@@ -258,7 +260,7 @@ class HUD:
             return f"{nome} · {round(self.area.distancia(x, y))} px DO CENTRO"
         if not self.instante:
             return "AGUARDANDO IMAGEM"
-        if self.atrasado or time.monotonic() - self.instante > VALIDADE_TELA:
+        if self.atrasado or time.perf_counter() - self.instante > VALIDADE_TELA:
             return "QUADRO ATRASADO"
         if not self.selecao.visiveis:
             if self.aviso_visual == "DETECTOR ATRASADO" and self.idade_ms is not None:
@@ -303,7 +305,7 @@ class HUD:
             self.aviso_visual, self.atraso_ms = "", None
             self.perfil = self.idade_ms = None
             self.camera.limpar()
-            self.ultima_mudanca = time.monotonic()
+            self.ultima_mudanca = time.perf_counter()
             self.pressionadas = teclas_ativas() if atual else set()
             if atual and self.ativo:
                 self.resumo = ResumoAoVivo(inicio=self.ultima_mudanca)
@@ -369,7 +371,7 @@ class HUD:
         self.dimensoes = DEMO
         self.ativo = True
         self.quadros = 0
-        self.anterior = self.inicio_contagem = time.monotonic()
+        self.anterior = self.inicio_contagem = time.perf_counter()
         self.ultima_mudanca = self.anterior
         if modo == "demo":
             self.tempo_demo = 0
@@ -412,7 +414,7 @@ class HUD:
             if self.ativo:
                 self.regiao = regiao_ativa()
                 if self.regiao:
-                    self.resumo = ResumoAoVivo(inicio=time.monotonic())
+                    self.resumo = ResumoAoVivo(inicio=time.perf_counter())
                     self.dimensoes = (self.regiao.largura, self.regiao.altura)
             self.fonte.regiao = self.regiao if self.ativo else None
             self.selecao = Selecao()
@@ -421,7 +423,7 @@ class HUD:
             self.aviso_visual, self.atraso_ms = "", None
             self.perfil = self.idade_ms = None
             self.imagem = self.foto = None
-        self.ultima_mudanca = time.monotonic()
+        self.ultima_mudanca = time.perf_counter()
         mensagem = "HUD retomado." if self.ativo else "HUD pausado. P retoma."
         if not self.ativo and self.modo == "tela":
             mensagem = self.resumo.texto(mensagem)
@@ -431,7 +433,7 @@ class HUD:
 
     def _alvo(self):
         if not self.ativo or (self.modo == "tela" and
-                               time.monotonic() - self.instante > VALIDADE_TELA):
+                               time.perf_counter() - self.instante > VALIDADE_TELA):
             self.selecao.id_atual = None
             return None
         return self.selecao.escolher(self.area)
@@ -451,7 +453,7 @@ class HUD:
         if self.regiao is None or self.regiao != regiao_ativa():
             self.camera.limpar()
             return
-        agora = time.monotonic()
+        agora = time.perf_counter()
         if agora - self.instante > VALIDADE_TELA:
             self._expirar()
             return
@@ -488,7 +490,7 @@ class HUD:
         self.atraso_ms = quadro.atraso_ms
         self.perfil, self.idade_ms = quadro.perfil, quadro.idade_ms
         if self.modo == "tela" and self.atraso_ms is not None:
-            self.resumo.medir(time.monotonic(), detector=True)
+            self.resumo.medir(time.perf_counter(), detector=True)
         self.imagem = quadro.imagem
         h, w = self.imagem.shape[:2]
         w, h = quadro.dimensoes or (w, h)
@@ -497,7 +499,7 @@ class HUD:
         self.dimensoes = w, h
         self.deteccoes = quadro.deteccoes
         self.quadros += 1
-        if self.modo == "tela" and time.monotonic() - self.instante > VALIDADE_TELA:
+        if self.modo == "tela" and time.perf_counter() - self.instante > VALIDADE_TELA:
             self._expirar()
             return
         # Não atrasar o controle com a conversão e a pintura da prévia.
@@ -506,7 +508,7 @@ class HUD:
         if self.modo == "tela":
             self.fonte.alvo_id = self.selecao.id_atual
             # A prévia com PIL não precisa ser redesenhada a cada captura.
-            agora = time.monotonic()
+            agora = time.perf_counter()
             if agora - self.ultima_previa < 1/15:
                 return
             self.ultima_previa = agora
@@ -527,7 +529,7 @@ class HUD:
         self._filtrar()
 
     def _ciclo(self):
-        agora = time.monotonic()
+        agora = time.perf_counter()
         delta, self.anterior = agora - self.anterior, agora
         if self.modo == "tela":
             self._atualizar_janela()
@@ -544,7 +546,7 @@ class HUD:
                     self._desenhar()
         if self.modo == "tela":
             # Consuma uma medição nova antes de expirar a anterior.
-            if self.deteccoes and time.monotonic() - self.instante > VALIDADE_TELA:
+            if self.deteccoes and time.perf_counter() - self.instante > VALIDADE_TELA:
                 self._expirar()
             self._exibir_aro()
         if self.modo and self.modo != "foto" and agora - self.inicio_contagem >= 1:
@@ -656,7 +658,7 @@ class HUD:
         c.create_line(cx, cy-8, cx, cy+8, fill=TEXTO, width=2)
         c.create_oval(cx+r-6, cy-6, cx+r+6, cy+6, fill=MENTA, outline=FUNDO, width=2)
         ponto = (alvo.ponto if self.modo in ("foto", "tela") and alvo else
-                 self.mira.atualizar(alvo, v.area, time.monotonic(), self.ganho.get()))
+                 self.mira.atualizar(alvo, v.area, time.perf_counter(), self.ganho.get()))
         if ponto:
             x, y = v.projetar(*ponto)
             for dx, dy in ((1, 0), (0, 1)):

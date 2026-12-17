@@ -171,7 +171,7 @@ class TesteJanelaInteira(unittest.TestCase):
         self.assertEqual(len(ds), 1)
         self.assertEqual(rede.call_count, 1)
 
-    @patch("detector.time.monotonic", side_effect=[1, 1.15])
+    @patch("detector.time.perf_counter", side_effect=[1, 1.15])
     def test_cpu_lenta_entrega_janela_inteira_sem_esperar_detalhe(self, relogio):
         with patch.object(self.rede, "_inferir", return_value=[pessoa(98)]) as rede:
             ds = self.rede(self.imagem, .1, 1, object())
@@ -204,7 +204,7 @@ class TesteJanelaInteira(unittest.TestCase):
         pequeno = Deteccao(None, (982, 590, 1002, 638), .61)
         with patch.object(rede, "_inferir", side_effect=[
                 [pessoa(65)], [pessoa(65)], [pequeno], [pessoa(65)]]) as inferir:
-            with patch("detector.time.monotonic", side_effect=[1., 1.03, 2., 2.03, 3., 3.03]):
+            with patch("detector.time.perf_counter", side_effect=[1., 1.03, 2., 2.03, 3., 3.03]):
                 self.assertEqual(len(rede(self.imagem, .10, 0., janela)), 1)
                 ds = rede(self.imagem, .10, .20, janela)
                 rede(self.imagem, .10, .23, janela)

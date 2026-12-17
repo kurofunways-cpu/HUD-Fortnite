@@ -220,14 +220,14 @@ class Detector:
             self.ids = Identidades()
             self.contexto, self.tamanho = contexto, (w, h)
             self.ultimo_detalhe = None
-        inicio = time.monotonic()
+        inicio = time.perf_counter()
         caixas = self._inferir(imagem, limite)
         # A segunda passagem compartilha o instante da primeira. Evite reter
         # o quadro em CPUs lentas ou se o centro já estiver bem resolvido.
         definido = any(d.confianca >= .45 and d.caixa[3]-d.caixa[1] >= .15*h
                        and math.dist(d.ponto, (w/2, h/2)) < .16*min(w, h) for d in caixas)
         if not definido:
-            custo = time.monotonic() - inicio
+            custo = time.perf_counter() - inicio
             # Nos perfis reduzidos também procurar jogadores pequenos quando
             # há folga. Mantenha uma análise completa entre buscas de detalhe.
             ocasional = (self.ultimo_detalhe is not None

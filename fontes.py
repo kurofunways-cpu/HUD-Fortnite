@@ -51,7 +51,7 @@ def extrair(resultado, classes):
 class Quadro:
     imagem: object
     deteccoes: list[Deteccao]
-    capturado: float
+    capturado: float  # segundos de time.perf_counter, na mesma base usada pela interface
     regiao: Regiao | None = None
     dimensoes: tuple[int, int] | None = None
     aviso: str = ""
@@ -447,7 +447,7 @@ class Fonte:
             with Image.open(self.caminho) as arquivo:
                 imagem = np.asarray(ImageOps.exif_transpose(arquivo).convert("RGB"))[:, :, ::-1].copy()
             h, w = imagem.shape[:2]
-            inicio = time.monotonic()
+            inicio = time.perf_counter()
             deteccoes = detectar(imagem, .25, inicio)
             self.enviar(Quadro(self._previa(imagem, cv2), deteccoes, inicio, None, (w, h)))
             return
@@ -459,14 +459,14 @@ class Fonte:
             fps = video.get(cv2.CAP_PROP_FPS)
             intervalo = 1 / fps if 1 <= fps <= 240 else 1 / 30
             while not self.fim.is_set():
-                inicio = time.monotonic()
+                inicio = time.perf_counter()
                 ok, imagem = video.read()
                 if not ok:
                     return
                 h, w = imagem.shape[:2]
                 deteccoes = detectar(imagem, .25, inicio)
                 self.enviar(Quadro(self._previa(imagem, cv2), deteccoes, inicio, None, (w, h)))
-                self.fim.wait(max(0, intervalo - (time.monotonic() - inicio)))
+                self.fim.wait(max(0, intervalo - (time.perf_counter() - inicio)))
 
     @staticmethod
     def _previa(imagem, cv2):
@@ -503,7 +503,7 @@ class Fonte:
                         # Entregue antes de preparar outro formato. A fila
                         # unitária continua recebendo a captura mais recente.
                         if ajustar:
-                            ajustar(time.monotonic() - quadro.capturado)
+                            ajustar(time.perf_counter() - quadro.capturado)
                 except Exception as erro:
                     substituir(saida, erro)
                     return
@@ -517,7 +517,7 @@ class Fonte:
                     if regiao is None or regiao != regiao_ativa():
                         self.fim.wait(.04)
                         continue
-                    inicio = time.monotonic()
+                    inicio = time.perf_counter()
                     imagem = cv2.cvtColor(np.asarray(tela.grab(regiao.captura())), cv2.COLOR_BGRA2BGR)
                     h, w = imagem.shape[:2]
                     if regiao is not self.regiao or (w, h) != (regiao.largura, regiao.altura):
@@ -534,6 +534,6 @@ class Fonte:
                     # A inferência recebe as posições confirmadas nesta mesma captura.
                     substituir(entrada, (imagem, medido))
                     self.enviar(medido)
-                    self.fim.wait(max(0, 1/60 - (time.monotonic()-inicio)))
+                    self.fim.wait(max(0, 1/60 - (time.perf_counter()-inicio)))
         finally:
             encerrado.set()

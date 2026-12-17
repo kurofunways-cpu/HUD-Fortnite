@@ -13,7 +13,7 @@ Feche o HUD e execute **atualizar.bat** na pasta atual. A atualização preserva
 ## O que muda na V11.4
 
 - **Movimento.** O controle passa a medir se o alvo se aproxima ou se afasta entre capturas. Reage ao afastamento, reduz a correção na aproximação e descarta o reforço ao trocar de sentido. O controle continua automático em tela ao vivo. O programa não bloqueia o mouse físico.
-- **Atraso.** A posição que guia o movimento agora vence em 100 ms. O painel dispensa a conversão da prévia quando minimizado. A cruz da prévia ao vivo mostra a medição sem a animação usada no vídeo.
+- **Atraso.** A captura e o painel usam o mesmo relógio de alta resolução para distinguir quadros consecutivos no Windows. A posição que guia o movimento agora vence em 100 ms. O painel dispensa a conversão da prévia quando minimizado. A cruz da prévia ao vivo mostra a medição sem a animação usada no vídeo.
 - **Confirmação.** Quando a aparência muda, o programa pode buscar uma segunda referência do mesmo jogador por até 60 ms. Ele precisa encontrar o jogador de novo na imagem atual. Um resultado de apoio não gera outro em cadeia.
 - **Perto da câmera.** O filtro do personagem leva em conta a posição lateral e a altura da caixa. Uma caixa próxima da base e do centro pode pertencer a outro jogador. O aro indica quando o filtro descarta a única opção.
 - **Jogadores pequenos.** A análise continua cobrindo a janela inteira. Os perfis reduzidos também podem analisar um detalhe central quando há tempo de processamento. A seleção exige o centro da caixa dentro do raio.

@@ -469,7 +469,7 @@ class JanelaTest(unittest.TestCase):
         h.pressionadas = set()
         h.deteccoes = [objeto(1, 575, 250)]
         h.imagem, h.foto = None, None
-        h.ultima_mudanca, h.instante = 0., time.monotonic()
+        h.ultima_mudanca, h.instante = 0., time.perf_counter()
         h._filtrar()
 
     def test_aro_distingue_primeira_espera_da_idade_da_analise(self):
@@ -497,12 +497,27 @@ class JanelaTest(unittest.TestCase):
         imagem = SimpleNamespace(shape=(500, 1000, 3))
         for i, x in enumerate([50, 320, 401, 433, 485, 535, 598, 601]):
             ds = [objeto(1, x, 250, "pessoa"), objeto(2, 960, 240, "pessoa")]
-            h._quadro(Quadro(imagem, ds, time.monotonic(), h.regiao))
+            h._quadro(Quadro(imagem, ds, time.perf_counter(), h.regiao))
             self.assertEqual(len(h.selecao.visiveis), 2)
             self.assertEqual(h.selecao.id_atual, 1 if 400 <= x <= 600 else None)
             if i == 2:
                 self.assertEqual(mover.call_count, 1)
         self.assertEqual(mover.call_count, 5)
+
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    @patch("app.time.monotonic", return_value=5.)
+    @patch("app.time.perf_counter")
+    def test_duas_capturas_distintas_no_mesmo_tick_do_windows(self, relogio, tick, mover, foco):
+        h = self.h
+        h.instante = 0.
+        h._fundo = Mock()
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        for t, x in [(50., 530), (50.004, 545), (50.004, 545)]:
+            relogio.return_value = t
+            h._quadro(Quadro(imagem, [objeto(1, x, 250)], t, JANELA))
+        self.assertEqual(mover.call_count, 2)
+        self.assertEqual(h._alvo().ponto, (545, 250))
 
     def test_arrastar_borda_limpa_alvo_imediatamente(self):
         h = self.h
@@ -527,7 +542,7 @@ class JanelaTest(unittest.TestCase):
         h.percentual.set(13)
         imagem = SimpleNamespace(shape=(600, 960, 3))
         d = Deteccao(1, (661, 495, 843, 798), .672)
-        h._quadro(Quadro(imagem, [d], time.monotonic(), None, (1920, 1200)))
+        h._quadro(Quadro(imagem, [d], time.perf_counter(), None, (1920, 1200)))
         self.assertEqual(h.estado.get(), "Fora do raio · 213 px")
         h.percentual.set(22)
         self.assertEqual(h.estado.get(), "Alvo #1 · 213 px")
@@ -558,7 +573,7 @@ class JanelaTest(unittest.TestCase):
 
     @patch("app.regiao_ativa", return_value=JANELA)
     @patch("app.mover_relativo", return_value=True)
-    @patch("app.time.monotonic", return_value=10.)
+    @patch("app.time.perf_counter", return_value=10.)
     def test_atraso_de_120_ms_nao_manda_movimento_e_proxima_captura_reage(self, t, mover, foco):
         h = self.h
         h.instante = 0.
@@ -578,7 +593,7 @@ class JanelaTest(unittest.TestCase):
         h._fundo = Mock()
         h.quadros, h.atrasado = 0, False
         h.instante = 0
-        h._quadro(Quadro(SimpleNamespace(shape=(500, 1000, 3)), h.deteccoes, time.monotonic()-1, JANELA))
+        h._quadro(Quadro(SimpleNamespace(shape=(500, 1000, 3)), h.deteccoes, time.perf_counter()-1, JANELA))
         self.assertIsNone(h._alvo())
         self.assertEqual(h.selecao.visiveis, [])
         mover.assert_not_called()
@@ -591,13 +606,13 @@ class JanelaTest(unittest.TestCase):
         h.quadros, h.atrasado = 0, False
 
         imagem = SimpleNamespace(shape=(500, 1000, 3))
-        anterior = time.monotonic() - .02
+        anterior = time.perf_counter() - .02
         h.percentual.set(10)
         h._quadro(Quadro(imagem, [objeto(1, 540, 250)], anterior, JANELA))
         mover.assert_not_called()
-        h._quadro(Quadro(imagem, [objeto(1, 575, 250)], time.monotonic(), JANELA))
+        h._quadro(Quadro(imagem, [objeto(1, 575, 250)], time.perf_counter(), JANELA))
         mover.assert_not_called()
-        h._quadro(Quadro(imagem, [objeto(1, 540, 250)], time.monotonic(), JANELA))
+        h._quadro(Quadro(imagem, [objeto(1, 540, 250)], time.perf_counter(), JANELA))
         mover.assert_called_once()
 
     @patch("app.regiao_ativa", return_value=JANELA)
@@ -614,7 +629,7 @@ class JanelaTest(unittest.TestCase):
         mover.assert_not_called()
         self.assertEqual(h.fonte.regiao, JANELA)
         imagem = SimpleNamespace(shape=(500, 1000, 3))
-        h._quadro(Quadro(imagem, [objeto(5, 550, 250)], time.monotonic(), h.regiao))
+        h._quadro(Quadro(imagem, [objeto(5, 550, 250)], time.perf_counter(), h.regiao))
         mover.assert_called_once()
 
     @patch("app.WINDOWS", True)
@@ -628,7 +643,7 @@ class JanelaTest(unittest.TestCase):
         h._trocar("tela")
         h._atualizar_janela()
         imagem = SimpleNamespace(shape=(500, 1000, 3))
-        h._quadro(Quadro(imagem, [objeto(12, 550, 250, "pessoa")], time.monotonic(), h.regiao))
+        h._quadro(Quadro(imagem, [objeto(12, 550, 250, "pessoa")], time.perf_counter(), h.regiao))
         mover.assert_called_once()
         self.assertFalse(hasattr(h, "controle"))
         self.assertEqual(h._situacao(h._alvo()), "ALVO #12 · 50 px DO CENTRO")
@@ -642,7 +657,7 @@ class JanelaTest(unittest.TestCase):
         imagem = SimpleNamespace(shape=(600, 960, 3))
         pessoa = Deteccao(55, (670, 501, 830, 795))
         def quadro(d):
-            h._quadro(Quadro(imagem, [d], time.monotonic(), h.regiao, (1920, 1200)))
+            h._quadro(Quadro(imagem, [d], time.perf_counter(), h.regiao, (1920, 1200)))
         h.percentual.set(13)
         quadro(pessoa)
         self.assertEqual(h.area.raio, 156)
@@ -682,13 +697,13 @@ class JanelaTest(unittest.TestCase):
         h = self.h
         h._fundo = Mock()
         imagem = SimpleNamespace(shape=(500, 1000, 3))
-        quadro = Quadro(imagem, h.deteccoes, time.monotonic(), h.regiao)
+        quadro = Quadro(imagem, h.deteccoes, time.perf_counter(), h.regiao)
         h._quadro(quadro)
         h._exibir_aro()
         self.assertEqual(h.aro.mostrar.call_args.args[-1], "MOVIMENTO RECUSADO")
         h._quadro(quadro)
         mover.assert_called_once()
-        h._quadro(Quadro(imagem, h.deteccoes, time.monotonic(), h.regiao))
+        h._quadro(Quadro(imagem, h.deteccoes, time.perf_counter(), h.regiao))
         h._exibir_aro()
         self.assertEqual(h.aro.mostrar.call_args.args[-1], "ALVO #1 · 75 px DO CENTRO")
         self.assertEqual(mover.call_count, 2)
@@ -700,7 +715,7 @@ class JanelaTest(unittest.TestCase):
         h._fundo = Mock()
         h.canvas.winfo_width.return_value = 720
         imagem = SimpleNamespace(shape=(500, 1000, 3))
-        h._quadro(Quadro(imagem, [objeto(4, 540, 245, "pessoa")], time.monotonic()))
+        h._quadro(Quadro(imagem, [objeto(4, 540, 245, "pessoa")], time.perf_counter()))
         self.assertEqual(h._alvo().id, 4)
         h._pressionar(SimpleNamespace(x=360, y=350))
         self.assertEqual(h._alvo().id, 4)
@@ -723,10 +738,10 @@ class JanelaTest(unittest.TestCase):
         h = self.h
         h._fundo = Mock()
         imagem = SimpleNamespace(shape=(500, 1000, 3))
-        h._quadro(Quadro(imagem, [objeto(None, 530, 250, "pessoa")], time.monotonic(), JANELA))
+        h._quadro(Quadro(imagem, [objeto(None, 530, 250, "pessoa")], time.perf_counter(), JANELA))
         self.assertEqual(h._situacao(h._alvo()), "ALVO · 30 px DO CENTRO")
         mover.assert_called_once()
-        h._quadro(Quadro(imagem, [], time.monotonic(), JANELA))
+        h._quadro(Quadro(imagem, [], time.perf_counter(), JANELA))
         mover.assert_called_once()
         self.assertIsNone(h._alvo())
 
@@ -740,7 +755,7 @@ class JanelaTest(unittest.TestCase):
         for x in (560, 570, 500, None, 650):
             ds = [] if x is None else [objeto(2, x, 250, "pessoa")]
             aviso = "SEM CONFIRMAÇÃO" if not ds else ""
-            h._quadro(Quadro(imagem, ds, time.monotonic(), h.regiao, aviso=aviso))
+            h._quadro(Quadro(imagem, ds, time.perf_counter(), h.regiao, aviso=aviso))
         self.assertEqual(h.resumo, app.ResumoAoVivo(5, 3, 1, 1, 1))
         foco.return_value = None
         h._atualizar_janela()
@@ -752,7 +767,7 @@ class JanelaTest(unittest.TestCase):
 
     @patch("app.regiao_ativa", return_value=JANELA)
     @patch("app.mover_relativo", return_value=True)
-    @patch("app.time.monotonic")
+    @patch("app.time.perf_counter")
     def test_comando_aceito_sem_reducao_da_distancia(self, relogio, mover, foco):
         h = self.h
         h._fundo = Mock()
@@ -788,7 +803,7 @@ class JanelaTest(unittest.TestCase):
         h._atualizar_janela()
         self.assertEqual(h.regiao, JANELA)
         self.assertIsNot(h.regiao, JANELA)
-        h._quadro(Quadro(None, [objeto(1, 530, 250)], time.monotonic(), JANELA))
+        h._quadro(Quadro(None, [objeto(1, 530, 250)], time.perf_counter(), JANELA))
         self.assertIsNone(h._alvo())
         mover.assert_not_called()
 
@@ -815,7 +830,7 @@ class JanelaTest(unittest.TestCase):
     @patch("app.mover_relativo")
     def test_resolucao_incorreta_nao_move(self, mover):
         h = self.h
-        h._quadro(Quadro(None, h.deteccoes, time.monotonic(), JANELA, (500, 300)))
+        h._quadro(Quadro(None, h.deteccoes, time.perf_counter(), JANELA, (500, 300)))
         self.assertIsNone(h._alvo())
         mover.assert_not_called()
 
@@ -826,7 +841,7 @@ class JanelaTest(unittest.TestCase):
         h._fundo = Mock()
         h.quadros, h.atrasado = 0, False
         img = SimpleNamespace(shape=(250, 500, 3))
-        t = time.monotonic()
+        t = time.perf_counter()
         h._quadro(Quadro(img, [objeto(8, 600, 250)], t, JANELA, (1000, 500)))
         self.assertEqual(h._alvo().id, 8)
         mover.assert_called_once()
@@ -840,7 +855,7 @@ class JanelaTest(unittest.TestCase):
         h._fundo = Mock()
         h.quadros, h.atrasado = 0, False
         img = SimpleNamespace(shape=(500, 1000, 3))
-        quadro = Quadro(img, h.deteccoes, time.monotonic(), JANELA)
+        quadro = Quadro(img, h.deteccoes, time.perf_counter(), JANELA)
         with patch("app.regiao_ativa", return_value=JANELA):
             h._quadro(quadro)
             h._quadro(quadro)
