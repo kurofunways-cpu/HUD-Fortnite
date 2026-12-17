@@ -80,6 +80,7 @@ def _atributo(nome, valor):
 # As formas retangulares evitam gastar inferência nas grandes barras de
 # preenchimento de uma captura panorâmica. Ordem das medidas em pixels (L, A).
 TELA = (512, 320)
+PERFIS_TELA = (TELA, (416, 256), (320, 224))
 
 
 def dimensoes(tamanho):
@@ -203,7 +204,7 @@ class _Grafo:
 
 
 def construir(lado, arquivo=PESOS):
-    if lado not in (320, 384, 448, 512, 640, TELA):
+    if lado not in (320, 384, 448, 512, 640, *PERFIS_TELA):
         raise ValueError("Tamanho de entrada inválido")
     if not arquivo.is_file() or arquivo.stat().st_size != BYTES:
         raise FileNotFoundError(f"Falta {NOME} ou o tamanho está incorreto. Execute instalar.bat.")

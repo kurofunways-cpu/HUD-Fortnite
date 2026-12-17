@@ -1,10 +1,11 @@
-HUD V11.2 para Windows 64 bits
+HUD V11.3 para Windows 64 bits
 
-Na V11 ou V11.1, feche o HUD e execute atualizar.bat. Se solicitado, use
-instalar.bat para verificar o modelo. Depois abra iniciar.bat.
+Na V11, V11.1 ou V11.2, feche o HUD e execute atualizar.bat. Em seguida,
+use instalar.bat para verificar o modelo e abra iniciar.bat.
 
 A detecção cobre a janela inteira. A seleção continua restrita ao círculo.
-Ao pausar ou voltar ao painel, veja os tempos de primeira análise e primeiro
+O detector padrão reduz a resolução se atrasar. O aro indica o tempo de
+espera ou atraso. Ao pausar, veja os tempos de primeira análise e primeiro
 alvo no rodapé. A contagem começa quando a janela fica ativa.
 
 A Epic proíbe trapaças e automações. A presença de software de trapaça no

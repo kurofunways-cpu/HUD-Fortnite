@@ -5,11 +5,13 @@ import math
 import os
 import time
 from dataclasses import replace
+from functools import lru_cache
+from threading import Lock
 
 import numpy as np
 
 from circulo import Deteccao
-from modelo import TELA, construir, dimensoes
+from modelo import PERFIS_TELA, TELA, construir, dimensoes
 
 
 def preparar(imagem, lado, recorte=None):
@@ -73,7 +75,7 @@ def decodificar(bruto, ancoras, transformacao, minimo):
     for indice, caixa in zip(indices, caixas.tolist()):
         if not (caixa[0] < caixa[2] and caixa[1] < caixa[3]):
             continue
-        if any(iou(d.caixa, caixa) > .5 for d in candidatos):
+        if any(iou(d.caixa, caixa) > .5 or parcial(caixa, d.caixa) for d in candidatos):
             continue
         confianca = 1/(1+math.exp(-float(scores[indice])))
         candidatos.append(Deteccao(None, tuple(caixa), confianca))
@@ -88,6 +90,14 @@ def detalhe(w, h):
     return max(0, w//2-dx), max(0, h//2-dy), min(w, w//2+dx), min(h, h//2+dy)
 
 
+def parcial(caixa, inteira):
+    """Descarta um segundo tronco com o mesmo topo de um corpo mais confiável."""
+    l, t, r, b = caixa
+    x, y, u, v = inteira
+    return (x <= l and r <= u and abs(t-y) <= .05*(v-y)
+            and .45 <= (b-t)/(v-y) <= .85 and abs(l+r-x-u) < .35*(u-x))
+
+
 def combinar(tela, ampliadas, recorte):
     """Elimina duplicatas e rejeita corpos truncados pela borda interna do recorte."""
     x1, y1, x2, y2 = recorte
@@ -98,7 +108,8 @@ def combinar(tela, ampliadas, recorte):
             candidatas.append(d)
     saida = []
     for d in sorted(candidatas, key=lambda caixa: -caixa.confianca):
-        if not any(iou(d.caixa, outra.caixa) > .40 for outra in saida):
+        if not any(iou(d.caixa, outra.caixa) > .40 or parcial(d.caixa, outra.caixa)
+                   for outra in saida):
             saida.append(d)
     return saida
 
@@ -111,12 +122,12 @@ class Identidades:
         self.proximo = 1
 
     def atualizar(self, caixas, agora, visuais=()):
-        self.anteriores = {i: (d, t) for i, (d, t) in self.anteriores.items()
-                           if 0 <= agora-t <= .28}
         # Um giro da câmera pode deslocar uma caixa para longe da posição da
         # última inferência. A correlação mede esse deslocamento no quadro atual.
         # Ela só auxilia a associação e nunca produz uma caixa de saída sozinha.
         medidas = {d.id: d for d in visuais if d.id in self.anteriores}
+        self.anteriores = {i: (d, t) for i, (d, t) in self.anteriores.items()
+                           if 0 <= agora-t <= (.45 if i in medidas else .28)}
         livres = set(self.anteriores)
         saida = []
         for forte in (True, False):
@@ -152,18 +163,51 @@ class Identidades:
         return saida
 
 
+_trava = Lock()
+
+
+@lru_cache(maxsize=3)
+def _abrir(lado):
+    """Só a rede é compartilhada. Cada fonte tem seus próprios IDs."""
+    import onnxruntime as ort
+    opcoes = ort.SessionOptions()
+    opcoes.intra_op_num_threads = min(3, os.cpu_count() or 1)
+    opcoes.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    return ort.InferenceSession(construir(lado), sess_options=opcoes,
+                                providers=["CPUExecutionProvider"])
+
+
 class Detector:
     def __init__(self, lado=TELA):
-        import onnxruntime as ort
-        opcoes = ort.SessionOptions()
-        opcoes.intra_op_num_threads = min(3, os.cpu_count() or 1)
-        self.sessao = ort.InferenceSession(construir(lado), sess_options=opcoes,
-                                           providers=["CPUExecutionProvider"])
-        self.lado = lado
-        self.ancoras = grade(lado)
+        self._configurar(lado)
         self.ids = Identidades()
         self.contexto = None
         self.tamanho = None
+
+    def _configurar(self, lado):
+        with _trava:
+            self.sessao = _abrir(lado)
+        self.lado = lado
+        self.ancoras = grade(lado)
+        self.lentas = self.rapidas = 0
+
+    def ajustar(self, atraso):
+        """Após enviar o resultado ao vivo, ajuste o custo do próximo quadro."""
+        if self.lado not in PERFIS_TELA:
+            return
+        indice = PERFIS_TELA.index(self.lado)
+        self.lentas = self.lentas + 1 if atraso >= .145 else 0
+        self.rapidas = self.rapidas + 1 if atraso < .055 else 0
+        if atraso >= .38:
+            novo = len(PERFIS_TELA)-1
+        elif atraso >= .24 or self.lentas >= 2:
+            novo = min(indice+1, len(PERFIS_TELA)-1)
+        elif self.rapidas >= 40:
+            novo = max(0, indice-1)
+        else:
+            return
+        if novo != indice:
+            self._configurar(PERFIS_TELA[novo])
 
     def _inferir(self, imagem, limite, recorte=None):
         entrada, transformacao = preparar(imagem, self.lado, recorte)
@@ -181,7 +225,8 @@ class Detector:
         # o quadro em CPUs lentas ou se o centro já estiver bem resolvido.
         definido = any(d.confianca >= .45 and d.caixa[3]-d.caixa[1] >= .15*h
                        and math.dist(d.ponto, (w/2, h/2)) < .16*min(w, h) for d in caixas)
-        if not definido and (contexto is None or time.monotonic() - inicio < .10):
+        if not definido and (contexto is None or (
+                self.lado == TELA and time.monotonic() - inicio < .080)):
             recorte = detalhe(w, h)
             caixas = combinar(caixas, self._inferir(imagem, limite, recorte), recorte)
         return self.ids.atualizar(caixas, instante, visuais)
@@ -190,6 +235,7 @@ class Detector:
 if __name__ == "__main__":
     from modelo import instalar
     instalar()
-    detector = Detector()
-    detector(np.zeros((320, 320, 3), dtype=np.uint8), .25, 0)
-    print("SunXDS e ONNX Runtime verificados em CPU.")
+    for largura, altura in PERFIS_TELA:
+        rede = Detector((largura, altura))
+        rede._inferir(np.zeros((altura, largura, 3), dtype=np.uint8), .25)
+        print(f"SunXDS {largura}x{altura} e ONNX Runtime verificados em CPU.")

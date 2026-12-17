@@ -337,6 +337,64 @@ class VisualTest(unittest.TestCase):
         self.assertEqual(q.deteccoes, [])
         self.assertIsNone(q.atraso_ms)
 
+    def test_atraso_de_400_ms_com_movimento_e_entrada_no_circulo(self):
+        area, selecao = Area(1280, 720, 10), Selecao()
+        self.assertFalse(area.contem(self.caixa.ponto))
+        self.medir(self.quadro(.38, x=20))
+        self.base.perfil = (416, 256)
+        q = self.medir(self.quadro(.40, x=50), self.base)
+        self.assertEqual(q.atraso_ms, 400)
+        self.assertEqual(q.perfil, (416, 256))
+        self.assertEqual(q.aviso, "")
+        selecao.atualizar(q.deteccoes, area)
+        self.assertEqual(selecao.escolher(area).ponto, (600, 360))
+        q = self.medir(self.quadro(.42, x=125))
+        self.assertEqual(q.idade_ms, 420)
+        self.assertEqual(q.deteccoes[0].ponto, (750, 360))
+        selecao.atualizar(q.deteccoes, area)
+        self.assertIsNone(selecao.escolher(area))
+
+    def test_resultado_tardio_exige_duas_imagens_recentes(self):
+        for anterior, atual in [(self.quadro(.38, vazio=True), self.quadro(.4)),
+                                (self.quadro(.38), self.quadro(.4, vazio=True)),
+                                (self.quadro(.38, duplo=True), self.quadro(.4)),
+                                (self.quadro(.2), self.quadro(.4)),
+                                (self.quadro(.48), self.quadro(.5))]:
+            self.cv = ConfirmacaoVisual()
+            self.medir(anterior)
+            q = self.medir(atual, self.base)
+            self.assertFalse(q.deteccoes)
+            self.assertEqual(q.aviso, "DETECTOR ATRASADO")
+
+    def test_validacao_tardia_nao_atravessa_troca_de_foco(self):
+        self.medir(self.quadro(.38))
+        self.regiao = Regiao(7, 0, 0, 1280, 720)
+        q = self.medir(self.quadro(.4), self.quadro(0, [self.caixa]))
+        self.assertFalse(q.deteccoes)
+
+    def test_perda_apos_atraso_interrompe_extensao(self):
+        self.medir(self.quadro(.38))
+        self.assertTrue(self.medir(self.quadro(.40), self.base).deteccoes)
+        self.assertFalse(self.medir(self.quadro(.42, vazio=True)).deteccoes)
+        self.assertFalse(self.medir(self.quadro(.44)).deteccoes)
+
+    def test_validacao_continua_tem_prazo_maximo(self):
+        self.medir(self.quadro(.38))
+        self.medir(self.quadro(.40), self.base)
+        for i in range(41, 81):
+            self.assertTrue(self.medir(self.quadro(i/100)).deteccoes)
+        self.assertFalse(self.medir(self.quadro(.81)).deteccoes)
+
+    def test_mudanca_simultanea_de_tamanho_e_posicao(self):
+        atual = self.quadro(.15, vazio=True)
+        atual.imagem[96:264, 294:366] = cv2.resize(
+            self.textura, (72, 168), interpolation=cv2.INTER_LINEAR)
+        q = self.medir(atual, self.base)
+        self.assertEqual(len(q.deteccoes), 1)
+        self.assertLess(math.dist(q.deteccoes[0].ponto, (660, 360)), 5)
+        self.assertAlmostEqual(q.deteccoes[0].caixa[3]-q.deteccoes[0].caixa[1],
+                               336, delta=12)
+
     def test_inferencia_lenta_nao_reaparece_com_data_recente(self):
         q = self.medir(self.quadro(.4), self.base)
         self.assertEqual(q.deteccoes, [])
@@ -376,6 +434,15 @@ class JanelaTest(unittest.TestCase):
         h.imagem, h.foto = None, None
         h.ultima_mudanca, h.instante = 0., time.monotonic()
         h._filtrar()
+
+    def test_aro_distingue_primeira_espera_da_idade_da_analise(self):
+        h = self.h
+        h.selecao.atualizar([], h.area)
+        h.resumo.inicio = h.instante - 1.5
+        h.aviso_visual = "AGUARDANDO DETECTOR"
+        self.assertEqual(h._situacao(None), "AGUARDANDO DETECTOR · 1.5 s")
+        h.aviso_visual, h.idade_ms = "DETECTOR ATRASADO", 356
+        self.assertEqual(h._situacao(None), "DETECTOR ATRASADO · 356 ms")
 
     def test_primeira_analise_e_selecao_tem_tempos_separados(self):
         resumo = app.ResumoAoVivo(inicio=1.)

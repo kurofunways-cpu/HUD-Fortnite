@@ -1,4 +1,4 @@
-"""HUD V11.2 — círculo ajustável e acompanhamento por ID."""
+"""HUD V11.3 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -6,6 +6,7 @@ import time
 import tkinter as tk
 from dataclasses import dataclass
 from pathlib import Path
+from threading import Thread
 from tkinter import filedialog
 
 from circulo import MAXIMO, MINIMO, PADRAO, Area, MiraVisual, Selecao, Vista, limitar
@@ -65,7 +66,7 @@ class ResumoAoVivo:
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V11.2  •  Mira circular")
+        root.title("HUD V11.3  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -93,7 +94,7 @@ class HUD:
         self.resumo = ResumoAoVivo()
         self.aviso_visual = ""
         self.ultima_previa = 0.
-        self.atraso_ms = None
+        self.atraso_ms = self.perfil = self.idade_ms = None
         self.ganho = tk.DoubleVar(value=.40)
         self.info = tk.StringVar()
         self.estado = tk.StringVar()
@@ -142,7 +143,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  11.2", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  11.3", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("foto", "Imagem"),
                            ("video", "Vídeo"), ("tela", "Tela ao vivo")):
@@ -260,6 +261,11 @@ class HUD:
         if self.atrasado or time.monotonic() - self.instante > VALIDADE_TELA:
             return "QUADRO ATRASADO"
         if not self.selecao.visiveis:
+            if self.aviso_visual == "DETECTOR ATRASADO" and self.idade_ms is not None:
+                return f"DETECTOR ATRASADO · {self.idade_ms} ms"
+            if self.aviso_visual == "AGUARDANDO DETECTOR" and self.resumo.inicio is not None:
+                espera = max(0., self.instante - self.resumo.inicio)
+                return f"AGUARDANDO DETECTOR · {espera:.1f} s"
             return self.aviso_visual or "SEM DETECÇÃO"
         distancias = [self.area.distancia(*d.ponto) for d in self.selecao.visiveis
                       if d.equipe != "aliado"]
@@ -295,6 +301,7 @@ class HUD:
             self.imagem = self.foto = None
             self.instante = 0.
             self.aviso_visual, self.atraso_ms = "", None
+            self.perfil = self.idade_ms = None
             self.camera.limpar()
             self.ultima_mudanca = time.monotonic()
             self.pressionadas = teclas_ativas() if atual else set()
@@ -324,6 +331,7 @@ class HUD:
         self.regiao = None
         self.ativo = self.arrastando = False
         self.aviso_visual, self.atraso_ms = "", None
+        self.perfil = self.idade_ms = None
         self.ultima_previa = 0.
         self.modo = None
         self.camera.limpar()
@@ -410,6 +418,8 @@ class HUD:
             self.selecao = Selecao()
             self.deteccoes = []
             self.instante = 0.
+            self.aviso_visual, self.atraso_ms = "", None
+            self.perfil = self.idade_ms = None
             self.imagem = self.foto = None
         self.ultima_mudanca = time.monotonic()
         mensagem = "HUD retomado." if self.ativo else "HUD pausado. P retoma."
@@ -472,6 +482,7 @@ class HUD:
         self.instante = quadro.capturado
         self.aviso_visual = quadro.aviso
         self.atraso_ms = quadro.atraso_ms
+        self.perfil, self.idade_ms = quadro.perfil, quadro.idade_ms
         if self.modo == "tela" and self.atraso_ms is not None:
             self.resumo.medir(time.monotonic(), detector=True)
         self.imagem = quadro.imagem
@@ -528,6 +539,8 @@ class HUD:
             self._exibir_aro()
         if self.modo and self.modo != "foto" and agora - self.inicio_contagem >= 1:
             atraso = f" · YOLO {self.atraso_ms} ms" if self.atraso_ms is not None else ""
+            if self.perfil is not None:
+                atraso += f" · {self.perfil[0]}×{self.perfil[1]}"
             if self.modo == "tela" and (not self.ativo or not self.regiao):
                 self.fps.set(self.resumo.tempos())
             else:
@@ -642,8 +655,24 @@ class HUD:
             c.create_oval(x-7, y-7, x+7, y+7, outline=OURO, width=2)
 
 
+def antecipar_rede():
+    """Deixe a sessão local pronta sem capturar tela nem iniciar o controle."""
+    if MODELO_EQUIPES.is_file():
+        return
+    try:
+        from modelo import PESOS
+        if PESOS.is_file():
+            from detector import Detector
+            Detector()
+    except Exception:
+        # A demonstração independe do detector. A fonte informará qualquer
+        # falha de instalação ao abrir imagem, vídeo ou tela.
+        return
+
+
 if __name__ == "__main__":
     definir_escala()
     janela = tk.Tk()
     HUD(janela)
+    Thread(target=antecipar_rede, daemon=True).start()
     janela.mainloop()

@@ -77,6 +77,15 @@ class TesteRede(unittest.TestCase):
         self.assertTrue(np.isfinite(bruto).all())
         self.assertEqual(rede(imagem, .25, 0), [])
 
+    @unittest.skipUnless(modelo.PESOS.is_file(), "Execute instalar.bat para o teste do modelo real.")
+    def test_rede_instalada_nos_perfis_reduzidos(self):
+        for w, h in modelo.PERFIS_TELA[1:]:
+            rede = detector.Detector((w, h))
+            entrada = np.zeros((1, 3, h, w), np.float32)
+            bruto = rede.sessao.run(None, {"images": entrada})[0]
+            self.assertEqual(bruto.shape, (1, 66, rede.ancoras.shape[1]))
+            self.assertTrue(np.isfinite(bruto).all())
+
 
 class TesteCoordenadas(unittest.TestCase):
     def test_grade_retangular_cobre_as_laterais(self):
@@ -119,6 +128,7 @@ class TesteJanelaInteira(unittest.TestCase):
     def setUp(self):
         self.rede = detector.Detector.__new__(detector.Detector)
         self.rede.contexto = self.rede.tamanho = None
+        self.rede.lado = modelo.TELA
         self.imagem = np.zeros((1200, 1920, 3), np.uint8)
 
     @unittest.skipIf(cv2 is None, "Requer OpenCV.")
@@ -168,6 +178,55 @@ class TesteJanelaInteira(unittest.TestCase):
         self.assertEqual(len(ds), 1)
         self.assertEqual(rede.call_count, 1)
 
+    @patch("detector._abrir")
+    def test_reducao_automatica_preserva_ids_e_retorno_gradual(self, abrir):
+        rede = detector.Detector()
+        ids = rede.ids
+        grande, medio, leve = modelo.PERFIS_TELA
+        rede.ajustar(.15)
+        self.assertEqual(rede.lado, grande)
+        rede.ajustar(.15)
+        self.assertEqual(rede.lado, medio)
+        rede.ajustar(.26)
+        self.assertEqual(rede.lado, leve)
+        for _ in range(39):
+            rede.ajustar(.03)
+        self.assertEqual(rede.lado, leve)
+        rede.ajustar(.03)
+        self.assertEqual(rede.lado, medio)
+        self.assertIs(rede.ids, ids)
+        self.assertEqual(abrir.call_count, 4)
+
+    @patch("detector._abrir")
+    def test_atraso_grave_corta_passagem_extra_imediatamente(self, abrir):
+        rede = detector.Detector()
+        rede.ajustar(.41)
+        self.assertEqual(rede.lado, modelo.PERFIS_TELA[-1])
+        with patch.object(rede, "_inferir", return_value=[pessoa(69)]) as inferir:
+            rede(self.imagem, .10, 0, object())
+        inferir.assert_called_once_with(self.imagem, .10)
+
+    @unittest.skipIf(cv2 is None, "Requer OpenCV.")
+    def test_todos_os_perfis_preservam_quatro_cantos(self):
+        for w, h in modelo.PERFIS_TELA:
+            for x in (0, 1880):
+                for y in (0, 1160):
+                    self.imagem[y:y+40, x:x+40] = (120, 0, 240)
+            rgb, tf = detector.preparar(self.imagem, (w, h))
+            self.assertEqual(tf[:4], (0, 0, 1920, 1200))
+            self.assertEqual(rgb.shape, (1, 3, h, w))
+            x, y = tf[4:6]
+            for i in (x, x+round(1920/tf[6])-1):
+                for j in (y, y+round(1200/tf[7])-1):
+                    np.testing.assert_allclose(rgb[0, :, j, i]*255, [240, 0, 120], atol=1e-4)
+
+    def test_deteccao_parcial_com_mesmo_topo_nao_duplica_jogador(self):
+        corpo = Deteccao(None, (940, 520, 1060, 720), .74)
+        tronco = Deteccao(None, (951, 525, 1020, 662), .39)
+        vizinho = Deteccao(None, (1065, 550, 1140, 680), .38)
+        self.assertEqual(detector.combinar([tronco, vizinho], [corpo],
+                                          detector.detalhe(1920, 1200)), [corpo, vizinho])
+
     def test_traco_branco_central_e_borda(self):
         self.imagem[600:603, 935:981] = 255
         self.imagem[:50, :50] = 255
@@ -191,6 +250,12 @@ class TesteAssociacao(unittest.TestCase):
         a = self.ids.atualizar([pessoa(60)], .1)[0]
         self.assertEqual(self.ids.atualizar([pessoa(64, .12)], .2)[0].id, a.id)
         self.assertEqual(self.ids.atualizar([pessoa(65, .12)], .6), [])
+
+    def test_apos_400_ms_so_reaproveita_id_com_posicao_reconfirmada(self):
+        a, b = self.ids.atualizar([pessoa(60), pessoa(180)], 0)
+        novos = self.ids.atualizar([pessoa(380), pessoa(180)], .4, [pessoa(380, identidade=a.id)])
+        self.assertEqual(novos[0].id, a.id)
+        self.assertNotEqual(novos[1].id, b.id)
 
     def test_sem_caixa_visual_nao_inventa_medicao(self):
         a = self.ids.atualizar([pessoa(60)], 0)[0]

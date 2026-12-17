@@ -1,3 +1,49 @@
+# V11.3 · Tempo de análise e confirmação com movimento
+
+Na V11.2, a confirmação visual recusava uma análise que já chegasse com mais de 280 ms. Quando isso acontecia repetidamente, o detector podia reconhecer o jogador sem produzir uma seleção. O aviso **AGUARDANDO DETECTOR** indica que ainda falta o primeiro resultado daquela sessão. **DETECTOR ATRASADO** indica a idade excessiva da última imagem analisada quando falta uma posição confirmada.
+
+## O que foi medido
+
+Os testes usaram OpenCV 4.10 e ONNX Runtime 1.21 nativos em Linux, ligados ao Python por adaptadores locais, com os pesos SunXDS 0.8.0. As sequências foram geradas em memória a partir de uma cena de 1920 × 1200. O tempo de entrega da análise foi simulado. Nenhum teste enviou eventos reais de mouse. Os resultados medem a seleção do HUD em uma cena controlada. A câmera do Fortnite no Windows permanece sem validação.
+
+A posição oscilou nos dois eixos sob marcas fixas, com 84 quadros a 60 Hz. O jogador ficou dentro de um círculo de raio 264 px. A escala da cena foi de 80%. Contou como acerto uma seleção a até 24 px da posição de referência. Os denominadores excluem os quadros anteriores à entrega do primeiro resultado.
+
+| Atraso simulado por análise | V11.2 | V11.3 |
+| --- | ---: | ---: |
+| 200 ms | 54/72 | 72/72 |
+| 333 ms | 0/64 | 64/64 |
+| 400 ms | 0/60 | 60/60 |
+
+Em outro ensaio, a escala de 52% variou 27% para cima e para baixo durante o movimento. Com atraso de 150 ms, a seleção ficou dentro da tolerância em 27/75 quadros na V11.2 e 75/75 na V11.3. A tolerância foi de 30 px multiplicados pela escala corrente, com mínimo de 9 px. Com uma faixa horizontal cobrindo parcialmente o jogador e variação de escala de 23%, a V11.3 acertou só 32/75 e teve cinco seleções além da tolerância. Obstruções ainda prejudicam o acompanhamento.
+
+## Resolução e cobertura da janela
+
+Repetimos o teste de 24 posições horizontais da V11.2 nos três formatos. O tempo da tabela inclui o processamento do detector e, quando aplicável, a análise ampliada. Os valores variam com o computador e a carga de trabalho.
+
+| Entrada | Posição confirmada a até 20 px | Seleção dentro do raio | Seleção fora do raio | Mediana local |
+| --- | ---: | ---: | ---: | ---: |
+| 512 × 320 | 24/24 | 10/10 | 0/14 | 94 ms |
+| 416 × 256 | 24/24 | 10/10 | 0/14 | 43 ms |
+| 320 × 224 | 22/24 | 10/10 | 0/14 | 24 ms |
+
+O detector padrão desce um nível após duas entregas consecutivas de pelo menos 145 ms ou uma de pelo menos 240 ms. A partir de 380 ms, vai direto ao menor formato. Após 40 entregas seguidas abaixo de 55 ms, sobe um nível. A análise central adicional só roda ao vivo no maior formato quando a passagem pela janela inteira demora menos de 80 ms e falta uma detecção central forte de tamanho suficiente.
+
+## Teste com captura simulada e duas filas reais
+
+Uma sequência de 168 imagens moveu o jogador horizontalmente entre 700 e 1220 px, cruzando o círculo de raio 156 px. A primeira análise chegou com 337 ms de atraso induzido. O detector passou para 416 × 256. Depois da primeira entrega, o HUD selecionou o jogador em 63/63 quadros dentro do círculo e em 0/85 fora dele. O movimento continuou durante o teste.
+
+Também introduzimos uma pausa de cinco segundos no primeiro processamento. A análise chegou com 5010 ms e foi descartada. O detector passou para 320 × 224 e voltou a selecionar com a cena em movimento. Desde a chegada do resultado descartado, foram 49/56 seleções dentro e 0/67 fora. A causa de uma demora dessa duração no computador de quem usa o HUD continua desconhecida.
+
+## Limites e referências
+
+O HUD guarda a prévia anterior em memória. Para aproveitar uma análise com mais de 280 ms e até 450 ms, exige uma correspondência forte nessa prévia e outra na imagem atual, separadas por até 80 ms. A continuação exige nova confirmação forte em cada quadro, com intervalos de até 40 ms e limite absoluto de 800 ms desde a captura original. Uma falha encerra a extensão. A interface ainda descarta capturas ao vivo acima de 300 ms. O modelo padrão classifica jogadores sem identificar equipes.
+
+- [ONNX Runtime · gerenciamento das threads](https://onnxruntime.ai/docs/performance/tune-performance/threading.html) descreve o custo de manter os trabalhadores em espera ativa. A V11.3 desliga essa espera na sessão e limita o paralelismo interno do OpenCV durante a captura.
+- [OpenCV · comparação de modelos de imagem](https://docs.opencv.org/4.x/d4/dc6/tutorial_py_template_matching.html) explica a comparação de uma textura com regiões de uma imagem. A V11.3 testa várias escalas na prévia e refina a posição em cores.
+- Os limites de tempo e as resoluções são escolhas experimentais do projeto. Consulte o [código da V11.2](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/eafa3a44a71c0da57473faf9f64b7b8e5666ce02) para comparar as versões.
+
+---
+
 # V11.2 · Janela inteira e movimento da mira
 
 A V11.1 só analisava o quadrado central e confirmava no máximo quatro candidatos por análise. A V11.2 passa a área completa da janela pela rede em 512 × 320, com escala uniforme e preenchimento. A seleção mantém a regra geométrica do centro da caixa. A ordem é identificação, confirmação visual na imagem recente e, por fim, teste do círculo.
