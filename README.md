@@ -1,16 +1,24 @@
-# HUD V11.4 · Mira circular
+# HUD V11.4.1 · Mira circular
 
-[Baixar o ZIP da V11.4](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/82e4c3adc0d2fc67881b6f4ef3422ef8ea13bbb3)
+[Baixar o ZIP da V11.4.1](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/fccb12425ca87b35fde775f4fa01481dc4ab0533)
 
-A V11.4 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
+A V11.4.1 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
 
 **Risco para a conta.** A [Epic proíbe trapaças e automações](https://legal.epicgames.com/epicgames/tos?lang=pt-BR). Até a presença dessas ferramentas no dispositivo pode resultar em suspensão ou encerramento da conta. Para avaliar o detector, use uma máquina separada e imagens ou gravações locais.
 
-## Atualizar da V11 até a V11.3
+## Atualizar a V11
 
-Feche o HUD e execute **atualizar.bat** na pasta atual. A atualização preserva o raio, as dependências e o arquivo de pesos. Rode **instalar.bat** para verificar os três tamanhos de entrada do detector. Abra **iniciar.bat** e confira a versão **11.4** na janela.
+Feche o HUD e execute **atualizar.bat** na pasta atual. A atualização preserva o raio, as dependências e o arquivo de pesos. Se a versão anterior for mais antiga que a V11.4, rode **instalar.bat** para verificar os três tamanhos de entrada do detector. Abra **iniciar.bat** e confira a versão **11.4.1** na janela.
 
-## O que muda na V11.4
+## V11.4.1 · Movimento manual
+
+Com a janela em foco e um alvo confirmado dentro do círculo, o HUD considera o deslocamento da mão entre capturas. Antes, se o alvo estava no centro da última imagem, o controle esperava a próxima imagem para reagir. Agora ele pode compensar um deslocamento novo mesmo nesse intervalo. O mouse físico continua livre. **Esc** pausa o HUD.
+
+A própria janela do HUD recebe movimentos relativos por [Raw Input](https://learn.microsoft.com/pt-br/windows/win32/inputdev/about-raw-input). O HUD descarta eventos próprios, absolutos, anteriores à captura ou com mais de 32 ms. Usa cada deslocamento uma vez e limita a compensação a 60 unidades por eixo e por ciclo. A leitura é encerrada na pausa e na perda de foco. Nenhum histórico é gravado.
+
+A compensação pressupõe que a mesma quantidade de movimento físico e de movimento enviado produza o mesmo deslocamento em sentidos opostos. A sensibilidade e o processamento da entrada podem alterar essa relação. Os testes simulam a mão e a câmera. A confirmação de um alvo ainda depende do detector da V11.4.
+
+## Mudanças anteriores da V11.4
 
 - **Movimento.** O controle passa a medir se o alvo se aproxima ou se afasta entre capturas. Reage ao afastamento, reduz a correção na aproximação e descarta o reforço ao trocar de sentido. O controle continua automático em tela ao vivo. O programa não bloqueia o mouse físico.
 - **Atraso.** A captura e o painel usam o mesmo relógio de alta resolução para distinguir quadros consecutivos no Windows. A posição que guia o movimento agora vence em 100 ms. O painel dispensa a conversão da prévia quando minimizado. A cruz da prévia ao vivo mostra a medição sem a animação usada no vídeo.
@@ -63,6 +71,8 @@ A seleção inicial favorece a menor distância. O HUD mantém o mesmo ID enquan
 | SEM ADVERSÁRIO | Não há caixa elegível do modelo de equipes |
 | QUADRO ATRASADO | Uma imagem com mais de 100 ms não pode comandar o movimento |
 | DETECTOR ATRASADO | A última imagem analisada tem mais de 280 ms e falta uma posição visual confirmada |
+| MOUSE | O HUD recebeu movimento manual recente enquanto havia um alvo válido |
+| LEITURA INDISPONÍVEL | A leitura do mouse falhou. O controle continua usando apenas as imagens |
 | NO CENTRO | A diferença visual é de até dois pixels por eixo |
 | SEM APROXIMAÇÃO | O erro está acima de 10 px e o mesmo ID passou 0,6 s sem se aproximar mais de 2 px em relação à referência recente |
 | MOVIMENTO RECUSADO | O Windows não aceitou o comando desse quadro |

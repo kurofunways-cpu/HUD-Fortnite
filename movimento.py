@@ -5,6 +5,8 @@ O chamador deve verificar o foco antes de solicitar qualquer movimento.
 from __future__ import annotations
 import ctypes
 import sys
+import time
+from collections import deque
 from ctypes import wintypes
 from math import hypot
 
@@ -113,11 +115,139 @@ class Acompanhamento:
         return passo
 
 
-def mover_relativo(dx: int, dy: int) -> bool:
-    if sys.platform != 'win32':
-        return False
-    if dx == 0 and dy == 0:
-        return True
+# Movimentos gerados pelo próprio HUD não podem voltar como movimento da mão.
+_MARCA_HUD = 0x48554431
+_WM_INPUT, _RID_INPUT = 0x00FF, 0x10000003
+_INPUTSINK, _REMOVE = 0x100, 1
+
+
+class _Dispositivo(ctypes.Structure):
+    _fields_ = [('pagina', ctypes.c_ushort), ('uso', ctypes.c_ushort),
+                ('opcoes', ctypes.c_uint32), ('janela', ctypes.c_void_p)]
+
+
+class _Cabecalho(ctypes.Structure):
+    _fields_ = [('tipo', ctypes.c_uint32), ('tamanho', ctypes.c_uint32),
+                ('dispositivo', ctypes.c_void_p), ('parametro', ctypes.c_size_t)]
+
+
+class _PacoteMouse(ctypes.Structure):
+    # RAWINPUTHEADER seguido de RAWMOUSE. A união de botões ocupa um DWORD.
+    _fields_ = [('cabecalho', _Cabecalho), ('flags', ctypes.c_ushort),
+                ('botoes', ctypes.c_uint32), ('brutos', ctypes.c_uint32),
+                ('dx', ctypes.c_int32), ('dy', ctypes.c_int32), ('extra', ctypes.c_uint32)]
+
+
+if sys.platform == 'win32':
+    _user = ctypes.WinDLL("user32")
+    _com = ctypes.WinDLL("comctl32")
+    _tick = ctypes.WinDLL("kernel32").GetTickCount
+    _tick.restype = ctypes.c_uint32
+    _args = (wintypes.HWND, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t)
+    _Procedimento = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, *_args, ctypes.c_size_t, ctypes.c_size_t)
+    _com.SetWindowSubclass.argtypes = (wintypes.HWND, _Procedimento, ctypes.c_size_t, ctypes.c_size_t)
+    _com.RemoveWindowSubclass.argtypes = (wintypes.HWND, _Procedimento, ctypes.c_size_t)
+    _com.DefSubclassProc.argtypes = _args
+    _com.DefSubclassProc.restype = ctypes.c_ssize_t
+    _user.RegisterRawInputDevices.argtypes = (ctypes.POINTER(_Dispositivo), wintypes.UINT, wintypes.UINT)
+    _user.GetRawInputData.argtypes = (wintypes.HANDLE, wintypes.UINT, ctypes.c_void_p,
+                                      ctypes.POINTER(wintypes.UINT), wintypes.UINT)
+    _user.GetRawInputData.restype = wintypes.UINT
+
+
+class MouseManual:
+    """Lê só deslocamentos relativos na própria janela do Tk, na thread da interface."""
+
+    def __init__(self):
+        self.janela = None
+        self.falha = False
+        self._procedimento = None
+        self._pendentes = deque(maxlen=256)
+        self.ultimo = None
+
+    def abrir(self, janela):
+        if self.janela is not None or self.falha:
+            return
+        if sys.platform != 'win32':
+            self.falha = True
+            return
+        if self._procedimento is None:
+            self._procedimento = _Procedimento(self._mensagem)
+        if not _com.SetWindowSubclass(janela, self._procedimento, 1, 0):
+            self.falha = True
+            return
+        # A janela do HUD está em segundo plano durante a captura. Não alterar
+        # a entrega normal do mouse a nenhum aplicativo.
+        dispositivo = _Dispositivo(1, 2, _INPUTSINK, janela)
+        if not _user.RegisterRawInputDevices(ctypes.byref(dispositivo), 1, ctypes.sizeof(dispositivo)):
+            _com.RemoveWindowSubclass(janela, self._procedimento, 1)
+            self.falha = True
+            return
+        self.janela = janela
+
+    def fechar(self):
+        if self.janela is not None:
+            dispositivo = _Dispositivo(1, 2, _REMOVE, None)
+            _user.RegisterRawInputDevices(ctypes.byref(dispositivo), 1, ctypes.sizeof(dispositivo))
+            _com.RemoveWindowSubclass(self.janela, self._procedimento, 1)
+            self.janela = None
+        self.falha = False
+        self.limpar()
+
+    def _mensagem(self, janela, msg, wparam, lparam, codigo, dados):
+        if msg == _WM_INPUT and janela == self.janela and not self.falha:
+            try:
+                pacote = _PacoteMouse()
+                tamanho = wintypes.UINT(ctypes.sizeof(pacote))
+                lidos = _user.GetRawInputData(lparam, _RID_INPUT, ctypes.byref(pacote),
+                                              ctypes.byref(tamanho), ctypes.sizeof(_Cabecalho))
+                if lidos == 0xFFFFFFFF:
+                    self.falha = True
+                    self.limpar()
+                elif lidos == ctypes.sizeof(pacote):
+                    # Descartar mensagens antigas após uma interrupção da interface.
+                    idade = (_tick() - _user.GetMessageTime()) & 0xFFFFFFFF
+                    if idade <= 32:
+                        self.receber(pacote, time.perf_counter() - idade / 1000)
+            except (OSError, ValueError, ctypes.ArgumentError):
+                self.falha = True
+                self.limpar()
+        return _com.DefSubclassProc(janela, msg, wparam, lparam)
+
+    def receber(self, pacote, instante):
+        if (pacote.cabecalho.tipo != 0 or not pacote.cabecalho.dispositivo
+                or pacote.flags & 1 or pacote.extra == _MARCA_HUD
+                or not (pacote.dx or pacote.dy)):
+            return
+        self._pendentes.append((instante, pacote.dx, pacote.dy))
+
+    def limpar(self):
+        self._pendentes.clear()
+        self.ultimo = None
+
+    def consumir(self, captura, agora):
+        # A imagem já contém o movimento anterior à captura. Consumir cada
+        # deslocamento novo uma única vez, mesmo com vários ciclos sem imagem.
+        dx = dy = 0
+        while self._pendentes:
+            instante, x, y = self._pendentes.popleft()
+            if captura < instante and 0 <= agora - instante <= .032:
+                dx += x
+                dy += y
+                self.ultimo = agora
+        return dx, dy
+
+    def ajustar(self, passo, captura, agora):
+        # O passo visual já está em unidades de mouse. Descontar a parcela
+        # que a mão acabou de fornecer, inclusive quando o passo era zero.
+        def eixo(visual, manual):
+            desconto = max(-60, min(60, manual))
+            return max(-144, min(144, visual - desconto))
+        dx, dy = self.consumir(captura, agora)
+        return eixo(passo[0], dx), eixo(passo[1], dy)
+
+
+if sys.platform == 'win32':
     # Estrutura INPUT para SendInput, ABI Windows x86 / x64.
     ULONG_PTR = ctypes.c_uint64 if ctypes.sizeof(ctypes.c_void_p) == 8 else ctypes.c_uint32
     class MOUSEINPUT(ctypes.Structure):
@@ -135,8 +265,15 @@ def mover_relativo(dx: int, dy: int) -> bool:
         _fields_ = [('mi', MOUSEINPUT), ('ki', KEYBDINPUT), ('hi', HARDWAREINPUT)]
     class INPUT(ctypes.Structure):
         _fields_ = [('type', wintypes.DWORD), ('data', INPUTUNION)]
+
+
+def mover_relativo(dx: int, dy: int) -> bool:
+    if sys.platform != 'win32':
+        return False
+    if dx == 0 and dy == 0:
+        return True
     event = INPUT(type=0, data=INPUTUNION(mi=MOUSEINPUT(dx=dx, dy=dy,
-                         mouseData=0, dwFlags=0x0001, time=0, dwExtraInfo=0)))
+                         mouseData=0, dwFlags=0x0001, time=0, dwExtraInfo=_MARCA_HUD)))
     send_input = ctypes.windll.user32.SendInput
     send_input.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
     send_input.restype = wintypes.UINT

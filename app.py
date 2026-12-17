@@ -1,4 +1,4 @@
-"""HUD V11.4 — círculo ajustável e acompanhamento por ID."""
+"""HUD V11.4.1 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -11,7 +11,7 @@ from tkinter import filedialog
 
 from circulo import MAXIMO, MINIMO, PADRAO, Area, MiraVisual, Selecao, Vista, limitar
 from fontes import DEMO, MODELO_EQUIPES, Fonte, demonstracao
-from movimento import Acompanhamento, mover_relativo
+from movimento import Acompanhamento, MouseManual, mover_relativo
 from tela import Aro, WINDOWS, definir_escala, regiao_ativa, teclas_ativas
 
 FUNDO, PAINEL, BORDA = "#0b111c", "#141f30", "#2a3c53"
@@ -68,7 +68,7 @@ class ResumoAoVivo:
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V11.4  •  Mira circular")
+        root.title("HUD V11.4.1  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -93,6 +93,7 @@ class HUD:
         self.percentual = tk.IntVar(value=raio_salvo())
         self.ignorar = tk.BooleanVar(value=True)
         self.camera = Acompanhamento()
+        self.mouse = MouseManual()
         self.resumo = ResumoAoVivo()
         self.aviso_visual = ""
         self.ultima_previa = 0.
@@ -145,7 +146,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  11.4", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  11.4.1", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("foto", "Imagem"),
                            ("video", "Vídeo"), ("tela", "Tela ao vivo")):
@@ -282,6 +283,11 @@ class HUD:
         try:
             alvo = self._alvo()
             situacao = self._situacao(alvo)
+            if alvo is not None and not self.camera.recusado:
+                if self.mouse.falha:
+                    situacao += " · LEITURA INDISPONÍVEL"
+                elif self.mouse.ultimo is not None and time.perf_counter() - self.mouse.ultimo < .18:
+                    situacao += " · MOUSE"
             total = len(self.selecao.visiveis)
             if total > 1 and not self.atrasado:
                 situacao += f"  ·  {total} VISÍVEIS"
@@ -296,6 +302,7 @@ class HUD:
         if atual != self.regiao:
             # Cada entrada em foco ganha um novo objeto, mesmo no mesmo lugar.
             # Um resultado pendente da sessão anterior é descartado por identidade.
+            self.mouse.fechar()
             self.regiao = atual
             self.fonte.regiao = atual if self.ativo else None
             self.selecao = Selecao()
@@ -325,6 +332,7 @@ class HUD:
                     self._tecla(tecla)
 
     def _parar(self, mensagem):
+        self.mouse.fechar()
         if self.fonte:
             self.fonte.fim.set()
             self.fonte = None
@@ -407,6 +415,7 @@ class HUD:
         if self.modo is None:
             return
         self.ativo = not self.ativo
+        self.mouse.fechar()
         self.camera.limpar()
         self.selecao.id_atual = None
         if self.modo == "tela":
@@ -438,20 +447,24 @@ class HUD:
             return None
         return self.selecao.escolher(self.area)
 
+    def _liberar(self):
+        self.camera.limpar()
+        self.mouse.limpar()
+
     def _mover(self):
         if (self.modo != "tela" or not self.ativo or self.arrastando
                 or self.instante <= self.ultima_mudanca):
-            self.camera.limpar()
+            self._liberar()
             return
         self.resumo.quadros += 1
         alvo = self._alvo()
         if alvo is None:
             if self.aviso_visual == "SEM CONFIRMAÇÃO":
                 self.resumo.sem_confirmacao += 1
-            self.camera.limpar()
+            self._liberar()
             return
         if self.regiao is None or self.regiao != regiao_ativa():
-            self.camera.limpar()
+            self._liberar()
             return
         agora = time.perf_counter()
         if agora - self.instante > VALIDADE_TELA:
@@ -459,7 +472,33 @@ class HUD:
             return
         self.resumo.alvos += 1
         self.resumo.medir(agora, alvo=True)
-        dx, dy = self.camera.passo(alvo, self.area, self.instante, self.ganho.get())
+        if (self.camera.anterior is not None and
+                (alvo.id != self.camera.identidade or self.instante - self.camera.anterior > VALIDADE_TELA)):
+            self.mouse.limpar()
+        passo = self.camera.passo(alvo, self.area, self.instante, self.ganho.get())
+        self._enviar(*self.mouse.ajustar(passo, self.instante, agora))
+
+    def _entre_quadros(self):
+        # Sem repetir o passo visual, corrigir apenas o que a mão acrescentou
+        # desde o último ciclo. Nenhum pacote sobrevive à perda da seleção.
+        agora = time.perf_counter()
+        if (self.modo != "tela" or not self.ativo or self.arrastando or self.atrasado
+                or self.regiao is None or self.camera.recusado
+                or self.camera.anterior != self.instante or self.instante <= self.ultima_mudanca
+                or not 0 <= agora - self.instante <= VALIDADE_TELA):
+            self.mouse.limpar()
+            return
+        dx, dy = self.mouse.ajustar((0, 0), self.instante, agora)
+        if not (dx or dy):
+            return
+        alvo = self._alvo()
+        if (alvo is None or alvo.id != self.camera.identidade or self.regiao != regiao_ativa()
+                or time.perf_counter() - self.instante > VALIDADE_TELA):
+            self._liberar()
+            return
+        self._enviar(dx, dy)
+
+    def _enviar(self, dx, dy):
         if dx or dy:
             self.camera.recusado = not mover_relativo(dx, dy)
             if self.camera.recusado:
@@ -477,7 +516,7 @@ class HUD:
                     or quadro.capturado <= self.instante):
                 return
             if quadro.dimensoes and quadro.dimensoes != (self.regiao.largura, self.regiao.altura):
-                self.camera.limpar()
+                self._liberar()
                 self.selecao = Selecao()
                 self.deteccoes = []
                 self._desenhar()
@@ -522,7 +561,7 @@ class HUD:
 
     def _expirar(self):
         self.foto = None
-        self.camera.limpar()
+        self._liberar()
         self.deteccoes = []
         self.atrasado = True
         self.info.set("Sem quadro recente. Seleção liberada.")
@@ -533,6 +572,8 @@ class HUD:
         delta, self.anterior = agora - self.anterior, agora
         if self.modo == "tela":
             self._atualizar_janela()
+            if self.ativo and self.regiao and self.mouse.janela is None and not self.mouse.falha:
+                self.mouse.abrir(self.root.winfo_id())
         if self.modo == "demo" and self.ativo:
             self.tempo_demo += min(delta, .1)
             self.deteccoes = demonstracao(self.tempo_demo)
@@ -548,6 +589,7 @@ class HUD:
             # Consuma uma medição nova antes de expirar a anterior.
             if self.deteccoes and time.perf_counter() - self.instante > VALIDADE_TELA:
                 self._expirar()
+            self._entre_quadros()
             self._exibir_aro()
         if self.modo and self.modo != "foto" and agora - self.inicio_contagem >= 1:
             atraso = f" · YOLO {self.atraso_ms} ms" if self.atraso_ms is not None else ""

@@ -1,7 +1,12 @@
-HUD V11.4 para Windows 64 bits
+HUD V11.4.1 para Windows 64 bits
 
+Na V11.4, feche o HUD e execute atualizar.bat e depois iniciar.bat.
 Nas versões V11 até V11.3, feche o HUD e execute atualizar.bat. Em seguida,
 use instalar.bat para verificar o modelo e abra iniciar.bat.
+
+Com um alvo confirmado, MOUSE indica que o HUD leu o movimento da mão.
+LEITURA INDISPONÍVEL indica que só as imagens guiam a correção.
+Esc pausa o HUD e encerra a leitura do mouse. P retoma.
 
 A detecção cobre a janela inteira. A seleção continua restrita ao círculo.
 O controle reage à mudança da distância entre capturas. Uma referência

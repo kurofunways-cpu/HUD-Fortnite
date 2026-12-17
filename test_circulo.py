@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import app
+import movimento
 import tela
 from movimento import Acompanhamento
 from tela import Regiao
@@ -439,6 +440,70 @@ class VisualTest(unittest.TestCase):
         self.assertEqual(q.atraso_ms, 400)
 
 
+def pacote(x, y, dispositivo=1, flags=0, extra=0):
+    p = movimento._PacoteMouse(dx=x, dy=y, flags=flags, extra=extra)
+    p.cabecalho.dispositivo = dispositivo
+    return p
+
+
+class MouseManualTest(unittest.TestCase):
+    def test_ignora_retorno_do_hud_absoluto_e_sem_dispositivo(self):
+        m = movimento.MouseManual()
+        for p in (pacote(5, 5, extra=movimento._MARCA_HUD), pacote(5, 5, flags=1),
+                  pacote(5, 5, dispositivo=None), pacote(0, 0)):
+            m.receber(p, 1.002)
+        self.assertEqual(m.ajustar((7, 3), 1., 1.003), (7, 3))
+        self.assertIsNone(m.ultimo)
+
+    def test_descarta_atraso_e_limita_saltos_sem_saldo(self):
+        m = movimento.MouseManual()
+        m.receber(pacote(4, -2), 5.003)
+        self.assertEqual(m.ajustar((0, 0), 5., 5.050), (0, 0))
+        m.receber(pacote(900, -900), 5.051)
+        self.assertEqual(m.ajustar((0, 0), 5., 5.052), (-60, 60))
+        self.assertEqual(m.ajustar((0, 0), 5., 5.053), (0, 0))
+        m.receber(pacote(-50, 50), 5.054)
+        self.assertEqual(m.ajustar((120, -120), 5., 5.055), (144, -144))
+
+    @unittest.skipUnless(tela.WINDOWS, "Requer o Windows e o Tk")
+    def test_registra_e_remove_na_janela_do_proprio_tk(self):
+        import ctypes
+        self.assertEqual(ctypes.sizeof(movimento._PacoteMouse), 48 if ctypes.sizeof(ctypes.c_void_p) == 8 else 40)
+        raiz = tk.Tk()
+        self.addCleanup(raiz.destroy)
+        raiz.withdraw()
+        m = movimento.MouseManual()
+        self.addCleanup(m.fechar)
+        for _ in range(2):
+            m.abrir(raiz.winfo_id())
+            self.assertFalse(m.falha)
+            self.assertEqual(m.janela, raiz.winfo_id())
+            raiz.update()
+            # Testar a passagem pelo callback nativo do Tk sem gerar um
+            # movimento real. A mensagem de teste é privada desta janela.
+            enviar = ctypes.WinDLL("user32").SendMessageW
+            enviar.argtypes = movimento._args
+            enviar.restype = ctypes.c_ssize_t
+            simulado = pacote(-3, 7)
+
+            def ler(handle, comando, destino, tamanho, cabecalho):
+                ctypes.memmove(destino, ctypes.byref(simulado), ctypes.sizeof(simulado))
+                return ctypes.sizeof(simulado)
+
+            m.limpar()
+            with (patch.object(movimento, "_WM_INPUT", 0x8000 + 51),
+                  patch.object(movimento._user, "GetRawInputData", side_effect=ler) as leitura,
+                  patch.object(movimento._user, "GetMessageTime", return_value=1000),
+                  patch.object(movimento, "_tick", return_value=1001),
+                  patch("movimento.time.perf_counter", return_value=5.)):
+                enviar(raiz.winfo_id(), movimento._WM_INPUT, 0, 0)
+                self.assertEqual(m.consumir(4.99, 5.), (-3, 7))
+                m.fechar()
+                enviar(raiz.winfo_id(), movimento._WM_INPUT, 0, 0)
+                leitura.assert_called_once()
+            self.assertIsNone(m.janela)
+
+
 class JanelaTest(unittest.TestCase):
     """Variáveis reais do Tcl, sem exigir display, Windows ou modelo instalado."""
 
@@ -454,6 +519,7 @@ class JanelaTest(unittest.TestCase):
         h.percentual.trace_add("write", h._redimensionar)
         h.ignorar = tk.BooleanVar(tcl, True)
         h.camera = Acompanhamento()
+        h.mouse = movimento.MouseManual()
         h.resumo = app.ResumoAoVivo()
         h.aviso_visual, h.atraso_ms, h.ultima_previa = "", None, 0.
         h.atrasado = False
@@ -471,6 +537,126 @@ class JanelaTest(unittest.TestCase):
         h.imagem, h.foto = None, None
         h.ultima_mudanca, h.instante = 0., time.perf_counter()
         h._filtrar()
+
+    @patch("app.teclas_ativas", return_value=set())
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    @patch("app.time.perf_counter", return_value=10.)
+    def test_mao_em_movimento_entre_capturas_inclusive_no_centro(self, tempo, mover, foco, teclas):
+        h = self.h
+        h.instante = 0.
+        h.anterior = h.inicio_contagem = tempo()
+        h.mouse.abrir = Mock()
+        h.fonte.fila = app.queue.Queue()
+        h._fundo = Mock()
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        # A mão já estava em movimento na primeira medição. O comando
+        # só desconta o que veio DEPOIS da captura, em ambos os eixos.
+        h.mouse.receber(pacote(15, 11), 9.991)
+        h.fonte.fila.put(Quadro(imagem, [objeto(3, 500, 250)], 9.995, h.regiao))
+        h.mouse.receber(pacote(3, -2), 9.999)
+        h._ciclo()
+        mover.assert_called_once_with(-3, 2)
+        self.assertIn("MOUSE", h.aro.mostrar.call_args.args[-1])
+        tempo.return_value += .004
+        h.mouse.receber(pacote(-4, 2), tempo())
+        h.mouse.receber(pacote(-1, -3), tempo())
+        h._ciclo()
+        mover.assert_called_with(5, 1)
+        tempo.return_value += .004
+        h._ciclo()
+        self.assertEqual(mover.call_count, 2)
+        self.assertEqual(h.resumo.quadros, 1)
+        self.assertEqual(h.resumo.aceitos, 2)
+        self.assertEqual(h.camera.anterior, 9.995)
+        teclas.return_value = {"esc"}
+        h._controles = Mock()
+        h.mouse.receber(pacote(9, -5), tempo())
+        h._ciclo()
+        self.assertFalse(h.ativo)
+        self.assertEqual(mover.call_count, 2)
+        self.assertIsNone(h.mouse.ultimo)
+        self.assertEqual(h.mouse.consumir(9.995, tempo()), (0, 0))
+
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    @patch("app.time.perf_counter", return_value=10.)
+    def test_movimento_continuo_desde_a_entrada_com_inversoes(self, tempo, mover, foco):
+        h = self.h
+        h._fundo = Mock()
+        h.instante = 0.
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        # Uma entrada física a cada 4 ms e uma captura a cada 20 ms.
+        # Somente o simulador sabe quanto a mão moveu a câmera após a foto.
+        x, y = 570, 212
+        for i in range(150):
+            tempo.return_value = 10 + i * .004
+            if i % 5 == 0:
+                quadro = Quadro(imagem, [objeto(5, x, y)], tempo() - .001, h.regiao)
+            mx, my = (4 if i % 42 < 21 else -4), (2 if i % 26 < 13 else -2)
+            x, y = x - mx, y - my
+            h.mouse.receber(pacote(mx, my), tempo())
+            mover.reset_mock()
+            if i % 5 == 0:
+                h._quadro(quadro)
+            h._entre_quadros()
+            self.assertLessEqual(mover.call_count, 1)
+            if mover.called:
+                dx, dy = mover.call_args.args
+                x, y = x - dx, y - dy
+            if i >= 45:
+                self.assertLessEqual(max(abs(x - 500), abs(y - 250)), 2)
+            self.assertEqual(h.selecao.id_atual, 5)
+
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    @patch("app.time.perf_counter", return_value=50.)
+    def test_mao_nao_reaproveita_autorizacao_perdida(self, tempo, mover, foco):
+        h = self.h
+        for motivo in ("foco", "idade", "pausa", "raio", "sem alvo", "troca",
+                       "recusa", "video", "ajuste", "arrasto"):
+            with self.subTest(motivo=motivo):
+                h.instante = tempo.return_value = 50.
+                h.ultima_mudanca, h.ativo, h.arrastando, h.modo = 0., True, False, "tela"
+                foco.return_value = JANELA
+                h.selecao.atualizar([objeto(3, 500, 250)], h.area)
+                h._mover()
+                h.mouse.receber(pacote(11, -7), 50.002)
+                tempo.return_value = 50.005
+                if motivo == "foco":
+                    foco.return_value = None
+                elif motivo == "idade":
+                    tempo.return_value = 50.110
+                    h.mouse.receber(pacote(5, -2), 50.109)
+                elif motivo == "pausa":
+                    h.ativo = False
+                elif motivo == "raio":
+                    h.selecao.atualizar([objeto(3, 601, 250)], h.area)
+                elif motivo == "sem alvo":
+                    h.selecao.atualizar([], h.area)
+                elif motivo == "troca":
+                    h.selecao.atualizar([objeto(7, 500, 250)], h.area)
+                elif motivo == "recusa":
+                    h.camera.recusado = True
+                elif motivo == "video":
+                    h.modo = "video"
+                elif motivo == "ajuste":
+                    h.ultima_mudanca = 50.003
+                elif motivo == "arrasto":
+                    h.arrastando = True
+                h._entre_quadros()
+                mover.assert_not_called()
+                self.assertEqual(h.mouse.consumir(50., tempo()), (0, 0))
+
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    def test_leitura_indisponivel_preserva_controle_visual(self, mover, foco):
+        h = self.h
+        h.mouse.falha = True
+        h._mover()
+        h._exibir_aro()
+        mover.assert_called_once()
+        self.assertIn("LEITURA INDISPONÍVEL", h.aro.mostrar.call_args.args[-1])
 
     def test_aro_distingue_primeira_espera_da_idade_da_analise(self):
         h = self.h
