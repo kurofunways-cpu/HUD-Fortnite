@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import math
 import os
+import time
 from dataclasses import replace
 
 import numpy as np
 
 from circulo import Deteccao
-from modelo import construir
+from modelo import TELA, construir, dimensoes
 
 
 def preparar(imagem, lado, recorte=None):
@@ -17,10 +18,11 @@ def preparar(imagem, lado, recorte=None):
     h, w = imagem.shape[:2]
     x, y, fim_x, fim_y = recorte or (0, 0, w, h)
     w, h = fim_x-x, fim_y-y
-    escala = lado/max(w, h)
+    tw, th = dimensoes(lado)
+    escala = min(tw/w, th/h)
     largura, altura = max(1, round(w*escala)), max(1, round(h*escala))
-    l, t = (lado-largura)//2, (lado-altura)//2
-    tela = np.full((lado, lado, 3), 114, dtype=np.uint8)
+    l, t = (tw-largura)//2, (th-altura)//2
+    tela = np.full((th, tw, 3), 114, dtype=np.uint8)
     tela[t:t+altura, l:l+largura] = cv2.resize(
         imagem[y:fim_y, x:fim_x], (largura, altura), interpolation=cv2.INTER_LINEAR)
     rgb = np.ascontiguousarray(tela[:, :, ::-1].transpose(2, 0, 1)[None], dtype=np.float32)
@@ -29,10 +31,10 @@ def preparar(imagem, lado, recorte=None):
 
 
 def grade(lado):
+    w, h = dimensoes(lado)
     niveis = []
     for passo in (8, 16, 32):
-        n = lado//passo
-        y, x = np.indices((n, n), dtype=np.float32)
+        y, x = np.indices((h//passo, w//passo), dtype=np.float32)
         niveis.append(np.stack((x+.5, y+.5, np.full_like(x, passo))).reshape(3, -1))
     return np.concatenate(niveis, axis=1)
 
@@ -80,12 +82,25 @@ def decodificar(bruto, ancoras, transformacao, minimo):
     return candidatos
 
 
-def centro(w, h):
-    # Um quadrado preserva todos os raios permitidos e evita reduzir a tela
-    # ultralarga inteira a uma faixa de poucos pixels úteis.
-    lado = min(w, h)
-    x, y = (w-lado)//2, (h-lado)//2
-    return x, y, x+lado, y+lado
+def detalhe(w, h):
+    """Janela adicional para jogadores pequenos, sem substituir a imagem inteira."""
+    dx, dy = max(1, round(w*.125)), max(1, round(h*.125))
+    return max(0, w//2-dx), max(0, h//2-dy), min(w, w//2+dx), min(h, h//2+dy)
+
+
+def combinar(tela, ampliadas, recorte):
+    """Elimina duplicatas e rejeita corpos truncados pela borda interna do recorte."""
+    x1, y1, x2, y2 = recorte
+    candidatas = list(tela)
+    for d in ampliadas:
+        l, t, r, b = d.caixa
+        if l > x1+2 and t > y1+2 and r < x2-2 and b < y2-2:
+            candidatas.append(d)
+    saida = []
+    for d in sorted(candidatas, key=lambda caixa: -caixa.confianca):
+        if not any(iou(d.caixa, outra.caixa) > .40 for outra in saida):
+            saida.append(d)
+    return saida
 
 
 class Identidades:
@@ -138,7 +153,7 @@ class Identidades:
 
 
 class Detector:
-    def __init__(self, lado=320):
+    def __init__(self, lado=TELA):
         import onnxruntime as ort
         opcoes = ort.SessionOptions()
         opcoes.intra_op_num_threads = min(3, os.cpu_count() or 1)
@@ -150,14 +165,25 @@ class Detector:
         self.contexto = None
         self.tamanho = None
 
+    def _inferir(self, imagem, limite, recorte=None):
+        entrada, transformacao = preparar(imagem, self.lado, recorte)
+        bruto = self.sessao.run(None, {"images": entrada})[0]
+        return decodificar(bruto, self.ancoras, transformacao, limite)
+
     def __call__(self, imagem, limite, instante, contexto=None, visuais=()):
         h, w = imagem.shape[:2]
         if contexto is not self.contexto or self.tamanho != (w, h):
             self.ids = Identidades()
             self.contexto, self.tamanho = contexto, (w, h)
-        entrada, transformacao = preparar(imagem, self.lado, centro(w, h))
-        bruto = self.sessao.run(None, {"images": entrada})[0]
-        caixas = decodificar(bruto, self.ancoras, transformacao, limite)
+        inicio = time.monotonic()
+        caixas = self._inferir(imagem, limite)
+        # A segunda passagem compartilha o instante da primeira. Evite reter
+        # o quadro em CPUs lentas ou se o centro já estiver bem resolvido.
+        definido = any(d.confianca >= .45 and d.caixa[3]-d.caixa[1] >= .15*h
+                       and math.dist(d.ponto, (w/2, h/2)) < .16*min(w, h) for d in caixas)
+        if not definido and (contexto is None or time.monotonic() - inicio < .10):
+            recorte = detalhe(w, h)
+            caixas = combinar(caixas, self._inferir(imagem, limite, recorte), recorte)
         return self.ids.atualizar(caixas, instante, visuais)
 
 

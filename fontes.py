@@ -58,6 +58,27 @@ class Quadro:
     atraso_ms: int | None = None
 
 
+def atenuar_reticulo(imagem):
+    """Reduz traços brancos finos no centro da captura BGR privada do HUD."""
+    import numpy as np
+    h, w = imagem.shape[:2]
+    raio = round(min(h, w) * .04)
+    if raio < 5:
+        return
+    l, t = w//2-raio, h//2-raio
+    regiao = imagem[t:t+2*raio, l:l+2*raio]
+    claros = regiao.min(axis=2) >= 210
+    y, x = np.nonzero(claros)
+    if not len(x) or len(x) > claros.size//5:
+        return
+    x += l
+    y += t
+    passo = max(2, round(raio * .10))
+    direcoes = ((1, 1), (1, -1), (-1, 1), (-1, -1), (0, 1), (0, -1), (1, 0), (-1, 0))
+    vizinhos = np.stack([imagem[y+j*passo, x+i*passo] for i, j in direcoes])
+    imagem[y, x] = np.median(vizinhos, axis=0)
+
+
 def substituir(fila, item):
     """Fila unitária com um único produtor. Nunca acumula trabalho atrasado."""
     try:
@@ -84,8 +105,12 @@ class Referencia:
         x1, y1, x2, y2 = d.caixa
         # A região interna evita trazer junto a maior parte do cenário.
         largura, altura = x2-x1, y2-y1
-        x, y = round((x1+.19*largura)*sx), round((y1+.13*altura)*sy)
-        fim_x, fim_y = round((x2-.19*largura)*sx), round((y1+.46*altura)*sy)
+        x, y = round((x1+.14*largura)*sx), round((y1+.06*altura)*sy)
+        fim_x, fim_y = round((x2-.14*largura)*sx), round((y1+.61*altura)*sy)
+        if fim_x-x < 7 or fim_y-y < 7:
+            # Para caixas pequenas, aproveite toda a textura disponível.
+            x, y = round(x1*sx), round(y1*sy)
+            fim_x, fim_y = round(x2*sx), round(y2*sy)
         recorte = quadro.imagem[y:fim_y, x:fim_x]
         if min(recorte.shape[:2]) < 7 or recorte.std(axis=(0, 1)).max() < 5:
             return None
@@ -218,16 +243,19 @@ class ConfirmacaoVisual:
             candidatos = [d for d in filtro.visiveis if d.confianca >= .25 or
                            (d.confianca >= .10 and (d.id, d.equipe) in anteriores)]
             candidatos.sort(key=lambda d: (alvo_id is not None and d.id != alvo_id,
-                                            area.distancia(*d.ponto)))
+                                            d.equipe == "aliado", area.distancia(*d.ponto)))
             # Uma falha do detector não apaga o candidato confirmado, mesmo
             # se o detector encontrar outra pessoa em outro ponto da imagem.
             if resultado.deteccoes:
                 ids = {d.id for d in resultado.deteccoes}
+                atuais = {(d.id, d.equipe) for d in candidatos}
+                # Uma nova textura do mesmo ID pode vir encoberta pelo
+                # retículo. A anterior só serve se for localizada de novo.
                 self.referencias = [r for r in self.referencias if r.confirmada
                                     and r.objeto.id == alvo_id and alvo_id is not None
-                                    and alvo_id not in ids]
+                                    and (alvo_id not in ids or (alvo_id, r.objeto.equipe) in atuais)]
             if atraso <= self.VALIDADE:
-                for d in candidatos[:4-len(self.referencias)]:
+                for d in candidatos:
                     ref = Referencia.criar(d, resultado)
                     if ref is not None:
                         self.referencias.append(ref)
@@ -238,8 +266,12 @@ class ConfirmacaoVisual:
         visiveis = list(diretos)
         # Com uma identidade nova ou classe de aliado na mesma posição,
         # a detecção atual tem precedência sobre qualquer referência anterior.
+        manter = []
         for ref in sorted(self.referencias, key=lambda r: r.instante, reverse=True):
             antiga = ref.instante != self.ultimo
+            if antiga and any(v.id == ref.objeto.id for v in visiveis):
+                continue
+            manter.append(ref)
             estendida = atual.capturado - ref.instante > self.VALIDADE
             minimo = .86 if estendida else (.78 if antiga else .68)
             d = ref.localizar(atual, cv2, minimo)
@@ -250,6 +282,7 @@ class ConfirmacaoVisual:
                               v.caixa[1] <= y <= v.caixa[3] for v in visiveis):
                 continue
             visiveis.append(d)
+        self.referencias = manter
         aviso = ""
         if self.ultimo is None:
             aviso = "AGUARDANDO DETECTOR"
@@ -387,6 +420,7 @@ class Fonte:
                     h, w = imagem.shape[:2]
                     if regiao is not self.regiao or (w, h) != (regiao.largura, regiao.altura):
                         continue
+                    atenuar_reticulo(imagem)
                     atual = Quadro(self._previa(imagem, cv2), [], inicio, regiao, (w, h))
                     try:
                         resultado = saida.get_nowait()

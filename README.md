@@ -1,20 +1,23 @@
-# HUD V11.1 · Mira circular
+# HUD V11.2 · Mira circular
 
-[Baixar o ZIP da V11.1](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/bc97f9959fb640cdbbaba536b8adac49a1c57e29)
+[Baixar o ZIP da V11.2](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/336898fc2d0a037dddc83888d04e28cbdf31e073)
 
-A V11.1 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
+A V11.2 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
 
 **Risco para a conta.** A [Epic proíbe trapaças e automações](https://legal.epicgames.com/epicgames/tos?lang=pt-BR). Até a presença dessas ferramentas no dispositivo pode resultar em suspensão ou encerramento da conta. Para avaliar o detector, use uma máquina separada e imagens ou gravações locais.
 
-## Atualizar da V11
+## Atualizar da V11 ou V11.1
 
-Feche o HUD, execute **atualizar.bat** na pasta da V11 e abra **iniciar.bat**. Confira se a janela mostra **11.1**. O modelo, as dependências e o raio salvo continuam os mesmos.
+Feche o HUD e execute **atualizar.bat** na pasta atual. A atualização preserva o raio, as dependências e o arquivo de pesos. Se o atualizador pedir uma verificação, rode **instalar.bat**. Abra **iniciar.bat** e confira a versão **11.2** na janela.
 
-A busca visual agora cobre a região central quando o enquadramento muda durante a análise. Depois da primeira confirmação, a busca começa perto da última posição e se amplia se necessário. Só o centro de uma caixa válida dentro do raio escolhido permite um comando.
+## O que muda na V11.2
 
-A correção cresce por eixo quando o desvio persiste no mesmo sentido. Ao atravessar o centro, o HUD reduz o ganho temporariamente. Trocar de jogador, perder a confirmação ou pausar descarta a correção acumulada. A entrada manual permanece livre.
+- **Campo de visão completo.** A rede analisa a janela inteira, inclusive as laterais. O painel mostra as caixas confirmadas e o aro indica a quantidade quando há mais de uma. A seleção continua limitada ao centro de uma caixa dentro do círculo.
+- **Movimento manual.** O HUD reduz a interferência de traços brancos da mira na captura ao vivo. Quando falta detalhe no centro e há tempo de processamento, ele analisa também uma região ampliada da mesma imagem. Não há temporizador de permanência nem exigência de mouse parado.
+- **Confirmação.** Quando o desenho da mira cobre uma nova referência, a textura anterior do mesmo ID e da mesma equipe ainda pode confirmar a posição na imagem atual. Uma posição antiga por si só não gera movimento.
+- **Diagnóstico.** Ao pausar ou voltar ao painel, o rodapé separa o tempo até a primeira análise do tempo até a primeira seleção. Ambos contam desde o início da captura em foco. O segundo inclui o tempo até aparecer um jogador elegível. Um traço indica que o evento ainda não ocorreu.
 
-**Diagnóstico** — ao pausar ou voltar ao painel, o rodapé mostra quantos quadros tiveram alvo, quantos ficaram sem confirmação e quantos comandos o Windows aceitou ou recusou. Um alvo já centralizado não exige um comando. Os contadores ficam em memória e recomeçam ao abrir uma nova fonte. O número de comandos aceitos não mede a resposta do jogo.
+O resumo inclui quadros com alvo, quadros sem confirmação e comandos aceitos ou recusados pelo Windows. Um alvo centralizado pode dispensar um comando. Os contadores são locais e recomeçam ao retomar a captura ou recuperar o foco. Um comando aceito pelo Windows não confirma a resposta do jogo.
 
 ## Instalação no Windows
 
@@ -39,7 +42,7 @@ Em uma imagem de 1920 × 1200, um jogador a 213 px do centro fica fora de um rai
 | Círculo sobre a janela | Mostra ou oculta apenas o desenho |
 | Velocidade da mira | Ajusta o ganho do movimento e a animação da prévia |
 
-O modelo padrão detecta jogadores no quadrado central que contém todos os raios possíveis. **Ele não distingue aliados de adversários.** A caixa amarela mostra a seleção. A porcentagem ao lado do número é a confiança da rede na detecção, sem indicar a equipe.
+O modelo padrão procura jogadores na área inteira da janela. **Ele não distingue aliados de adversários.** A caixa amarela mostra a seleção. A porcentagem ao lado do número é a confiança da rede na detecção, sem indicar a equipe.
 
 A seleção inicial favorece a menor distância. O HUD mantém o mesmo ID enquanto houver confirmação e o centro continuar no círculo. Saída do raio, perda de evidência, pausa ou perda de foco interrompem a seleção. A próxima aquisição é automática.
 

@@ -10,8 +10,8 @@ import numpy as np
 
 import detector
 import modelo
-from circulo import Area, Deteccao
-from fontes import Fonte
+from circulo import Area, Deteccao, Selecao
+from fontes import Fonte, atenuar_reticulo
 
 try:
     import cv2
@@ -72,22 +72,18 @@ class TesteRede(unittest.TestCase):
     def test_rede_instalada(self):
         rede = detector.Detector()
         imagem = np.zeros((360, 640, 3), dtype=np.uint8)
-        bruto = rede.sessao.run(None, {"images": np.zeros((1, 3, 320, 320), np.float32)})[0]
-        self.assertEqual(bruto.shape, (1, 66, 2100))
+        bruto = rede.sessao.run(None, {"images": np.zeros((1, 3, 320, 512), np.float32)})[0]
+        self.assertEqual(bruto.shape, (1, 66, 3360))
         self.assertTrue(np.isfinite(bruto).all())
         self.assertEqual(rede(imagem, .25, 0), [])
 
 
 class TesteCoordenadas(unittest.TestCase):
-    def test_centro_engloba_todos_os_raios(self):
-        for w, h in ((1920, 1200), (2560, 1080), (719, 1280), (1025, 601)):
-            l, t, r, b = detector.centro(w, h)
-            self.assertEqual(r-l, b-t)
-            self.assertEqual(r-l, min(w, h))
-            a = Area(w, h, 48)
-            x, y = a.centro
-            self.assertTrue(l <= x-a.raio < x+a.raio <= r)
-            self.assertTrue(t <= y-a.raio < y+a.raio <= b)
+    def test_grade_retangular_cobre_as_laterais(self):
+        grade = detector.grade(modelo.TELA)
+        self.assertEqual(grade.shape, (3, 3360))
+        np.testing.assert_array_equal(grade[:, 63], [63.5, .5, 8])
+        np.testing.assert_array_equal(grade[:, -1], [15.5, 9.5, 32])
 
     @unittest.skipIf(cv2 is None, "Requer OpenCV.")
     def test_canais_e_margens(self):
@@ -117,6 +113,73 @@ class TesteCoordenadas(unittest.TestCase):
         bruto = np.full((1, 66, 2100), -40., np.float32)
         bruto[0, 65, :] = 10
         self.assertEqual(detector.decodificar(bruto, detector.grade(320), None, .1), [])
+
+
+class TesteJanelaInteira(unittest.TestCase):
+    def setUp(self):
+        self.rede = detector.Detector.__new__(detector.Detector)
+        self.rede.contexto = self.rede.tamanho = None
+        self.imagem = np.zeros((1200, 1920, 3), np.uint8)
+
+    @unittest.skipIf(cv2 is None, "Requer OpenCV.")
+    def test_quatro_cantos_chegam_a_rede_sem_corte(self):
+        for x in (0, 1880):
+            for y in (0, 1160):
+                self.imagem[y:y+40, x:x+40] = (5, 107, 235)
+        rgb, tf = detector.preparar(self.imagem, modelo.TELA)
+        self.assertEqual(tf[:4], (0, 0, 1920, 1200))
+        self.assertEqual(rgb.shape, (1, 3, 320, 512))
+        for x in (0, -1):
+            for y in (0, -1):
+                np.testing.assert_allclose(rgb[0, :, y, x]*255, [235, 107, 5], atol=1e-4)
+
+    def test_detalhe_preserva_duas_laterais_e_selecao_depende_do_raio(self):
+        centro = Deteccao(None, (932, 500, 1010, 655), .64)
+        with patch.object(self.rede, "_inferir", side_effect=[
+                [pessoa(65), pessoa(1860)], [centro]]) as rede:
+            ds = self.rede(self.imagem, .10, 0)
+        self.assertEqual(len(rede.call_args_list[0].args), 2)
+        self.assertEqual(rede.call_args_list[1].args[2], (720, 450, 1200, 750))
+        self.assertEqual(len(ds), 3)
+        area, selecao = Area(1920, 1200), Selecao()
+        selecao.atualizar(ds, area)
+        self.assertEqual(selecao.escolher(area).caixa, centro.caixa)
+        selecao.atualizar([d for d in ds if d.caixa != centro.caixa], area)
+        self.assertIsNone(selecao.escolher(area))
+
+    def test_fusao_descarta_corte_e_duplicata(self):
+        caixa = Deteccao(None, (880, 501, 950, 660), .32)
+        boa = Deteccao(None, (885, 493, 952, 655), .73)
+        parcial = Deteccao(None, (720, 469, 740, 711), .83)
+        self.assertEqual(detector.combinar([caixa], [boa, parcial],
+                                           detector.detalhe(1920, 1200)), [boa])
+
+    def test_nao_retarda_deteccao_forte(self):
+        com_alvo = Deteccao(None, (890, 480, 1030, 720), .7)
+        with patch.object(self.rede, "_inferir", return_value=[com_alvo]) as rede:
+            ds = self.rede(self.imagem, .1, 1, object())
+        self.assertEqual(len(ds), 1)
+        self.assertEqual(rede.call_count, 1)
+
+    @patch("detector.time.monotonic", side_effect=[1, 1.15])
+    def test_cpu_lenta_entrega_janela_inteira_sem_esperar_detalhe(self, relogio):
+        with patch.object(self.rede, "_inferir", return_value=[pessoa(98)]) as rede:
+            ds = self.rede(self.imagem, .1, 1, object())
+        self.assertEqual(len(ds), 1)
+        self.assertEqual(rede.call_count, 1)
+
+    def test_traco_branco_central_e_borda(self):
+        self.imagem[600:603, 935:981] = 255
+        self.imagem[:50, :50] = 255
+        atenuar_reticulo(self.imagem)
+        self.assertEqual(self.imagem[601, 960].max(), 0)
+        self.assertEqual(self.imagem[5, 5].min(), 255)
+
+    def test_area_clara_extensa_nao_e_reticulo(self):
+        self.imagem[500:700, 860:1060] = 215
+        antes = self.imagem.copy()
+        atenuar_reticulo(self.imagem)
+        np.testing.assert_array_equal(self.imagem, antes)
 
 
 class TesteAssociacao(unittest.TestCase):

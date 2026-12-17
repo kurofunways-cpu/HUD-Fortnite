@@ -162,7 +162,7 @@ class FontesTest(unittest.TestCase):
                 fonte.fim.set()
 
         fonte.enviar = receber
-        with patch.dict("sys.modules", modulos):
+        with patch.dict("sys.modules", modulos), patch("fontes.atenuar_reticulo"):
             fonte._ler()
         captura = modulos["mss"].mss.return_value.__enter__.return_value
         captura.grab.assert_called_with(fonte.regiao.captura())
@@ -238,6 +238,37 @@ class VisualTest(unittest.TestCase):
         self.medir(self.quadro(.03), self.base)
         self.assertEqual(self.medir(self.quadro(.07, vazio=True)).deteccoes, [])
         self.assertEqual(self.medir(self.quadro(.09, duplo=True)).deteccoes, [])
+
+    def test_seis_jogadores_na_janela_mas_so_um_dentro_do_raio(self):
+        imagem = np.full((360, 640, 3), 24, dtype=np.uint8)
+        caixas = []
+        rng = np.random.default_rng(42)
+        for i, x in enumerate((40, 145, 210, 315, 480, 595)):
+            bloco = rng.integers(30, 230, size=(24, 10, 3), dtype=np.uint8)
+            imagem[132:228, x-20:x+20] = bloco.repeat(4, axis=0).repeat(4, axis=1)
+            caixas.append(Deteccao(i, (2*x-40, 264, 2*x+40, 456), .9))
+        analise = Quadro(imagem, caixas, 1., self.regiao, (1280, 720))
+        atual = Quadro(imagem.copy(), [], 1.08, self.regiao, (1280, 720))
+        resultado = self.cv.medir(atual, analise, cv2)
+        self.assertEqual({d.id for d in resultado.deteccoes}, set(range(6)))
+        area, selecao = Area(1280, 720), Selecao()
+        selecao.atualizar(resultado.deteccoes, area)
+        self.assertEqual(selecao.escolher(area).id, 3)
+
+    def test_referencia_encoberta_pode_ser_substituida_por_textura_reconfirmada(self):
+        self.medir(self.quadro(.03), self.base)
+        encoberta = self.quadro(.07, [self.caixa])
+        encoberta.imagem[110:250, 220:280] = np.flip(self.textura, axis=0)
+        q = self.medir(self.quadro(.11, x=20), encoberta)
+        self.assertEqual([d.ponto for d in q.deteccoes], [(540, 360)])
+        q = self.medir(self.quadro(.13, vazio=True))
+        self.assertFalse(q.deteccoes)
+
+    def test_mira_em_movimento_desde_primeira_analise(self):
+        for i, deslocamento in enumerate([8, 24, 35, 44, 37, 15, 20, 33]):
+            q = self.medir(self.quadro(.08+i/60, x=deslocamento), self.base if i == 0 else None)
+            self.assertEqual(len(q.deteccoes), 1)
+            self.assertEqual(q.deteccoes[0].ponto, (500+2*deslocamento, 360))
 
     def test_perda_breve_com_imagem_confirmada_e_limite_temporal(self):
         self.medir(self.quadro(.03), self.base)
@@ -345,6 +376,29 @@ class JanelaTest(unittest.TestCase):
         h.imagem, h.foto = None, None
         h.ultima_mudanca, h.instante = 0., time.monotonic()
         h._filtrar()
+
+    def test_primeira_analise_e_selecao_tem_tempos_separados(self):
+        resumo = app.ResumoAoVivo(inicio=1.)
+        resumo.medir(1.09, detector=True)
+        self.assertEqual(resumo.tempos(), "1ª análise 90 ms  ·  1º alvo —")
+        resumo.medir(1.17, detector=True, alvo=True)
+        resumo.medir(5.5, detector=True, alvo=True)
+        self.assertEqual(resumo.tempos(), "1ª análise 90 ms  ·  1º alvo 170 ms")
+
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", return_value=True)
+    def test_duas_laterais_e_entrada_sem_esperar_mouse_parado(self, mover, foco):
+        h = self.h
+        h._fundo = Mock()
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        for i, x in enumerate([50, 320, 401, 433, 485, 535, 598, 601]):
+            ds = [objeto(1, x, 250, "pessoa"), objeto(2, 960, 240, "pessoa")]
+            h._quadro(Quadro(imagem, ds, time.monotonic(), h.regiao))
+            self.assertEqual(len(h.selecao.visiveis), 2)
+            self.assertEqual(h.selecao.id_atual, 1 if 400 <= x <= 600 else None)
+            if i == 2:
+                self.assertEqual(mover.call_count, 1)
+        self.assertEqual(mover.call_count, 5)
 
     def test_arrastar_borda_limpa_alvo_imediatamente(self):
         h = self.h

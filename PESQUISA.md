@@ -1,3 +1,41 @@
+# V11.2 · Janela inteira e movimento da mira
+
+A V11.1 só analisava o quadrado central e confirmava no máximo quatro candidatos por análise. A V11.2 passa a área completa da janela pela rede em 512 × 320, com escala uniforme e preenchimento. A seleção mantém a regra geométrica do centro da caixa. A ordem é identificação, confirmação visual na imagem recente e, por fim, teste do círculo.
+
+O filtro de captura ao vivo atenua traços claros e estreitos no centro da imagem usada pelo HUD. Isso reduz a chance de a comparação acompanhar a mira branca em vez do jogador. Ele também pode afetar detalhes brancos do cenário. A textura de referência cobre uma fração maior do corpo.
+
+Quando a rede não encontra um jogador central grande com confiança suficiente, o mesmo modelo pode examinar uma região de 25% da largura e da altura. A análise extra recebe os pixels originais e devolve as posições nas coordenadas da janela. Caixas truncadas na borda interna são rejeitadas, e sobreposições são filtradas por confiança. O modo ao vivo pula a segunda análise se a primeira já levou 100 ms ou mais. Muitos jogadores e cenas difíceis podem aumentar o tempo de processamento.
+
+## Entrada pelas laterais
+
+Na simulação, o jogador apareceu em 24 posições horizontais entre 110 e 1800 px, a 600 px do topo de uma imagem de 1920 × 1200. O raio foi 264 px. A imagem da confirmação foi a mesma da análise, com 120 ms de atraso simulado.
+
+| Verificação | Resultado |
+| --- | ---: |
+| Jogador confirmado a menos de 20 px da referência | 24/24 |
+| Seleção dentro do raio | 10/10 |
+| Seleção fora do raio | 0/14 |
+
+Um teste adicional usou seis texturas distintas em uma só imagem. As seis permaneceram visíveis e só uma estava no círculo. Outro teste enviou posições sucessivas pelas laterais e pelo centro. O primeiro comando simulado ocorreu no primeiro quadro elegível.
+
+## Mira fixa na tela e jogador em movimento
+
+Criamos sequências numéricas a partir de uma mesma captura com o jogador em diferentes escalas. A posição do jogador oscilou nos dois eixos sob quatro marcas brancas fixas. A sequência tinha 60 quadros a 60 Hz. A análise usou a rede real a cada seis quadros, com atraso simulado de 100 ms. Restaram 54 quadros depois da primeira análise. Contou como acerto uma seleção a até 30 px multiplicados pela escala, com tolerância mínima de 9 px.
+
+| Escala da cena | V11.1 em movimento | V11.2 em movimento | Primeira seleção correta na V11.2 |
+| --- | ---: | ---: | ---: |
+| 100% | 54/54 | 54/54 | 100 ms |
+| 55% | 30/54 | 54/54 | 100 ms |
+| 37% | 3/54 | 54/54 | 100 ms |
+| 25% | 0/54 | 54/54 | 100 ms |
+| 16% | 0/54 | 42/54 | 300 ms |
+
+A V11.2 conseguiu 54/54 nas cinco sequências paradas desta execução. Os tempos da tabela seguem o relógio da simulação. Não representam uma medição no PC do usuário. Os testes usaram OpenCV e ONNX Runtime nativos em Linux, com eventos de mouse simulados.
+
+A espera relatada de aproximadamente cinco segundos não foi reproduzida aqui. Não há espera programada para manter a mira parada. Alvos muito pequenos, mudanças de pose, obstruções, falta de textura, movimento rápido, carga de CPU e a resposta da janela ainda podem afetar o resultado. O modelo SunXDS reconhece jogadores sem identificar equipes. A câmera do Fortnite no Windows permanece sem validação direta.
+
+---
+
 # V11.1 · Movimento manual
 
 A V11 procurava a primeira confirmação até 22% da largura da prévia em torno da coordenada anterior. Na prévia de 960 px isso dava cerca de 211 px, equivalentes a 422 px na imagem de 1920. Durante um giro, o jogador podia chegar ao centro e já estar fora da busca. A V11.1 inclui a região central na primeira verificação e na recuperação. Uma busca mais ampla custa mais processamento. Neste ensaio a primeira verificação levou cerca de 4 a 6 ms, ante cerca de 2 ms.

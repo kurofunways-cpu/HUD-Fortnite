@@ -1,4 +1,4 @@
-"""HUD V11.1 — círculo ajustável e acompanhamento por ID."""
+"""HUD V11.2 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
@@ -36,6 +36,23 @@ class ResumoAoVivo:
     sem_confirmacao: int = 0
     aceitos: int = 0
     recusados: int = 0
+    inicio: float | None = None
+    detector_ms: int | None = None
+    selecao_ms: int | None = None
+
+    def medir(self, agora, detector=False, alvo=False):
+        if self.inicio is None:
+            return
+        ms = max(0, round(1000*(agora-self.inicio)))
+        if detector and self.detector_ms is None:
+            self.detector_ms = ms
+        if alvo and self.selecao_ms is None:
+            self.selecao_ms = ms
+
+    def tempos(self):
+        def tempo(ms):
+            return "—" if ms is None else f"{ms} ms"
+        return f"1ª análise {tempo(self.detector_ms)}  ·  1º alvo {tempo(self.selecao_ms)}"
 
     def texto(self, estado):
         if not self.quadros:
@@ -48,7 +65,7 @@ class ResumoAoVivo:
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V11.1  •  Mira circular")
+        root.title("HUD V11.2  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -125,7 +142,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  11.1", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  11.2", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("foto", "Imagem"),
                            ("video", "Vídeo"), ("tela", "Tela ao vivo")):
@@ -256,8 +273,11 @@ class HUD:
             return
         try:
             alvo = self._alvo()
-            self.aro.mostrar(self.regiao, self.percentual.get(), alvo is not None,
-                             self._situacao(alvo))
+            situacao = self._situacao(alvo)
+            total = len(self.selecao.visiveis)
+            if total > 1 and not self.atrasado:
+                situacao += f"  ·  {total} VISÍVEIS"
+            self.aro.mostrar(self.regiao, self.percentual.get(), alvo is not None, situacao)
         except (OSError, tk.TclError):
             self.aro.ocultar()
             self.mostrar_aro.set(False)
@@ -278,7 +298,8 @@ class HUD:
             self.camera.limpar()
             self.ultima_mudanca = time.monotonic()
             self.pressionadas = teclas_ativas() if atual else set()
-            if atual:
+            if atual and self.ativo:
+                self.resumo = ResumoAoVivo(inicio=self.ultima_mudanca)
                 self.dimensoes = (atual.largura, atual.altura)
                 self.info.set("Aguardando detecções na janela ativa…")
             else:
@@ -354,7 +375,7 @@ class HUD:
             if MODELO_EQUIPES.is_file():
                 legenda = "O modelo local informa a equipe. Somente adversários são elegíveis."
             else:
-                legenda = "SunXDS · CPU. Detecta jogadores na região central. Pode selecionar aliados."
+                legenda = "SunXDS · Janela inteira. Só seleciona dentro do círculo. Pode incluir aliados."
             self.legenda.config(text=legenda)
             self.info.set("Câmera automática com a janela em foco. Esc pausa o HUD."
                           if modo == "tela" else "Carregando o detector…")
@@ -383,6 +404,7 @@ class HUD:
             if self.ativo:
                 self.regiao = regiao_ativa()
                 if self.regiao:
+                    self.resumo = ResumoAoVivo(inicio=time.monotonic())
                     self.dimensoes = (self.regiao.largura, self.regiao.altura)
             self.fonte.regiao = self.regiao if self.ativo else None
             self.selecao = Selecao()
@@ -420,6 +442,7 @@ class HUD:
             self.camera.limpar()
             return
         self.resumo.alvos += 1
+        self.resumo.medir(time.monotonic(), alvo=True)
         dx, dy = self.camera.passo(alvo, self.area, self.instante, self.ganho.get())
         if dx or dy:
             self.camera.recusado = not mover_relativo(dx, dy)
@@ -449,6 +472,8 @@ class HUD:
         self.instante = quadro.capturado
         self.aviso_visual = quadro.aviso
         self.atraso_ms = quadro.atraso_ms
+        if self.modo == "tela" and self.atraso_ms is not None:
+            self.resumo.medir(time.monotonic(), detector=True)
         self.imagem = quadro.imagem
         h, w = self.imagem.shape[:2]
         w, h = quadro.dimensoes or (w, h)
@@ -503,7 +528,10 @@ class HUD:
             self._exibir_aro()
         if self.modo and self.modo != "foto" and agora - self.inicio_contagem >= 1:
             atraso = f" · YOLO {self.atraso_ms} ms" if self.atraso_ms is not None else ""
-            self.fps.set(f"{self.quadros / (agora - self.inicio_contagem):.0f} FPS{atraso}")
+            if self.modo == "tela" and (not self.ativo or not self.regiao):
+                self.fps.set(self.resumo.tempos())
+            else:
+                self.fps.set(f"{self.quadros / (agora - self.inicio_contagem):.0f} FPS{atraso}")
             self.quadros = 0
             self.inicio_contagem = agora
         intervalo = {"demo": 30, "tela": 8}.get(self.modo, 16)

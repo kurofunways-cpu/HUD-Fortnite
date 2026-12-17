@@ -77,9 +77,19 @@ def _atributo(nome, valor):
     return _bloco(5, _bloco(1, nome) + _int(20, tipo) + dados)
 
 
+# As formas retangulares evitam gastar inferência nas grandes barras de
+# preenchimento de uma captura panorâmica. Ordem das medidas em pixels (L, A).
+TELA = (512, 320)
+
+
+def dimensoes(tamanho):
+    return tamanho if isinstance(tamanho, tuple) else (tamanho, tamanho)
+
+
 class _Grafo:
     def __init__(self, arquivo, lado):
-        self.arquivo, self.lado = arquivo, lado
+        self.arquivo = arquivo
+        self.w, self.h = dimensoes(lado)
         self.nos, self.pesos = [], []
 
     def constante(self, valores, inteiro=False):
@@ -133,17 +143,18 @@ class _Grafo:
         return self.op("Reshape", x, self.constante(dims, inteiro=True))
 
     def atencao(self, x, i, areas):
-        h = self.lado // (16 if areas == 4 else 32)
+        passo = 16 if areas == 4 else 32
+        h, w = self.h // passo, self.w // passo
         canais = 64 if areas == 4 else 128
         qkv = self.op("Transpose", self.conv(x, i, ativar=False), perm=[0, 2, 3, 1])
-        qkv = self.forma(qkv, areas, h*h//areas, canais//32, 96)
+        qkv = self.forma(qkv, areas, h*w//areas, canais//32, 96)
         qkv = self.op("Transpose", qkv, perm=[0, 2, 1, 3])
         q, k, v = self.op("Split", qkv, quantidade=3, axis=3)
         prod = self.op("MatMul", q, self.op("Transpose", k, perm=[0, 1, 3, 2]))
         pesos = self.op("Softmax", self.op("Mul", prod, self.constante([32**-.5])), axis=3)
 
         def imagem(t):
-            t = self.forma(self.op("Transpose", t, perm=[0, 2, 1, 3]), 1, h, h, canais)
+            t = self.forma(self.op("Transpose", t, perm=[0, 2, 1, 3]), 1, h, w, canais)
             return self.op("Transpose", t, perm=[0, 3, 1, 2])
 
         mistura = imagem(self.op("MatMul", pesos, v))
@@ -171,7 +182,8 @@ class _Grafo:
         y = self.conv(self.conv(x, j, 3, grupos=64 << n), j+6)
         y = self.conv(self.conv(y, j+12, 3, grupos=64), j+18)
         classes = self.conv(y, j+24, final=True)
-        return self.forma(self.cat(caixa, classes), 1, 66, (self.lado // (8 << n))**2)
+        passo = 8 << n
+        return self.forma(self.cat(caixa, classes), 1, 66, (self.h//passo)*(self.w//passo))
 
     def exportar(self):
         x = self.c3k2(self.conv(self.conv("images", 0, 3, 2), 6, 3, 2), 12)
@@ -183,15 +195,15 @@ class _Grafo:
         b = self.a2(self.cat(self.conv(a, 450, 3, 2), meio), 456)
         c = self.c3k2(self.cat(self.conv(b, 510, 3, 2), p5), 516, completo=True)
         saida = self.op("Concat", *(self.nivel(y, n) for n, y in enumerate((a, b, c))), axis=2)
-        total = sum((self.lado//s)**2 for s in (8, 16, 32))
+        total = sum((self.h//s)*(self.w//s) for s in (8, 16, 32))
         grafo = (_bloco(2, "SunXDS") + b"".join(self.nos) + b"".join(self.pesos)
-                 + _bloco(11, _info("images", [1, 3, self.lado, self.lado]))
+                 + _bloco(11, _info("images", [1, 3, self.h, self.w]))
                  + _bloco(12, _info(saida, [1, 66, total])))
         return _int(1, 8) + _bloco(8, _int(2, 12)) + _bloco(7, grafo)
 
 
 def construir(lado, arquivo=PESOS):
-    if lado not in (320, 384, 448, 512, 640):
+    if lado not in (320, 384, 448, 512, 640, TELA):
         raise ValueError("Tamanho de entrada inválido")
     if not arquivo.is_file() or arquivo.stat().st_size != BYTES:
         raise FileNotFoundError(f"Falta {NOME} ou o tamanho está incorreto. Execute instalar.bat.")
