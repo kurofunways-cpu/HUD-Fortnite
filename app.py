@@ -1,9 +1,10 @@
-"""HUD V11 — círculo ajustável e acompanhamento por ID."""
+"""HUD V11.1 — círculo ajustável e acompanhamento por ID."""
 from __future__ import annotations
 
 import queue
 import time
 import tkinter as tk
+from dataclasses import dataclass
 from pathlib import Path
 from tkinter import filedialog
 
@@ -27,10 +28,27 @@ def raio_salvo():
         return PADRAO
 
 
+@dataclass
+class ResumoAoVivo:
+    """Contadores da captura atual, sem imagens ou histórico de movimentos."""
+    quadros: int = 0
+    alvos: int = 0
+    sem_confirmacao: int = 0
+    aceitos: int = 0
+    recusados: int = 0
+
+    def texto(self, estado):
+        if not self.quadros:
+            return estado
+        return (f"{estado}   ·   Alvo em {self.alvos}/{self.quadros} quadros"
+                f"   ·   {self.sem_confirmacao} sem confirmação"
+                f"   ·   Windows aceitou {self.aceitos} e recusou {self.recusados} comandos")
+
+
 class HUD:
     def __init__(self, root):
         self.root = root
-        root.title("HUD V11  •  Mira circular")
+        root.title("HUD V11.1  •  Mira circular")
         root.configure(bg=FUNDO)
         root.geometry("1120x730")
         root.minsize(920, 660)
@@ -55,6 +73,7 @@ class HUD:
         self.percentual = tk.IntVar(value=raio_salvo())
         self.ignorar = tk.BooleanVar(value=True)
         self.camera = Acompanhamento()
+        self.resumo = ResumoAoVivo()
         self.aviso_visual = ""
         self.ultima_previa = 0.
         self.atraso_ms = None
@@ -106,7 +125,7 @@ class HUD:
         topo = tk.Frame(self.root, bg=FUNDO)
         topo.pack(fill="x", padx=20, pady=16)
         texto(topo, "HUD", MENTA, 18, "bold").pack(side="left")
-        texto(topo, "  /  11", SUAVE, 14).pack(side="left", padx=(0, 24))
+        texto(topo, "  /  11.1", SUAVE, 14).pack(side="left", padx=(0, 24))
         self.botoes = {}
         for modo, nome in (("demo", "Demonstração"), ("foto", "Imagem"),
                            ("video", "Vídeo"), ("tela", "Tela ao vivo")):
@@ -263,7 +282,7 @@ class HUD:
                 self.dimensoes = (atual.largura, atual.altura)
                 self.info.set("Aguardando detecções na janela ativa…")
             else:
-                self.info.set("Fora de foco. Captura e movimento interrompidos.")
+                self.info.set(self.resumo.texto("Fora de foco" if self.ativo else "HUD pausado"))
             self._desenhar()
         if atual:
             teclas = teclas_ativas()
@@ -314,6 +333,7 @@ class HUD:
             if not caminho:
                 return
         self._parar("")
+        self.resumo = ResumoAoVivo()
         self.modo = modo
         if modo == "foto":
             self.fps.set("Imagem estática")
@@ -370,7 +390,10 @@ class HUD:
             self.instante = 0.
             self.imagem = self.foto = None
         self.ultima_mudanca = time.monotonic()
-        self.info.set("HUD retomado." if self.ativo else "HUD pausado. P retoma.")
+        mensagem = "HUD retomado." if self.ativo else "HUD pausado. P retoma."
+        if not self.ativo and self.modo == "tela":
+            mensagem = self.resumo.texto(mensagem)
+        self.info.set(mensagem)
         self._controles()
         self._desenhar()
 
@@ -386,15 +409,25 @@ class HUD:
                 or self.instante <= self.ultima_mudanca):
             self.camera.limpar()
             return
+        self.resumo.quadros += 1
         alvo = self._alvo()
-        if alvo is None or self.regiao is None or self.regiao != regiao_ativa():
+        if alvo is None:
+            if self.aviso_visual == "SEM CONFIRMAÇÃO":
+                self.resumo.sem_confirmacao += 1
             self.camera.limpar()
             return
+        if self.regiao is None or self.regiao != regiao_ativa():
+            self.camera.limpar()
+            return
+        self.resumo.alvos += 1
         dx, dy = self.camera.passo(alvo, self.area, self.instante, self.ganho.get())
         if dx or dy:
             self.camera.recusado = not mover_relativo(dx, dy)
             if self.camera.recusado:
+                self.resumo.recusados += 1
                 self.info.set("O Windows recusou o movimento deste quadro.")
+            else:
+                self.resumo.aceitos += 1
 
     def _quadro(self, quadro):
         if isinstance(quadro, str):

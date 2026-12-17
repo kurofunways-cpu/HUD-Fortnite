@@ -217,6 +217,28 @@ class VisualTest(unittest.TestCase):
             self.assertEqual(q.deteccoes[0].ponto, (500+2*x, 344))
             self.assertEqual(q.deteccoes[0].id, 3)
 
+    def test_giro_rapido_entre_captura_e_primeira_deteccao(self):
+        # 310 px de deslocamento na prévia. A janela antiga só cobria 141.
+        origem = Deteccao(3, (40, 220, 160, 500), .89)
+        inicial = self.quadro(0, [origem], x=-200)
+        q = self.medir(self.quadro(.10, x=110), inicial)
+        self.assertEqual([d.ponto for d in q.deteccoes], [(720, 360)])
+        self.assertTrue(Area(*q.dimensoes).contem(q.deteccoes[0].ponto))
+
+    def test_busca_ampla_depois_de_confirmar_posicao_local(self):
+        self.medir(self.quadro(.03), self.base)
+        q = self.medir(self.quadro(.05, x=195))
+        self.assertEqual(q.deteccoes[0].ponto, (890, 360))
+        self.assertEqual(q.deteccoes[0].id, 3)
+        self.assertFalse(Area(*q.dimensoes).contem(q.deteccoes[0].ponto))
+        q = self.medir(self.quadro(.07, x=-4))
+        self.assertEqual(q.deteccoes[0].ponto, (492, 360))
+
+    def test_reaquisicao_exige_textura_comprovada(self):
+        self.medir(self.quadro(.03), self.base)
+        self.assertEqual(self.medir(self.quadro(.07, vazio=True)).deteccoes, [])
+        self.assertEqual(self.medir(self.quadro(.09, duplo=True)).deteccoes, [])
+
     def test_perda_breve_com_imagem_confirmada_e_limite_temporal(self):
         self.medir(self.quadro(.03), self.base)
         falha = self.quadro(.07)
@@ -306,6 +328,7 @@ class JanelaTest(unittest.TestCase):
         h.percentual.trace_add("write", h._redimensionar)
         h.ignorar = tk.BooleanVar(tcl, True)
         h.camera = Acompanhamento()
+        h.resumo = app.ResumoAoVivo()
         h.aviso_visual, h.atraso_ms, h.ultima_previa = "", None, 0.
         h.atrasado = False
         h.quadros = 0
@@ -533,6 +556,26 @@ class JanelaTest(unittest.TestCase):
         mover.assert_called_once()
         self.assertIsNone(h._alvo())
 
+    @patch("app.teclas_ativas", return_value=set())
+    @patch("app.regiao_ativa", return_value=JANELA)
+    @patch("app.mover_relativo", side_effect=[True, False])
+    def test_resumo_indica_selecao_e_comandos_ao_sair_de_foco(self, mover, foco, teclas):
+        h = self.h
+        h._fundo = Mock()
+        imagem = SimpleNamespace(shape=(500, 1000, 3))
+        for x in (560, 570, 500, None, 650):
+            ds = [] if x is None else [objeto(2, x, 250, "pessoa")]
+            aviso = "SEM CONFIRMAÇÃO" if not ds else ""
+            h._quadro(Quadro(imagem, ds, time.monotonic(), h.regiao, aviso=aviso))
+        self.assertEqual(h.resumo, app.ResumoAoVivo(5, 3, 1, 1, 1))
+        foco.return_value = None
+        h._atualizar_janela()
+        self.assertIn("Alvo em 3/5 quadros", h.info.get())
+        self.assertIn("1 sem confirmação", h.info.get())
+        self.assertIn("aceitou 1 e recusou 1", h.info.get())
+        self.assertIsNone(h._alvo())
+        self.assertEqual(mover.call_count, 2)
+
     @patch("app.regiao_ativa", return_value=JANELA)
     @patch("app.mover_relativo", return_value=True)
     @patch("app.time.monotonic")
@@ -744,6 +787,44 @@ class MovimentoTest(unittest.TestCase):
             x, y = x-dx, y-dy
             self.assertLess(area.distancia(x, y), 10)
             self.assertFalse(controle.sem_progresso)
+
+    def test_desvio_continuo_e_inversao_com_um_quadro_de_atraso(self):
+        for fps in (30, 60):
+            with self.subTest(fps=fps):
+                area, controle = Area(1920, 1200, 22), Acompanhamento()
+                x, y = area.centro
+                pendente = 0
+                for n in range(3*fps):
+                    x += 1440/fps * (1 if n < fps else -1 if n < 2*fps else 0)
+                    self.assertTrue(area.contem((x, y)))
+                    dx, dy = controle.passo(objeto(1, x, y), area, n/fps, .40)
+                    self.assertEqual(dy, 0)
+                    self.assertGreaterEqual((x-960)*dx, 0)
+                    x -= pendente
+                    pendente = dx
+                    if n in (fps-1, 2*fps-1):
+                        self.assertLessEqual(abs(x-960), 10)
+                self.assertLessEqual(abs(x-960), 2)
+
+    def test_reforco_nao_passa_para_outro_alvo_ou_eixo(self):
+        area, controle = Area(1920, 1200), Acompanhamento()
+        for n in range(25):
+            dx, dy = controle.passo(objeto(1, 1000, 600), area, n/60, .40)
+        self.assertGreater(dx, 30)
+        self.assertEqual(dy, 0)
+        proximo = objeto(2, 960, 560)
+        self.assertEqual(controle.passo(proximo, area, 25/60, .40),
+                         Acompanhamento().passo(proximo, area, 25/60, .40))
+
+    def test_troca_de_sentido_e_rejeicao_descartam_reforco(self):
+        area, controle = Area(1920, 1200), Acompanhamento()
+        for n in range(25):
+            controle.passo(objeto(1, 1000, 600), area, n/60, .40)
+        controle.recusado = True
+        self.assertEqual(controle.passo(objeto(1, 1000, 600), area, 25/60, .4), (16, 0))
+        dx, _ = controle.passo(objeto(1, 920, 600), area, 26/60, .4)
+        self.assertTrue(-16 <= dx < 0)
+        self.assertEqual(controle.passo(objeto(1, 960, 600), area, 27/60, .4), (0, 0))
 
     def test_troca_de_id_e_perda_reiniciam_a_medicao(self):
         area, controle = Area(1000, 500), Acompanhamento()

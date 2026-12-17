@@ -1,10 +1,20 @@
-# HUD V11 · Mira circular
+# HUD V11.1 · Mira circular
 
-[Baixar o ZIP da V11](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/v10-mira-circular)
+[Baixar o ZIP da V11.1](https://github.com/kurofunways-cpu/HUD-Fortnite/archive/refs/heads/v11-deteccao-visual.zip) · [Pesquisa, medições e fontes](PESQUISA.md) · [Versão anterior](https://github.com/kurofunways-cpu/HUD-Fortnite/tree/bc97f9959fb640cdbbaba536b8adac49a1c57e29)
 
-A V11 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
+A V11.1 detecta jogadores com SunXDS 0.8.0 em CPU e seleciona automaticamente quem tiver o centro da caixa dentro do círculo. O painel mostra a confiança da detecção e a distância até o centro. Não é preciso marcar o jogador.
 
 **Risco para a conta.** A [Epic proíbe trapaças e automações](https://legal.epicgames.com/epicgames/tos?lang=pt-BR). Até a presença dessas ferramentas no dispositivo pode resultar em suspensão ou encerramento da conta. Para avaliar o detector, use uma máquina separada e imagens ou gravações locais.
+
+## Atualizar da V11
+
+Feche o HUD, execute **atualizar.bat** na pasta da V11 e abra **iniciar.bat**. Confira se a janela mostra **11.1**. O modelo, as dependências e o raio salvo continuam os mesmos.
+
+A busca visual agora cobre a região central quando o enquadramento muda durante a análise. Depois da primeira confirmação, a busca começa perto da última posição e se amplia se necessário. Só o centro de uma caixa válida dentro do raio escolhido permite um comando.
+
+A correção cresce por eixo quando o desvio persiste no mesmo sentido. Ao atravessar o centro, o HUD reduz o ganho temporariamente. Trocar de jogador, perder a confirmação ou pausar descarta a correção acumulada. A entrada manual permanece livre.
+
+**Diagnóstico** — ao pausar ou voltar ao painel, o rodapé mostra quantos quadros tiveram alvo, quantos ficaram sem confirmação e quantos comandos o Windows aceitou ou recusou. Um alvo já centralizado não exige um comando. Os contadores ficam em memória e recomeçam ao abrir uma nova fonte. O número de comandos aceitos não mede a resposta do jogo.
 
 ## Instalação no Windows
 

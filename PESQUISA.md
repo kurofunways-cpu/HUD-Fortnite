@@ -1,4 +1,36 @@
-# Medições da V11
+# V11.1 · Movimento manual
+
+A V11 procurava a primeira confirmação até 22% da largura da prévia em torno da coordenada anterior. Na prévia de 960 px isso dava cerca de 211 px, equivalentes a 422 px na imagem de 1920. Durante um giro, o jogador podia chegar ao centro e já estar fora da busca. A V11.1 inclui a região central na primeira verificação e na recuperação. Uma busca mais ampla custa mais processamento. Neste ensaio a primeira verificação levou cerca de 4 a 6 ms, ante cerca de 2 ms.
+
+## Teste de entrada no círculo
+
+O detector recebeu uma captura em cinco posições iniciais, com o jogador a −490, −440, −310, −150 e 0 px na horizontal em relação ao centro. Simulamos 100 ms entre a imagem que alimentou a rede e a imagem atual. Para cada início, variamos a posição final de −300 a 300 px em passos de 25 px, com raio de 264 px e altura central. A referência esperada foi usada só na avaliação. Uma seleção a mais de 15 px da referência contaria como incorreta.
+
+| Medida na mesma captura deslocada | V11 | V11.1 |
+| --- | ---: | ---: |
+| Seleções corretas dentro do raio | 75/105 | 105/105 |
+| Seleções indevidas fora do raio | 0/20 | 0/20 |
+
+## Desvio com movimento contínuo
+
+O teste começou com o jogador 440 px à esquerda do centro. Nos primeiros 100 ms a imagem se deslocou 480 px. Depois o deslocamento manual continuou em uma direção, inverteu e parou. O detector analisou uma imagem a cada 100 ms, com 100 ms de atraso simulado. O ganho do HUD foi 0,40. A primeira correção ocorreu em 100 ms na V11.1 e 200 ms na V11.
+
+A tabela mostra a distância mediana ao centro em pixels, antes da correção de cada quadro, durante os trechos estáveis em ambos os sentidos. A resposta virtual indica quantos pixels a imagem se deslocou por unidade de movimento, com zero ou um quadro adicional de espera.
+
+| Quadros/s | Movimento em px/s | Resposta virtual | Espera em quadros | V11 | V11.1 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 60 | 1440 | 1 | 0 | 61,0 | 26,0 |
+| 60 | 1440 | 1 | 1 | 60,0 | 26,2 |
+| 60 | 1440 | 1,5 | 1 | 39,6 | 18,6 |
+| 30 | 900 | 1 | 0 | 49,0 | 36,1 |
+| 30 | 1440 | 1 | 1 | 76,0 | 52,1 |
+| 30 | 900 | 1,5 | 1 | 32,3 | 23,1 |
+
+As sequências de 60 quadros/s tiveram 120 quadros e as de 30 tiveram 90. A medição incluiu os intervalos de 20% a menos de 40% e de 60% a menos de 80% de cada sequência. A V11.1 manteve um único ID em cada execução. O desvio não chega necessariamente a zero. Uma varredura rápida pode atravessar todo o círculo antes de o detector concluir a primeira análise. Em simulações adicionais com baixa resposta da câmera e deslocamento muito rápido houve saída do raio, o que interrompe a seleção.
+
+Os ensaios usam uma mesma captura deslocada, inferência e correlação reais em Linux e movimento simulado. Não cobrem mudanças de pose, cenas diferentes nem o caminho de entrada do Fortnite no Windows. Os contadores do HUD distinguem a falta de confirmação visual de uma recusa pelo Windows. Um evento aceito pelo Windows pode não ter efeito visível.
+
+## Medições originais da V11
 
 ## Por que a seleção sumia
 

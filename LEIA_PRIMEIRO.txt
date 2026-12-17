@@ -1,4 +1,8 @@
-HUD V11 para Windows 64 bits
+HUD V11.1 para Windows 64 bits
+
+Já instalou a V11? Feche o HUD, execute atualizar.bat na mesma pasta e
+abra iniciar.bat. A V11.1 preserva seu modelo, as dependências e o raio.
+Ao pausar ou voltar ao painel, consulte o resumo no rodapé.
 
 A Epic proíbe trapaças e automações. A presença de software de trapaça no
 dispositivo pode causar suspensão ou encerramento da conta. Para avaliar o

@@ -19,6 +19,40 @@ def calcular_passo(erro_x: float, erro_y: float, ganho: float = 0.14,
     return eixo(erro_x), eixo(erro_y)
 
 
+class _Eixo:
+    """Aumenta a correção só enquanto persiste o desvio no mesmo sentido."""
+
+    def __init__(self):
+        self.anterior = 0.
+        self.reforco = 0.
+        self.amortecer_ate = 0.
+
+    def passo(self, erro, ganho, fracao, dt, instante, tolerancia):
+        anterior, self.anterior = self.anterior, erro
+        if abs(erro) <= tolerancia:
+            self.reforco = 0.
+            return 0
+        if erro * anterior < 0:
+            self.amortecer_ate = instante + max(.1, 4 * dt)
+            self.reforco = 0.
+        if anterior:
+            fracao = min(fracao, max(0.43, ganho))
+        if instante < self.amortecer_ate:
+            fracao = min(fracao, .29)
+        elif erro * anterior > 0:
+            # Compense o desvio persistente aos poucos. Ao aproximar do
+            # centro, descarte de imediato qualquer excesso acumulado.
+            teto = min(0.94 - fracao, 1.35 * ganho) * abs(erro)
+            peso = min(0.08, dt * 8)
+            self.reforco = min(teto, self.reforco + peso * (teto - self.reforco))
+
+        limite = max(60, min(144, dt * 3600)) if anterior else 60
+        # Um quadro pode já estar se aproximando por causa do comando anterior.
+        freio = .10 * max(0, abs(anterior) - abs(erro)) if anterior * erro > 0 else 0
+        valor = max(1, round(min(limite, abs(erro) * fracao + self.reforco - freio)))
+        return valor if erro > 0 else -valor
+
+
 class Acompanhamento:
     """Normaliza a resposta no tempo e mede o erro visual após os comandos."""
 
@@ -26,6 +60,7 @@ class Acompanhamento:
         self.limpar()
 
     def limpar(self):
+        self.x, self.y = _Eixo(), _Eixo()
         self.identidade = None
         self.anterior = None
         self.inicio = None
@@ -52,7 +87,10 @@ class Acompanhamento:
         # Aproxime até um pixel. Depois aceite dois para absorver pequenas
         # oscilações na medida sem ficar alternando a direção do movimento.
         tolerancia = 2 if self.centralizado else 1
-        passo = calcular_passo(erro_x, erro_y, ganho=fracao, limite=60, zona_morta=tolerancia)
+        if self.recusado or intervalo > .10:
+            self.x, self.y = _Eixo(), _Eixo()
+        passo = (self.x.passo(erro_x, ganho, fracao, intervalo, instante, tolerancia),
+                 self.y.passo(erro_y, ganho, fracao, intervalo, instante, tolerancia))
         self.centralizado = passo == (0, 0)
         # Uma pequena diferença estável é normal ao seguir uma pessoa em movimento.
         if distancia <= 10:

@@ -92,15 +92,50 @@ class Referencia:
         return cls(d, quadro.capturado, recorte.copy(), (x, y), (x, y))
 
     def localizar(self, quadro, cv2, minimo):
-        """Busca na imagem atual. Uma falha nunca devolve a última posição."""
-        import numpy as np
-        imagem = quadro.imagem
-        h, w = imagem.shape[:2]
-        th, tw = self.recorte.shape[:2]
+        """Corrige a posição nesta imagem, mesmo se a câmera girou durante a inferência."""
+        h, w = quadro.imagem.shape[:2]
         x, y = self.posicao
-        margem = max(32, round(w * (.22 if not self.confirmada else .11)))
-        inicio_x, inicio_y = max(0, x-margem), max(0, y-margem)
-        janela = imagem[inicio_y:y+th+margem, inicio_x:x+tw+margem]
+        margem = max(32, round(w * (.11 if self.confirmada else .22)))
+        local = (x-margem, y-margem, x+margem, y+margem)
+        if self.confirmada:
+            novo = self._buscar(quadro.imagem, cv2, minimo, local)
+        else:
+            novo = None
+        if novo is None:
+            # O canto da textura fica acima e à esquerda do centro da caixa.
+            # Projete o canto correspondente ao centro da tela e cubra todo
+            # o círculo possível, além da vizinhança da posição anterior.
+            sx, sy = w / quadro.dimensoes[0], h / quadro.dimensoes[1]
+            cx, cy = self.objeto.ponto
+            centro_x = self.origem[0] + w/2 - cx*sx
+            centro_y = self.origem[1] + h/2 - cy*sy
+            raio = min(w, h) / 2
+            amplo = (min(local[0], math.floor(centro_x-raio)),
+                     min(local[1], math.floor(centro_y-raio)),
+                     max(local[2], math.ceil(centro_x+raio)),
+                     max(local[3], math.ceil(centro_y+raio)))
+            # Exija semelhança maior para recuperar uma referência perdida.
+            corte = max(.81, minimo) if self.ultima_confirmacao is not None else minimo
+            novo = self._buscar(quadro.imagem, cv2, corte, amplo)
+        if novo is None:
+            # Depois de uma falha, a busca local sozinha já não basta para
+            # decidir entre duas texturas parecidas em pontos diferentes.
+            self.confirmada = False
+            return None
+        self.confirmada = True
+        self.ultima_confirmacao = quadro.capturado
+        dx = (novo[0] - self.origem[0]) * quadro.dimensoes[0] / w
+        dy = (novo[1] - self.origem[1]) * quadro.dimensoes[1] / h
+        l, t, r, b = self.objeto.caixa
+        self.posicao = novo
+        return replace(self.objeto, caixa=(l+dx, t+dy, r+dx, b+dy))
+
+    def _buscar(self, imagem, cv2, minimo, limites):
+        import numpy as np
+        th, tw = self.recorte.shape[:2]
+        x1, y1, x2, y2 = limites
+        inicio_x, inicio_y = max(0, x1), max(0, y1)
+        janela = imagem[inicio_y:y2+th, inicio_x:x2+tw]
         if janela.shape[0] < th or janela.shape[1] < tw:
             return None
 
@@ -135,14 +170,7 @@ class Referencia:
         score = float(mapa[py, px])
         if not math.isfinite(score) or score < minimo:
             return None
-        novo = l + int(px), t + int(py)
-        self.confirmada = True
-        self.ultima_confirmacao = quadro.capturado
-        dx = (novo[0] - self.origem[0]) * quadro.dimensoes[0] / w
-        dy = (novo[1] - self.origem[1]) * quadro.dimensoes[1] / h
-        l, t, r, b = self.objeto.caixa
-        self.posicao = novo
-        return replace(self.objeto, caixa=(l+dx, t+dy, r+dx, b+dy))
+        return l + int(px), t + int(py)
 
 
 class ConfirmacaoVisual:
@@ -155,7 +183,7 @@ class ConfirmacaoVisual:
         idade = instante - ref.instante
         return (0 <= idade <= self.VALIDADE or
                 (self.VALIDADE < idade <= self.LIMITE_CONTINUO
-                 and ref.ultima_confirmacao is not None
+                 and ref.confirmada and ref.ultima_confirmacao is not None
                  and 0 < instante - ref.ultima_confirmacao <= .04))
 
     def __init__(self):
