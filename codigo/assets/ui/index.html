@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ManhwaVoz</title>
+<style>
+:root{--bg:#121317;--card:#1c1e25;--card2:#272932;--line:#343743;--tx:#f4f1ea;--dim:#a6a8b3;--hot:#ff9447;--hot2:#3b2a1e;--ok:#7fd1a0;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 Roboto,system-ui,sans-serif;padding:0 18px 96px}
+h1{font-size:24px;line-height:1.2;margin:0;font-weight:700}
+h2{font-size:17px;line-height:1.3;margin:28px 0 10px;font-weight:600}
+p{margin:0}
+button,input,select{font:inherit;color:inherit}
+button{border:0;border-radius:12px;min-height:48px;padding:0 18px;background:var(--card2);font-weight:600;cursor:pointer}
+button:active{filter:brightness(1.2)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.main{background:var(--hot);color:#1b1206;width:100%;min-height:58px;font-size:18px;border-radius:16px}
+.main.off{background:var(--card2);color:var(--tx)}
+header{padding:26px 0 16px;display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+#st{font-size:14px;color:var(--dim);white-space:nowrap}
+#st.on{color:var(--ok)}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-top:14px}
+.card.warn{background:var(--hot2)}
+.card p+button,.card p+p{margin-top:12px}
+.dim{color:var(--dim)}
+.small{font-size:14px}
+ol{margin:0;padding-left:22px}ol li{margin:0 0 9px;padding-left:4px}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:9px 14px}dt{font-weight:700;color:var(--hot)}dd{margin:0}
+.row{display:flex;gap:10px;align-items:center}
+input[type=text],input[type=search],select{width:100%;min-height:48px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:0 14px}
+.say{color:var(--hot);font-size:20px;font-weight:600;line-height:1.25}
+nav{position:fixed;left:0;right:0;bottom:0;background:#17181d;border-top:1px solid var(--line);display:flex;padding:6px 10px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;background:none;color:var(--dim);min-height:52px;font-size:15px}
+nav button[aria-selected=true]{color:var(--hot);background:var(--hot2)}
+section{display:none}section.on{display:block}
+.w{padding:13px 0;border-bottom:1px solid var(--line)}
+.w>.top{display:flex;justify-content:space-between;align-items:baseline;gap:12px;width:100%;background:none;padding:0;min-height:0;text-align:left;font-weight:400}
+.w b{font-size:18px;font-weight:600}.w .say{font-size:16px;text-align:right}
+.w.k b,.w.k .say{color:var(--dim)}
+.w .more{margin-top:10px}.w .row{margin-top:12px;flex-wrap:wrap}.w .row button{min-height:44px;padding:0 15px;font-size:15px}
+.tabs{display:flex;gap:8px;margin:12px 0 6px}.tabs button{min-height:42px;padding:0 15px;font-size:15px}.tabs button[aria-pressed=true]{background:var(--hot2);color:var(--hot)}
+.set{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.set>div{flex:1}.set p.small{margin-top:2px}
+.sw{appearance:none;width:52px;height:31px;border-radius:16px;background:var(--card2);border:1px solid var(--line);position:relative;flex:none;margin:0}
+.sw::after{content:"";position:absolute;width:23px;height:23px;border-radius:50%;background:var(--dim);left:3px;top:3px;transition:left .15s}
+.sw:checked{background:var(--hot);border-color:var(--hot)}.sw:checked::after{left:24px;background:#1b1206}
+input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
+.vo{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:8px;font-weight:400;border:1px solid var(--line)}.vo.sel{background:var(--hot2);border-color:var(--hot);font-weight:600}
+#toast{position:fixed;left:18px;right:18px;bottom:92px;background:var(--tx);color:#17181d;border-radius:12px;padding:13px 16px;display:none}
+[hidden]{display:none!important}
+</style></head><body>
+<header><h1>ManhwaVoz</h1><span id="st">Desligado</span></header>
+
+<section id="s0" class="on">
+  <button class="main" id="go">Ligar assistente</button>
+  <p class="dim small" id="hint" style="margin-top:12px"></p>
+  <div class="card warn" id="new" hidden><p><b id="newh"></b></p><p id="newt" class="small"></p><button id="newb">Atualizar agora</button></div>
+  <div class="card warn" id="err" hidden><p id="errt"></p></div>
+  <div class="card warn" id="ov" hidden>
+    <p><b>Falta uma permissão</b></p>
+    <p>O ManhwaVoz precisa aparecer por cima do app do manhwa. Toque em Permitir, ache o ManhwaVoz na lista e ligue a chave.</p>
+    <button id="ovb">Permitir</button>
+    <div id="restr" style="margin-top:16px"><p class="small">A chave está bloqueada ou apareceu “configuração restrita”? Abra as informações do app, toque nos três pontinhos (⋮) no canto de cima e escolha “Permitir configurações restritas”. Depois volte e toque em Permitir de novo.</p>
+    <button id="info">Abrir informações do app</button></div>
+  </div>
+  <div class="card warn" id="vo" hidden><p id="vot"></p><button id="vob">Baixar voz em inglês</button></div>
+  <div class="card warn" id="cr" hidden><p>Algo deu errado da última vez. Copie o relatório e cole na conversa com o Claude para eu corrigir.</p><button id="crb">Copiar relatório</button></div>
+
+  <h2>Como usar</h2>
+  <ol>
+    <li>Ligue o assistente, toque em Começar na janela do Android e abra o seu manhwa.</li>
+    <li>Role a página normalmente. Ele lê os balões em voz alta sozinho e mostra na barra como se fala cada palavra.</li>
+    <li>Para repetir uma palavra, toque nela na barra. Para escolher direto no balão, toque na bolha <b style="color:var(--hot)">Aa</b>.</li>
+    <li>Ao sair do manhwa, pause ou desligue: ele lê qualquer texto em inglês que estiver na tela.</li>
+  </ol>
+
+  <h2>Testar uma palavra</h2>
+  <div class="row"><input type="text" id="q" placeholder="Digite em inglês" autocapitalize="off" autocomplete="off" spellcheck="false" aria-label="Palavra em inglês"><button id="qb">Ouvir</button></div>
+  <div class="card" id="qr" hidden></div>
+
+  <h2>Como ler a pronúncia</h2>
+  <dl>
+    <dt>MAIÚSCULA</dt><dd>sílaba forte: i-NÂF (enough)</dd>
+    <dt>dh</dt><dd>língua entre os dentes, com voz: dhis (this)</dd>
+    <dt>th</dt><dd>língua entre os dentes, só ar: think</dd>
+    <dt>h</dt><dd>soprado, como o R de “rato”: háus (house)</dd>
+    <dt>â</dt><dd>som curto e fechado, como o A de “cama”</dd>
+    <dt>r</dt><dd>R “caipira” de “porta”, nunca vibrado</dd>
+  </dl>
+</section>
+
+<section id="s1">
+  <input type="search" id="f" placeholder="Procurar nas palavras vistas" aria-label="Procurar">
+  <div class="tabs" id="flt"><button data-f="new" aria-pressed="true">Aprendendo</button><button data-f="known" aria-pressed="false">Já sei</button></div>
+  <div id="list"></div>
+</section>
+
+<section id="s2">
+  <div class="set" style="display:block"><label for="read">Leitura automática em voz alta</label><p class="dim small">Lê sozinho enquanto você rola a página.</p>
+    <select id="read" style="margin-top:10px"><option value="2">Balões inteiros</option><option value="1">Só as palavras novas</option><option value="0">Desligada</option></select></div>
+  <h2 style="margin-top:20px">Voz</h2>
+  <div class="card" style="margin-top:0"><p><b>Quer uma voz humana?</b></p><p class="small">Instale o VoxSherpa TTS, abra e baixe a voz Kokoro (a mais natural) ou Piper (a mais rápida). Depois volte aqui e escolha “VoxSherpa” abaixo.</p><button id="hum">Abrir na Play Store</button></div>
+  <div id="en" role="radiogroup" aria-label="App de voz"></div>
+  <p class="dim small" style="margin-top:14px">Toque numa voz para ouvir. As marcadas com “internet” demoram um pouco mais para começar.</p>
+  <div id="vs" role="radiogroup" aria-label="Voz"></div>
+  <button id="vmore" style="width:100%;margin-top:10px">Baixar mais vozes</button>
+  <div class="set" style="margin-top:14px"><div><label for="hide">Esconder palavras fáceis</label><p class="dim small">As mais comuns do inglês não entram na barra.</p></div>
+    <select id="hide" style="width:auto"><option value="0">Nenhuma</option><option value="100">As 100</option><option value="500">As 500</option><option value="1500">As 1500</option><option value="3000">As 3000</option></select></div>
+  <div class="set" style="display:block"><label for="rate">Velocidade da voz</label><input type="range" id="rate" min="0.5" max="1.2" step="0.05"></div>
+    <div class="set"><div><label for="onlyNew">Mostrar só as novas na barra</label></div><input class="sw" type="checkbox" id="onlyNew"></div>
+  <div class="set"><div><label for="top">Barra no alto da tela</label></div><input class="sw" type="checkbox" id="top"></div>
+
+  <h2>Atualização</h2>
+  <p class="dim small">Versão <span id="ver"></span></p>
+  <button id="up" style="width:100%;margin-top:10px">Atualizar</button>
+  <p id="ups" class="small" style="margin-top:10px" aria-live="polite"></p>
+
+  <h2>Sobre</h2>
+  <p class="dim small">A leitura da tela acontece só no celular: nenhuma imagem é enviada nem guardada. Leitor: PaddleOCR (Apache 2.0) e ONNX Runtime (MIT). Pronúncia: CMUdict (BSD). Traduções: FreeDict inglês–português (GPL). Frequência: wordfreq (CC BY-SA).</p>
+  <button id="clr" style="margin-top:16px">Apagar palavras vistas</button>
+</section>
+
+<div id="toast" role="status"></div>
+<nav role="tablist"><button role="tab" aria-selected="true">Início</button><button role="tab" aria-selected="false">Palavras</button><button role="tab" aria-selected="false">Ajustes</button></nav>
+<script>
+var $=function(i){return document.getElementById(i)},S={},W=[],F='new',tab=0,openW=null;
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function toast(m){var t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){t.style.display='none'},4500)}
+function refresh(){
+  S=JSON.parse(App.state());
+  $('st').textContent=S.on?(S.paused?'Pausado':'Ligado'):'Desligado';$('st').className=S.on&&!S.paused?'on':'';
+  $('go').textContent=S.on?'Desligar':'Ligar assistente';$('go').className='main'+(S.on?' off':'');
+  $('hint').textContent=S.on?'Agora abra o manhwa em inglês. A barra e a bolha aparecem por cima dele.':'O Android vai pedir para compartilhar a tela. Se ele perguntar, escolha “Tela inteira”.';
+  $('ov').hidden=S.overlay;$('restr').hidden=S.sdk<33;
+  $('err').hidden=!S.error||S.on;$('errt').textContent=S.error||'';
+  $('vo').hidden=!(S.voice==2||S.voice==3);$('vob').hidden=S.voice==2;
+  $('vot').textContent=S.voice==2?'Seu celular não tem motor de voz. Instale “Speech Services by Google” na Play Store.':'Falta a voz em inglês no celular.';
+  $('cr').hidden=!S.crash;
+  $('hide').value=S.hide;$('rate').value=S.rate;$('read').value=S.read;$('top').checked=S.top;$('onlyNew').checked=S.onlyNew;$('ver').textContent=S.version;
+  if(tab==1)load();if(tab==2)voices();
+}
+function voices(){var E=$('en'),g=JSON.parse(App.engines()||'[]');E.textContent='';E.hidden=g.length<2;
+  g.forEach(function(v){var b=el('button','vo'+(v.on?' sel':''));b.setAttribute('role','radio');b.setAttribute('aria-checked',v.on);b.append(el('span','',v.t),el('span','small dim','app de voz'));b.onclick=function(){App.setEngine(v.n);voices()};E.append(b)});
+  var L=$('vs'),a=JSON.parse(App.voices()||'[]');L.textContent='';
+  if(!a.length){L.append(el('p','dim','As vozes ainda estão carregando ou não há voz em inglês no celular.'));return}
+  a.forEach(function(v){var b=el('button','vo'+(v.on?' sel':''));b.setAttribute('role','radio');b.setAttribute('aria-checked',v.on);b.append(el('span','',v.t));if(v.net)b.append(el('span','small dim','internet'));
+    b.onclick=function(){App.setVoice(v.n);voices()};L.append(b)})}
+function load(){W=JSON.parse(App.words());draw()}
+function btn(t,f){var b=el('button','',t);b.onclick=f;return b}
+function details(o,box,known){
+  box.append(el('p','dim small','/'+o.ipa+'/'));if(o.t)box.append(el('p','',o.t));
+  if(o.c){var c=el('p','small dim','“'+o.c+'”');c.style.marginTop='6px';box.append(c)}
+  var r=el('div','row');r.append(btn('Ouvir',function(){App.speak(o.w,false)}),btn('Devagar',function(){App.speak(o.w,true)}));
+  if(o.c)r.append(btn('Frase',function(){App.speak(o.c,false)}));
+  if(known)r.append(btn(o.k?'Voltar a aprender':'Já sei',function(){o.k=!o.k;App.known(o.w,o.k);openW=null;draw()}));
+  box.append(r)}
+function draw(){
+  var q=$('f').value.trim().toLowerCase(),L=$('list');L.textContent='';
+  var a=W.filter(function(o){return (F=='known')==o.k&&(!q||o.w.indexOf(q)>=0||o.t.toLowerCase().indexOf(q)>=0)});
+  if(!a.length){var p=el('p','dim',q?'Nada encontrado.':F=='known'?'Marque “Já sei” numa palavra e ela vem para cá.':'As palavras que você encontrar nos manhwas ficam guardadas aqui.');p.style.padding='24px 0';L.append(p);return}
+  a.slice(0,400).forEach(function(o){
+    var d=el('div','w'+(o.k?' k':'')),t=el('button','top');t.append(el('b','',o.w),el('span','say',o.say));d.append(t);
+    t.onclick=function(){openW=openW==o.w?null:o.w;if(openW)App.speak(o.w,false);draw()};
+    if(openW==o.w){var m=el('div','more');details(o,m,true);d.append(m)}
+    L.append(d)})}
+[].forEach.call(document.querySelectorAll('nav button'),function(b,i){b.onclick=function(){tab=i;[0,1,2].forEach(function(k){$('s'+k).className=k==i?'on':'';document.querySelectorAll('nav button')[k].setAttribute('aria-selected',k==i)});scrollTo(0,0);refresh()}});
+[].forEach.call($('flt').children,function(b){b.onclick=function(){F=b.dataset.f;openW=null;[].forEach.call($('flt').children,function(k){k.setAttribute('aria-pressed',k==b)});draw()}});
+$('f').oninput=draw;
+$('go').onclick=function(){if(S.on)App.stop();else App.start()};
+$('ovb').onclick=function(){App.overlay()};$('info').onclick=function(){App.appInfo()};$('vob').onclick=$('vmore').onclick=function(){App.installVoice()};$('crb').onclick=function(){App.copyCrash()};
+function test(){var w=$('q').value.trim();if(!w)return;App.speak(w,false);var r=$('qr'),s=App.find(w);r.hidden=false;r.textContent='';
+  if(!s){r.append(el('p','dim','Essa palavra não está no dicionário, mas a voz lê mesmo assim.'));return}
+  var o=JSON.parse(s);r.append(el('p','say',o.say));details(o,r,false)}
+$('qb').onclick=test;$('q').onkeydown=function(e){if(e.key=='Enter'){test();$('q').blur()}};
+$('hide').onchange=function(){App.setInt('hide',+this.value)};
+$('read').onchange=function(){App.setInt('read',+this.value)};
+$('rate').onchange=function(){App.setNum('rate',+this.value);App.speak('This is my new speed.',false)};
+['top','onlyNew'].forEach(function(k){$(k).onchange=function(){App.setBool(k,this.checked)}});
+$('up').onclick=$('newb').onclick=function(){App.update()};$('hum').onclick=function(){App.getHuman()};
+function onUpdate(s,m){$('ups').textContent=m;$('newt').textContent=m}
+function onNew(m){var p=m.split('\n');$('new').hidden=false;$('newh').textContent='Versão '+p[0]+' disponível';$('newt').textContent=p.slice(1).join(' ')}
+var sure=0;$('clr').onclick=function(){if(!sure){sure=1;this.textContent='Apagar mesmo? Toque de novo';var b=this;setTimeout(function(){sure=0;b.textContent='Apagar palavras vistas'},4000);return}sure=0;App.clearWords();this.textContent='Apagar palavras vistas';toast('Lista apagada.')};
+refresh();App.check();
+</script></body></html>

@@ -1,0 +1,7 @@
+{
+  "codigo": 4,
+  "versao": "1.3",
+  "apk": "ManhwaVoz.apk",
+  "sha256": "9f3524f66bfc6a137c1f5c40d96de41f8df0c072e72ea9a421c6dea0c36b15a5",
+  "novidades": "Menos erros de leitura, menos pausa entre os balões e suporte a apps de voz neural."
+}
