@@ -188,6 +188,13 @@ final class Dict {
         return (alike ? 2 : 6) + Math.log(e.rank + 50);
     }
 
+    /** ICAME → i, came. */
+    List<String> headI(String w) {
+        if (w.length() < 4 || w.charAt(0) != 'i' || find(w) != null || NAMES.contains(w)) return null;
+        Entry e = find(w.substring(1));
+        return e != null && e.rank <= 2500 && e.word.length() >= 3 ? Arrays.asList("i", e.word) : null;
+    }
+
     /** LAYA → lay, a (só quando a primeira parte é bem comum). */
     List<String> tailA(String w) {
         Entry e = find(w.substring(0, w.length() - 1));
@@ -217,7 +224,7 @@ final class Dict {
         for (int i = n; i > 0; i = from[i]) { String s = w.substring(from[i], i); out.add(0, CUT.containsKey(s) ? CUT.get(s) : s); }
         if (out.size() < 2 || best[n] / n > 3.0 ) return null;
         if (out.size() > 2 && n <= 3 * out.size() && w.indexOf('\'') < 0) // nomes como CALLISTO não são "call is to"
-            for (String t : out) { Entry e = find(t); if (e == null || e.rank > 120) return null; }
+            for (String t : out) { Entry e = find(t); if (e == null || e.rank > (n >= 10 ? 1000 : 120)) return null; }
         return out;
     }
 }

@@ -1,7 +1,7 @@
 {
-  "codigo": 5,
-  "versao": "1.4",
+  "codigo": 6,
+  "versao": "1.5",
   "apk": "ManhwaVoz.apk",
-  "sha256": "f30aa367fc47c954f38be6428a4d1bdee6d712aaaf6c930e6989b0d2d50055c0",
-  "novidades": "Seis vozes neurais novas dentro do app. As vozes antigas saíram."
+  "sha256": "c4aa6381b844bffad50f06ef0fc96380f1f60c9291ee87728a44977dbdda0e26",
+  "novidades": "A voz para quando o balão some da tela. Menos erros: não lê mais efeitos sonoros desenhados nem corta frases ao meio."
 }

@@ -98,6 +98,7 @@ input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
 <section id="s2">
   <div class="set" style="display:block"><label for="read">Leitura automática em voz alta</label><p class="dim small">Lê sozinho enquanto você rola a página.</p>
     <select id="read" style="margin-top:10px"><option value="2">Balões inteiros</option><option value="1">Só as palavras novas</option><option value="0">Desligada</option></select></div>
+  <div class="set"><div><label for="onScreen">Só ler o que está na tela</label><p class="dim small">Se o balão sumir, a voz para na hora e segue com o que está aparecendo.</p></div><input class="sw" type="checkbox" id="onScreen"></div>
   <h2 style="margin-top:20px">Voz</h2>
   <p class="dim small">Toque numa voz para ouvir e escolher.</p>
   <div id="vs" role="radiogroup" aria-label="Voz"></div>
@@ -106,6 +107,10 @@ input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
   <div class="set" style="display:block"><label for="rate">Velocidade da voz</label><input type="range" id="rate" min="0.7" max="1.4" step="0.05"></div>
     <div class="set"><div><label for="onlyNew">Mostrar só as novas na barra</label></div><input class="sw" type="checkbox" id="onlyNew"></div>
   <div class="set"><div><label for="top">Barra no alto da tela</label></div><input class="sw" type="checkbox" id="top"></div>
+
+  <h2>Leu algo errado?</h2>
+  <p class="dim small">Copie o texto das últimas leituras logo depois do erro e cole na conversa com o Claude. Vai só o texto, nenhuma imagem.</p>
+  <button id="lg" style="width:100%;margin-top:10px">Copiar últimas leituras</button>
 
   <h2>Atualização</h2>
   <p class="dim small">Versão <span id="ver"></span></p>
@@ -134,7 +139,7 @@ function refresh(){
   if(S.vstate==3)voicePct(S.vpct);else $('vot').textContent=S.vstate==2?'Falta baixar as vozes, uma única vez. Você está sem Wi-Fi, então espero o seu toque para não gastar seus dados.':S.vstate==4?S.verr:'Abrindo a voz…';
   $('vob').textContent=S.vstate==4?'Tentar de novo':'Baixar a voz (129 MB)';
   $('cr').hidden=!S.crash;
-  $('hide').value=S.hide;$('rate').value=S.rate;$('read').value=S.read;$('top').checked=S.top;$('onlyNew').checked=S.onlyNew;$('ver').textContent=S.version;
+  $('hide').value=S.hide;$('rate').value=S.rate;$('read').value=S.read;$('top').checked=S.top;$('onlyNew').checked=S.onlyNew;$('onScreen').checked=S.onScreen;$('ver').textContent=S.version;
   if(tab==1)load();if(tab==2)voices();
 }
 function voices(){var L=$('vs');L.textContent='';
@@ -171,7 +176,8 @@ $('qb').onclick=test;$('q').onkeydown=function(e){if(e.key=='Enter'){test();$('q
 $('hide').onchange=function(){App.setInt('hide',+this.value)};
 $('read').onchange=function(){App.setInt('read',+this.value)};
 $('rate').onchange=function(){App.setNum('rate',+this.value);App.speak('This is my new speed.',false)};
-['top','onlyNew'].forEach(function(k){$(k).onchange=function(){App.setBool(k,this.checked)}});
+['top','onlyNew','onScreen'].forEach(function(k){$(k).onchange=function(){App.setBool(k,this.checked)}});
+$('lg').onclick=function(){var n=App.copyLog();toast(n?'Copiado. Agora cole na conversa com o Claude.':'Ainda não há leituras. Ligue o assistente e leia um pouco.')};
 $('up').onclick=$('newb').onclick=function(){App.update()};
 function onUpdate(s,m){$('ups').textContent=m;$('newt').textContent=m}
 function onNew(m){var p=m.split('\n');$('new').hidden=false;$('newh').textContent='Versão '+p[0]+' disponível';$('newt').textContent=p.slice(1).join(' ')}

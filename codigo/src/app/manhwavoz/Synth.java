@@ -47,7 +47,8 @@ final class Synth {
             if (!last && t.charAt(i + 1) != ' ') continue;
             boolean end = c == '.' || c == '!' || c == '?' || c == '\u2026';
             boolean soft = (c == ',' || c == ';' || c == ':') && i - s > 30 && n - i > 15;
-            if (!last && !(end && i - s > 2) && !soft) continue;
+            // frase curtinha vai junto com a próxima: sozinha, a voz às vezes tropeça
+            if (!last && !(end && i - s >= 11 && n - i > 6) && !soft) continue;
             while (s < i && t.charAt(s) == ' ') s++;
             if (speaks(t, s, i + 1)) r.add(new int[]{s, i + 1});
             s = i + 1;
@@ -64,7 +65,7 @@ final class Synth {
         GenerationConfig g = new GenerationConfig();
         g.setSid(sid);
         g.setSpeed(speed);
-        g.setNumSteps(steps);
+        g.setNumSteps(t.length() < 14 && steps >= 5 ? 8 : steps); // falas curtinhas: um pouco mais de capricho custa quase nada
         g.setExtra(extra);
         // começa com maiúscula e termina com pontuação: a entonação sai mais natural
         String x = Character.toUpperCase(t.charAt(0)) + t.substring(1);

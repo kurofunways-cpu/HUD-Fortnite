@@ -65,6 +65,19 @@ final class NeuralVoice {
         jobs.addLast(j);
     }
 
+    /** Interrompe só esta fala; o que vier depois na fila continua. */
+    void cancel(String id) {
+        for (Job j : jobs) if (j.id.equals(id)) j.cancel = true;
+        Job j = now;
+        if (j != null && j.id.equals(id)) j.cancel = true;
+        for (Clip c : todo) { // não gasta tempo gerando o que ninguém vai ouvir
+            boolean used = false;
+            for (Job k : jobs) if (!k.cancel && k.clips.contains(c)) used = true;
+            if (!used && (j == null || j.cancel || !j.clips.contains(c))) todo.remove(c);
+        }
+        synchronized (ready) { ready.notifyAll(); }
+    }
+
     void stop() {
         todo.clear();
         Job j;
@@ -101,6 +114,7 @@ final class NeuralVoice {
             try { j = jobs.takeFirst(); } catch (InterruptedException e) { break; }
             now = j;
             try {
+                if (j.cancel) continue;
                 boolean on = idle != 0 && System.nanoTime() - idle < 300000000L;
                 for (int i = 0; i < j.clips.size() && !j.cancel; i++) {
                     short[] pcm = await(j, j.clips.get(i));
@@ -114,8 +128,7 @@ final class NeuralVoice {
                 idle = on ? System.nanoTime() : 0;
             } catch (InterruptedException e) { break; }
             catch (Throwable e) { idle = 0; events.error("tocar voz", e); }
-            now = null;
-            events.done(j.id);
+            finally { now = null; events.done(j.id); }
         }
         sink.close();
     }

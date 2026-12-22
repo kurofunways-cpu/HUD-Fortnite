@@ -152,6 +152,8 @@ final class Voice {
         return true;
     }
 
+    synchronized void cancel(int id) { if (state == OK) out.cancel("auto:" + id); }
+
     synchronized void stop() { pending = null; if (state == OK) out.stop(); }
 
     /** Frase curta para a barra enquanto a voz não está pronta. */

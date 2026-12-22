@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 o.put("on", AssistService.live != null).put("paused", AssistService.isPaused()).put("overlay", Settings.canDrawOverlays(MainActivity.this));
                 o.put("sdk", Build.VERSION.SDK_INT).put("version", Api.versionName(MainActivity.this)).put("vstate", App.me.voice().state).put("vpct", App.me.voice().percent).put("verr", App.me.voice().error).put("voice", App.me.voice().voice()).put("voices", Voice.count()).put("error", AssistService.error);
-                o.put("hide", s.hideTop()).put("rate", (double) s.rate()).put("read", s.read()).put("top", s.barTop()).put("onlyNew", s.onlyNew());
+                o.put("hide", s.hideTop()).put("rate", (double) s.rate()).put("read", s.read()).put("top", s.barTop()).put("onlyNew", s.onlyNew()).put("onScreen", s.onScreen());
                 o.put("crash", App.me.logFile().exists());
                 return o.toString();
             } catch (Exception e) { App.me.log("estado", e); return "{}"; }
@@ -155,6 +155,16 @@ public class MainActivity extends Activity {
             Updater.run(MainActivity.this, new Updater.Out() {
                 public void say(String st, String m) { js("window.onUpdate&&onUpdate(" + JSONObject.quote(st) + "," + JSONObject.quote(m) + ")"); }
             });
+        }
+
+        /** Texto das últimas leituras (sem imagens), para mostrar um erro. */
+        @JavascriptInterface public int copyLog() {
+            final StringBuilder b = new StringBuilder("ManhwaVoz " + Api.versionName(MainActivity.this) + " | Android " + Build.VERSION.SDK_INT + " | " + Build.MANUFACTURER + " " + Build.MODEL
+                    + " | voz " + App.me.store().cfg.getFloat("voiceLoad", 0) + " | leitor " + (App.me.store().cfg.getInt("fastBad", 0) == Api.versionCode(MainActivity.this) ? "reserva" : "rapido") + "\n");
+            final int n;
+            synchronized (AssistService.LOG) { n = AssistService.LOG.size(); for (String s : AssistService.LOG) b.append(s.replace('\n', ' ')).append('\n'); }
+            runOnUiThread(new Runnable() { public void run() { ((ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("ManhwaVoz", b.toString())); } });
+            return n;
         }
 
         @JavascriptInterface public void copyCrash() {

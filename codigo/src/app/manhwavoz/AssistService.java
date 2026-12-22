@@ -72,9 +72,25 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
     private final HashSet<String> freshWords = new HashSet<String>(); // novas nesta sessão que ainda contam como "novas"
     private final HashSet<String> spoken = new HashSet<String>();
     private float seeTop, seeBottom; // faixa da página que não estava coberta pela barra na última leitura
+    // rolagem acompanhada quadro a quadro, sem esperar o leitor
+    private int[] lastRows;
+    private float moved, sentMoved;
+    private int epoch, sentEpoch, fedEpoch = -1;
+    private boolean stillFed;
+    private float sentTop, sentBottom;
+    /** Últimas leituras, para o usuário copiar e me mostrar um erro. */
+    static final java.util.LinkedHashSet<String> LOG = new java.util.LinkedHashSet<String>();
+
+    static void note(String s) {
+        synchronized (LOG) {
+            if (!LOG.add(s)) return;
+            if (LOG.size() > 80) { java.util.Iterator<String> i = LOG.iterator(); i.next(); i.remove(); }
+        }
+    }
 
     private final Narrator narrator = new Narrator(new Narrator.Out() {
         public void speak(final int id, final String text) {
+            note("FALOU  " + text);
             if (App.me.voice().auto(id, text, store.rate()) || bg == null) return;
             // voz ainda ligando: tenta de novo daqui a pouco; sem voz: descarta e segue
             bg.postDelayed(new Runnable() { public void run() {
@@ -82,6 +98,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
                 if (App.me.voice().state == Voice.LOADING) speak(id, text); else narrator().done(id, SystemClock.uptimeMillis());
             } }, 250);
         }
+        public void cancel(int id) { App.me.voice().cancel(id); }
         public void silence() { App.me.voice().stop(); }
         public void idle() { live(null, ""); }
     });
@@ -200,7 +217,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
             final int id = busyId;
             bg.post(new Runnable() { public void run() {
                 if (id != busyId || stopping || paused || dict == null || overlay.touchOpen()) return;
-                try { narrator().feed(Page.parse(json, fw, fh, dict).blocks, seeTop, seeBottom, SystemClock.uptimeMillis()); } catch (Exception e) { App.me.log("adiantar", e); }
+                try { tell(Page.parse(json, fw, fh, dict, sentTop, sentBottom), SystemClock.uptimeMillis()); } catch (Exception e) { App.me.log("adiantar", e); }
             } });
         }
     };
@@ -251,6 +268,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
             drop();
             reader = r;
             prevSig = null; ocrSig = null;
+            lastRows = null; epoch++;
             if (display == null)
                 display = projection.createVirtualDisplay("ManhwaVoz", w, h, Math.max(120, Math.round(m.densityDpi * scale)), DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.getSurface(), null, bg);
             else {
@@ -291,6 +309,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
         if (open && !force) return;
         if (fresh || prevSig == null) {
             int[] s = signature();
+            track(now);
             fresh = false;
             float mv = prevSig == null ? 1 : diff(s, prevSig);
             if (mv > 0.006f) lastMove = now;
@@ -299,12 +318,58 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
             prevSig = s;
         }
         checkBlack(lastMax);
+        boolean calm = now - lastMove > 2500;
+        narrator.setStill(calm);
+        narrator.setStrict(store.onScreen());
+        if (!calm) stillFed = false;
+        else if (!stillFed && !busy && !open && page != null && fedEpoch == epoch) { stillFed = true; tell(page, now); } // parou de rolar: lê também o que está na beirada
         if (busy) return;
         boolean changed = force || ocrSig == null || diff(prevSig, ocrSig) > 0.006f;
         boolean still = now - lastMove >= 200, rolling = now - lastOcr > 500; // rolando sem parar: lê de novo assim que o leitor fica livre
         // o leitor nativo é rápido: lê assim que a tela muda, só com um respiro para não esquentar o celular
         if (fast != null) { still = now - doneAt >= 120; rolling = false; }
         if (changed && (force || still || rolling)) send(now);
+    }
+
+    /** Faixa da página que não está coberta pela nossa barra. */
+    private void edges() {
+        float top = 24 * getResources().getDisplayMetrics().density * scale, bottom = fh;
+        for (Rect r : masks) if (r.width() * scale > fw * 0.55f) {
+            if (r.centerY() * scale > fh / 2f) bottom = Math.min(bottom, r.top * scale); else top = Math.max(top, r.bottom * scale);
+        }
+        seeTop = top; seeBottom = bottom;
+    }
+
+    /** Mede quanto a página andou desde o último quadro e avisa a fila de fala na hora. */
+    private void track(long now) {
+        Image.Plane p = held.getPlanes()[0];
+        ByteBuffer b = p.getBuffer();
+        int rs = p.getRowStride(), n = 0;
+        int[] rows = new int[fh];
+        for (int x = fw / 40; x < fw - fw / 40; x += 15) n++;
+        for (int y = 0; y < fh; y++) {
+            int s = 0;
+            for (int x = fw / 40, o = y * rs + x * 4 + 1; x < fw - fw / 40; x += 15, o += 60) s += b.get(o) & 255;
+            rows[y] = s;
+        }
+        edges();
+        if (lastRows != null) {
+            int dy = Scroll.between(lastRows, rows, (int) seeTop, (int) seeBottom, n);
+            if (dy == Scroll.LOST) epoch++;
+            else if (dy != 0) { moved += dy; narrator.move(dy, now); }
+        }
+        lastRows = rows;
+    }
+
+    /** Entrega uma leitura à fila de fala, já descontando o quanto a página andou enquanto o leitor trabalhava. */
+    private void tell(Page p, long now) {
+        boolean stale = sentEpoch != epoch;
+        if (stale && store.onScreen()) { ocrSig = null; return; } // a página pulou: esse texto já não está na tela
+        float d = moved - sentMoved;
+        for (Page.Block b : p.blocks) { b.y0 += d - p.shifted; b.y1 += d - p.shifted; }
+        p.shifted = d;
+        narrator.feed(p.blocks, seeTop, seeBottom, fedEpoch == epoch && !stale, now);
+        fedEpoch = epoch;
     }
 
     /** Resumo da tela em 36×64 médias, para perceber rolagem gastando pouco. */
@@ -366,10 +431,9 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
         int top = (int) (24 * getResources().getDisplayMetrics().density * scale);
         blank(out, 0, 0, fw, top);
         for (Rect r : masks) blank(out, (int) (r.left * scale), (int) (r.top * scale), (int) Math.ceil(r.right * scale), (int) Math.ceil(r.bottom * scale));
-        seeTop = top; seeBottom = fh;
-        for (Rect r : masks) if (r.width() * scale > fw * 0.55f) {
-            if (r.centerY() * scale > fh / 2f) seeBottom = Math.min(seeBottom, r.top * scale); else seeTop = Math.max(seeTop, r.bottom * scale);
-        }
+        edges();
+        sentMoved = moved; sentEpoch = epoch;
+        sentTop = seeTop; sentBottom = seeBottom;
         ocrSig = prevSig;
         busyForced = force;
         force = false;
@@ -424,7 +488,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
             busy = false;
             doneAt = SystemClock.uptimeMillis();
             if (json == null || json.isEmpty()) return;
-            try { fails = 0; publish(Page.parse(json, fw, fh, dict), busyForced); } catch (Exception e) { App.me.log("texto", e); }
+            try { fails = 0; publish(busyForced ? Page.parse(json, fw, fh, dict) : Page.parse(json, fw, fh, dict, sentTop, sentBottom), busyForced); } catch (Exception e) { App.me.log("texto", e); }
         } });
     }
 
@@ -435,7 +499,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
         final List<String[]> saw = new ArrayList<String[]>();
         int hide = store.hideTop(), news = 0;
         for (Page.Word w : p.words) {
-            if (w.e == null) continue;
+            if (w.e == null || (w.block != null && w.block.noise)) continue; // rabisco do desenho não é palavra
             w.known = store.isKnown(w.key);
             boolean easy = w.e.rank <= hide || w.key.length() < 2;
             if (!easy && !w.known && !store.isSeen(w.key)) freshWords.add(w.key);
@@ -467,7 +531,8 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
             post(new Runnable() { public void run() { overlay.status(m); } });
             return;
         }
-        if (mode == 2) narrator.feed(p.blocks, seeTop, seeBottom, SystemClock.uptimeMillis());
+        for (Page.Block b : p.blocks) note((b.noise ? "IGNOROU " : "LEU    ") + b.text + "  [" + Math.round(b.conf * 100) + "%]");
+        if (mode == 2) tell(p, SystemClock.uptimeMillis());
         else if (mode == 1) narrator.words(say, SystemClock.uptimeMillis());
     }
 

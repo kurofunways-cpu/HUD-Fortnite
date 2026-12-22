@@ -76,6 +76,9 @@ final class Store extends SQLiteOpenHelper {
 
     int hideTop() { return cfg.getInt("hide", 100); }
     float rate() { return cfg.getFloat("rate", 1f); }
+    /** Só ler o que está na tela: para quando o balão some. */
+    boolean onScreen() { return cfg.getBoolean("onScreen", true); }
+
     /** Leitura automática: 0 desligada, 1 só palavras novas, 2 balões inteiros. */
     int read() { return cfg.getInt("read", 2); }
     boolean barTop() { return cfg.getBoolean("top", false); }
