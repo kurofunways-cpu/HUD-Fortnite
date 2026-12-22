@@ -79,7 +79,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
             // voz ainda ligando: tenta de novo daqui a pouco; sem voz: descarta e segue
             bg.postDelayed(new Runnable() { public void run() {
                 if (stopping || narrator().speaking(id) == null) return;
-                if (App.me.voice().state == 0) speak(id, text); else narrator().done(id, SystemClock.uptimeMillis());
+                if (App.me.voice().state == Voice.LOADING) speak(id, text); else narrator().done(id, SystemClock.uptimeMillis());
             } }, 250);
         }
         public void silence() { App.me.voice().stop(); }
@@ -195,7 +195,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
 
     /** Balão pronto antes do resto da página: já começa a falar. */
     private final NativeOcr.Early early = new NativeOcr.Early() {
-        public boolean wanted() { return store.read() == 2 && !paused && !MainActivity.visible && !busyForced && narrator().quiet(); }
+        public boolean wanted() { return store.read() == 2 && App.me.voice().state == Voice.OK && !paused && !MainActivity.visible && !busyForced && narrator().quiet(); }
         public void page(final String json) {
             final int id = busyId;
             bg.post(new Runnable() { public void run() {
@@ -277,8 +277,13 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
         }
     };
 
+    private boolean voiceWas;
+
     private void step() {
         long now = SystemClock.uptimeMillis();
+        boolean voiceNow = App.me.voice().state == Voice.OK;
+        if (voiceNow && !voiceWas) ocrSig = null; // a voz ficou pronta: lê a tela atual de novo
+        voiceWas = voiceNow;
         if (busy && now - lastOcr > 20000) { busy = false; ocrSig = null; if (fast == null && ++fails >= 2) restartOcr(); }
         if (paused || held == null || !readerReady() || dict == null) return;
         if (MainActivity.visible) return;
@@ -457,6 +462,11 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
         } });
         int mode = store.read();
         if (paused || MainActivity.visible) return;
+        if (mode != 0 && App.me.voice().state != Voice.OK) {
+            final String m = App.me.voice().message();
+            post(new Runnable() { public void run() { overlay.status(m); } });
+            return;
+        }
         if (mode == 2) narrator.feed(p.blocks, seeTop, seeBottom, SystemClock.uptimeMillis());
         else if (mode == 1) narrator.words(say, SystemClock.uptimeMillis());
     }

@@ -75,10 +75,7 @@ final class Store extends SQLiteOpenHelper {
     }
 
     int hideTop() { return cfg.getInt("hide", 100); }
-    float rate() { return cfg.getFloat("rate", 0.95f); }
-    String engine() { return cfg.getString("engine", Voice.GOOGLE); }
-    String voiceName() { return cfg.getString("voice", ""); }
-
+    float rate() { return cfg.getFloat("rate", 1f); }
     /** Leitura automática: 0 desligada, 1 só palavras novas, 2 balões inteiros. */
     int read() { return cfg.getInt("read", 2); }
     boolean barTop() { return cfg.getBoolean("top", false); }

@@ -1,220 +1,205 @@
 package app.manhwavoz;
 
 import android.content.Context;
-import android.content.Intent;
+import android.content.SharedPreferences;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
+import android.net.ConnectivityManager;
+import android.net.NetworkInfo;
 import android.os.Handler;
 import android.os.Looper;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
-import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
+import java.io.File;
+import java.io.IOException;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
-/** Voz em inglês (motor de voz do próprio celular). */
-final class Voice implements TextToSpeech.OnInitListener {
+/** As vozes do app: neurais, geradas no próprio celular. Baixa uma vez e funciona sem internet. */
+final class Voice {
     interface Listener { void onSpoken(int id); void onWord(int id, int start, int end); }
 
-    static final String GOOGLE = "com.google.android.tts";
-    static final int OK = 1, NO_ENGINE = 2, NO_ENGLISH = 3;
+    /** Estados: abrindo, pronta, precisa baixar (espera um toque), baixando, falhou. */
+    static final int LOADING = 0, OK = 1, NEED = 2, GETTING = 3, BAD = 4;
+
+    /** Mesma ordem e numeração do áudio de amostras. */
+    private static final int[] SIDS = {4, 0, 3, 6, 7, 8};
+
     private final Context ctx;
-    private TextToSpeech tts;
-    volatile int state = 0;
-    volatile Listener listener;
+    private final File dir, part;
+    private NeuralVoice out;
+    private Synth synth;
     private String pending;
     private float pendingRate = 1f;
-    private long lastWarn;
-    private volatile long netBad; // voz online falhou: usa a do celular por um tempo
-    private volatile List<android.speech.tts.Voice> all = new ArrayList<android.speech.tts.Voice>();
-    private volatile android.speech.tts.Voice local, chosen;
+    volatile int state = LOADING, percent;
+    volatile String error = "";
+    volatile Listener listener;
+    private volatile boolean busy;
+    // avisos saem por aqui, nunca de dentro das travas da voz: evita que voz e fila de balões esperem uma pela outra
+    private final Handler events = new Handler(Looper.getMainLooper());
 
-    Voice(Context c) { ctx = c; tts = open(); }
-
-    /** Usa o app de voz escolhido (Google no começo); se ele não existir, o Android usa o padrão do celular. */
-    private TextToSpeech open() { return new TextToSpeech(ctx, this, App.me.store().engine()); }
-
-    synchronized void useEngine(String pkg) {
-        App.me.store().cfg.edit().putString("engine", pkg).putString("voice", "").apply();
-        try { tts.shutdown(); } catch (Exception ignored) { }
-        state = 0;
-        ranges = false;
-        chosen = local = null;
-        all = new ArrayList<android.speech.tts.Voice>();
-        pending = "Although I was weak, I never gave up.";
-        pendingRate = App.me.store().rate();
-        tts = open();
+    Voice(Context c) {
+        ctx = c;
+        dir = new File(c.getFilesDir(), "voz3");
+        part = new File(c.getFilesDir(), "voz3.baixando");
+        work(false);
     }
 
-    /** Apps de voz instalados no celular. */
-    String engines() {
-        JSONArray a = new JSONArray();
-        try {
-            String on = App.me.store().engine();
-            for (TextToSpeech.EngineInfo e : tts.getEngines())
-                a.put(new JSONObject().put("n", e.name).put("t", e.label == null || e.label.isEmpty() ? e.name : e.label).put("on", e.name.equals(on)));
-        } catch (Exception e) { App.me.log("motores", e); }
-        return a.toString();
-    }
+    private SharedPreferences cfg() { return App.me.store().cfg; }
 
-    @Override public synchronized void onInit(int status) {
-        if (status != TextToSpeech.SUCCESS || tts == null) { state = NO_ENGINE; return; }
-        try {
-            int r = tts.setLanguage(Locale.US);
-            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) r = tts.setLanguage(Locale.UK);
-            state = r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED ? NO_ENGLISH : OK;
-            if (state == OK) loadVoices();
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                @Override public void onStart(String u) { guess(u); }
-                @Override public void onDone(String u) { end(u); }
-                @Override public void onError(String u) { end(u); }
-                @Override public void onError(String u, int code) {
-                    if (code == TextToSpeech.ERROR_NETWORK || code == TextToSpeech.ERROR_NETWORK_TIMEOUT) netBad = System.currentTimeMillis() + 60000;
-                    end(u);
+    /** Prepara a voz: baixa se faltar (sozinho só no Wi-Fi) e abre. */
+    synchronized void work(final boolean asked) {
+        if (busy || state == OK || (state == BAD && !asked)) return;
+        if (asked) cfg().edit().remove("voiceBad").remove("voiceTry").apply();
+        busy = true;
+        state = LOADING;
+        error = "";
+        new Thread("voz-preparar") { @Override public void run() {
+            try {
+                if (!VoicePack.ready(dir)) {
+                    if (!asked && !freeNet()) { set(NEED); return; }
+                    set(GETTING);
+                    get();
+                    set(LOADING);
                 }
-                @Override public void onStop(String u, boolean interrupted) { end(u); }
-                // Android 8+: avisa qual palavra está sendo falada
-                public void onRangeStart(String u, int start, int e, int frame) {
-                    ranges = true;
-                    Listener l = listener;
-                    if (l != null && u != null && u.startsWith("auto:")) l.onWord(Integer.parseInt(u.substring(5)), start, e);
-                }
-            });
-        } catch (Exception e) { state = NO_ENGLISH; App.me.log("voz", e); }
-        if (state == OK && pending != null) say(pending, pendingRate);
-        pending = null;
+                open();
+            } catch (Throwable e) {
+                App.me.log("voz", e);
+                error = state == GETTING ? "O download da voz parou. Confira a internet e o espaço livre e tente de novo." : "A voz não abriu neste celular. Toque em Copiar relatório e me mande.";
+                set(BAD);
+            } finally { busy = false; }
+        } }.start();
     }
 
-    /** Vozes em inglês do celular, da mais natural para a mais simples. */
-    private void loadVoices() {
-        List<android.speech.tts.Voice> l = new ArrayList<android.speech.tts.Voice>();
-        java.util.Set<android.speech.tts.Voice> vs = tts.getVoices();
-        if (vs != null) for (android.speech.tts.Voice v : vs) {
-            if (v == null || v.getLocale() == null || !"en".equals(v.getLocale().getLanguage())) continue;
-            if (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
-            String c = v.getLocale().getCountry();
-            if (c.equals("US") || c.equals("GB") || !GOOGLE.equals(App.me.store().engine())) l.add(v);
-        }
-        Collections.sort(l, new Comparator<android.speech.tts.Voice>() {
-            public int compare(android.speech.tts.Voice a, android.speech.tts.Voice b) { int d = score(b) - score(a); return d != 0 ? d : a.getName().compareTo(b.getName()); }
-        });
-        all = l;
-        local = null;
-        for (android.speech.tts.Voice v : l) if (local == null && !v.isNetworkConnectionRequired()) local = v;
-        choose(App.me.store().voiceName());
-    }
+    private void set(int s) { state = s; MainActivity.refresh(); }
 
-    private static int score(android.speech.tts.Voice v) {
-        String n = v.getName();
-        return v.getQuality() + ("US".equals(v.getLocale().getCountry()) ? 1000 : 0) + (n.contains("-x-") ? 60 : 0) - (n.endsWith("-language") ? 80 : 0);
-    }
-
-    void choose(String name) {
-        android.speech.tts.Voice c = null;
-        for (android.speech.tts.Voice v : all) if (v.getName().equals(name)) c = v;
-        chosen = c;
-        netBad = 0;
-    }
-
-    /** Lista para a tela de ajustes. */
-    String list() {
-        JSONArray a = new JSONArray();
-        android.speech.tts.Voice c = chosen != null ? chosen : local;
-        int us = 0, gb = 0;
+    /** Rede sem cobrança por dados (Wi-Fi comum). */
+    private boolean freeNet() {
         try {
-            for (android.speech.tts.Voice v : all) {
-                boolean u = "US".equals(v.getLocale().getCountry());
-                boolean google = GOOGLE.equals(App.me.store().engine());
-                a.put(new JSONObject().put("n", v.getName()).put("t", !google ? v.getName().replace('_', ' ') : u ? "Americana " + ++us : "Britânica " + ++gb).put("net", v.isNetworkConnectionRequired()).put("on", v == c));
+            ConnectivityManager m = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+            NetworkInfo n = m.getActiveNetworkInfo();
+            return n != null && n.isConnected() && !m.isActiveNetworkMetered();
+        } catch (Exception e) { return false; }
+    }
+
+    private void get() throws IOException {
+        if (ctx.getFilesDir().getUsableSpace() < 330L * 1000 * 1000) throw new IOException("pouco espaço");
+        VoicePack.Progress p = new VoicePack.Progress() {
+            public void at(int v) { if (v != percent) { percent = v; MainActivity.refreshVoice(); } }
+            public boolean cancelled() { return false; }
+        };
+        VoicePack.fetch(VoicePack.URL, part, VoicePack.SIZE, p);
+        try { VoicePack.unpack(part, dir, p); } finally { part.delete(); }
+    }
+
+    private void open() {
+        SharedPreferences c = cfg();
+        int v = Api.versionCode(ctx), tries = c.getInt("voiceTry", 0);
+        // se abrir a voz derrubou o app três vezes seguidas, não insiste nesta versão
+        if (tries >= 3) c.edit().putInt("voiceBad", v).putInt("voiceTry", 0).commit();
+        if (c.getInt("voiceBad", 0) == v) throw new IllegalStateException("a voz fechou o app ao abrir");
+        c.edit().putInt("voiceTry", tries + 1).commit();
+        System.loadLibrary("onnxruntime");
+        System.loadLibrary("sherpa-onnx-jni");
+        int cores = Runtime.getRuntime().availableProcessors();
+        final Synth s = new Synth(dir, cores >= 8 ? 4 : cores >= 4 ? 3 : 2);
+        s.sid = SIDS[voice() - 1];
+        s.make("Hello.", 1f);
+        long t = System.nanoTime();
+        short[] a = s.make("I never gave up my revenge.", 1f); // aquece e mede a velocidade deste celular
+        double load = (System.nanoTime() - t) / 1e9 / Math.max(0.5, a.length / (double) s.rate);
+        s.steps = load > 0.8 ? 4 : 5;
+        c.edit().putInt("voiceTry", 0).putFloat("voiceLoad", (float) load).commit();
+        NeuralVoice n = new NeuralVoice(s, App.me.dict(), new Speaker(s.rate), new NeuralVoice.Events() {
+            public void done(String id) {
+                if (!id.startsWith("auto:")) return;
+                final int n = Integer.parseInt(id.substring(5));
+                events.post(new Runnable() { public void run() { Listener l = listener; if (l != null) l.onSpoken(n); } });
             }
-        } catch (Exception e) { App.me.log("vozes", e); }
-        return a.toString();
+            public void word(String id, final int a, final int b) {
+                if (!id.startsWith("auto:")) return;
+                final int n = Integer.parseInt(id.substring(5));
+                events.post(new Runnable() { public void run() { Listener l = listener; if (l != null) l.onWord(n, a, b); } });
+            }
+            public void error(String w, Throwable e) { App.me.log(w, e); }
+        });
+        String say;
+        synchronized (this) { synth = s; out = n; say = pending; pending = null; state = OK; }
+        if (say != null) say(say, pendingRate);
+        MainActivity.refresh();
     }
 
-    private volatile boolean ranges; // o motor avisa qual palavra está falando?
-    private final Map<String, String> texts = new ConcurrentHashMap<String, String>();
-    private final Handler clock = new Handler(Looper.getMainLooper());
-    private volatile String playing = "";
-    private float lastRate = 1f;
+    int voice() { return Math.max(1, Math.min(SIDS.length, cfg().getInt("voice6", 1))); }
 
-    /** Motores que não avisam a palavra atual: estima pelo tamanho de cada uma. */
-    private void guess(final String u) {
-        playing = u == null ? "" : u;
-        final String t = u == null ? null : texts.get(u);
-        if (ranges || t == null || !u.startsWith("auto:")) return;
-        float at = 120;
-        for (int i = 0; i < t.length(); ) {
-            while (i < t.length() && t.charAt(i) == ' ') i++;
-            final int s = i;
-            while (i < t.length() && t.charAt(i) != ' ') i++;
-            if (i == s) continue;
-            final int e = i;
-            clock.postDelayed(new Runnable() { public void run() {
-                Listener l = listener;
-                if (l != null && !ranges && u.equals(playing)) l.onWord(Integer.parseInt(u.substring(5)), s, e);
-            } }, (long) at);
-            char c = t.charAt(i - 1);
-            at += ((e - s) * 58 + 60 + (c == '.' || c == '!' || c == '?' ? 330 : c == ',' ? 150 : 0)) / lastRate;
-        }
+    static int count() { return SIDS.length; }
+
+    synchronized void choose(int n) {
+        cfg().edit().putInt("voice6", n).apply();
+        if (synth != null) synth.sid = SIDS[voice() - 1];
     }
 
-    private void end(String u) {
-        if (u != null) texts.remove(u);
-        if (u != null && u.equals(playing)) playing = "";
-        Listener l = listener;
-        if (l != null && u != null && u.startsWith("auto:")) l.onSpoken(Integer.parseInt(u.substring(5)));
-    }
+    private static float speed(float r) { return Math.max(0.7f, Math.min(1.4f, r)); }
 
     /** Pedido da pessoa: interrompe o que estiver falando. */
     synchronized void say(String t, float rate) {
         if (t == null || t.isEmpty()) return;
-        if (state == 0) { pending = t; pendingRate = rate; return; }
-        speak(t, rate, TextToSpeech.QUEUE_FLUSH, "tap");
+        if (state != OK) { pending = t; pendingRate = rate; return; }
+        out.speak("tap", t, speed(rate), true);
     }
 
-    /** Leitura automática: um balão por vez. Falso se não deu para falar. */
+    /** Leitura automática. Falso se a voz ainda não está pronta. */
     synchronized boolean auto(int id, String t, float rate) {
-        if (state != OK) { if (state != 0) warn(); return false; }
-        return speak(t, rate, TextToSpeech.QUEUE_ADD, "auto:" + id);
+        if (state != OK) return false;
+        out.speak("auto:" + id, t, speed(rate), false);
+        return true;
     }
 
-    private boolean speak(String t, float rate, int mode, String id) {
-        if (state != OK) { warn(); return false; }
-        try {
-            android.speech.tts.Voice v = chosen;
-            if (v == null || (v.isNetworkConnectionRequired() && System.currentTimeMillis() < netBad)) v = local;
-            if (v != null) tts.setVoice(v);
-            tts.setSpeechRate(rate);
-            lastRate = rate;
-            if (id.startsWith("auto:")) texts.put(id, t); else playing = "";
-            int max = TextToSpeech.getMaxSpeechInputLength() - 10;
-            return tts.speak(t.length() > max ? t.substring(0, max) : t, mode, null, id) == TextToSpeech.SUCCESS;
-        } catch (Exception e) { App.me.log("voz", e); return false; }
+    synchronized void stop() { pending = null; if (state == OK) out.stop(); }
+
+    /** Frase curta para a barra enquanto a voz não está pronta. */
+    String message() {
+        return state == GETTING ? "Baixando a voz… " + percent + "%" : state == NEED ? "Falta baixar a voz: abra o ManhwaVoz" : state == BAD ? "A voz falhou: abra o ManhwaVoz" : "Abrindo a voz…";
     }
 
-    synchronized void stop() { if (state == OK) try { tts.stop(); } catch (Exception ignored) { } }
+    /** Alto-falante do celular. */
+    private static final class Speaker implements NeuralVoice.Sink {
+        private final int rate, frames;
+        private AudioTrack t;
+        private boolean dead;
 
-    /** Avisa (no máximo a cada 30 s) e tenta de novo: a voz pode ter sido instalada depois. */
-    private void warn() {
-        long now = System.currentTimeMillis();
-        if (now - lastWarn < 30000) return;
-        lastWarn = now;
-        final String m = state == NO_ENGINE ? "Nenhum motor de voz no celular. Instale o app “Speech Services by Google”."
-                : "Falta a voz em inglês. Abra o ManhwaVoz para baixar.";
-        new Handler(Looper.getMainLooper()).post(new Runnable() { public void run() { Toast.makeText(ctx, m, Toast.LENGTH_LONG).show(); } });
-        try { tts.shutdown(); } catch (Exception ignored) { }
-        state = 0;
-        tts = open();
-    }
+        Speaker(int r) {
+            rate = r;
+            int min = AudioTrack.getMinBufferSize(r, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            frames = Math.max(min / 2, r / 8);
+            open();
+        }
 
-    static Intent installIntent() {
-        return new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).setPackage(GOOGLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        private void open() {
+            t = new AudioTrack(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build(),
+                    new AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build(),
+                    frames * 2, AudioTrack.MODE_STREAM, 0);
+            if (t.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("som");
+            dead = false;
+        }
+
+        public int buffer() { return frames; }
+
+        public void restart() {
+            if (dead) { try { t.release(); } catch (Exception ignored) { } open(); }
+            t.pause();
+            t.flush();
+            t.play();
+        }
+
+        public void write(short[] d, int from, int n) {
+            while (n > 0) {
+                int k = t.write(d, from, n);
+                if (k < 0) { dead = true; throw new IllegalStateException("som " + k); } // fone trocado, por exemplo
+                if (k == 0) return;
+                from += k;
+                n -= k;
+            }
+        }
+
+        public void cut() { t.pause(); t.flush(); }
+        public void close() { t.release(); }
     }
 }

@@ -45,6 +45,7 @@ section{display:none}section.on{display:block}
 .sw:checked{background:var(--hot);border-color:var(--hot)}.sw:checked::after{left:24px;background:#1b1206}
 input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
 .vo{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:8px;font-weight:400;border:1px solid var(--line)}.vo.sel{background:var(--hot2);border-color:var(--hot);font-weight:600}
+#vob{margin-top:12px}#vtrack{height:8px;border-radius:4px;background:var(--card2);margin-top:12px;overflow:hidden}#vbar{height:100%;width:0;background:var(--hot)}
 #toast{position:fixed;left:18px;right:18px;bottom:92px;background:var(--tx);color:#17181d;border-radius:12px;padding:13px 16px;display:none}
 [hidden]{display:none!important}
 </style></head><body>
@@ -62,7 +63,7 @@ input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
     <div id="restr" style="margin-top:16px"><p class="small">A chave está bloqueada ou apareceu “configuração restrita”? Abra as informações do app, toque nos três pontinhos (⋮) no canto de cima e escolha “Permitir configurações restritas”. Depois volte e toque em Permitir de novo.</p>
     <button id="info">Abrir informações do app</button></div>
   </div>
-  <div class="card warn" id="vo" hidden><p id="vot"></p><button id="vob">Baixar voz em inglês</button></div>
+  <div class="card warn" id="vo" hidden><p><b>Voz do assistente</b></p><p id="vot" aria-live="polite"></p><div id="vtrack"><div id="vbar"></div></div><button id="vob">Baixar a voz (129 MB)</button></div>
   <div class="card warn" id="cr" hidden><p>Algo deu errado da última vez. Copie o relatório e cole na conversa com o Claude para eu corrigir.</p><button id="crb">Copiar relatório</button></div>
 
   <h2>Como usar</h2>
@@ -98,14 +99,11 @@ input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
   <div class="set" style="display:block"><label for="read">Leitura automática em voz alta</label><p class="dim small">Lê sozinho enquanto você rola a página.</p>
     <select id="read" style="margin-top:10px"><option value="2">Balões inteiros</option><option value="1">Só as palavras novas</option><option value="0">Desligada</option></select></div>
   <h2 style="margin-top:20px">Voz</h2>
-  <div class="card" style="margin-top:0"><p><b>Quer uma voz humana?</b></p><p class="small">Instale o VoxSherpa TTS, abra e baixe a voz Kokoro (a mais natural) ou Piper (a mais rápida). Depois volte aqui e escolha “VoxSherpa” abaixo.</p><button id="hum">Abrir na Play Store</button></div>
-  <div id="en" role="radiogroup" aria-label="App de voz"></div>
-  <p class="dim small" style="margin-top:14px">Toque numa voz para ouvir. As marcadas com “internet” demoram um pouco mais para começar.</p>
+  <p class="dim small">Toque numa voz para ouvir e escolher.</p>
   <div id="vs" role="radiogroup" aria-label="Voz"></div>
-  <button id="vmore" style="width:100%;margin-top:10px">Baixar mais vozes</button>
   <div class="set" style="margin-top:14px"><div><label for="hide">Esconder palavras fáceis</label><p class="dim small">As mais comuns do inglês não entram na barra.</p></div>
     <select id="hide" style="width:auto"><option value="0">Nenhuma</option><option value="100">As 100</option><option value="500">As 500</option><option value="1500">As 1500</option><option value="3000">As 3000</option></select></div>
-  <div class="set" style="display:block"><label for="rate">Velocidade da voz</label><input type="range" id="rate" min="0.5" max="1.2" step="0.05"></div>
+  <div class="set" style="display:block"><label for="rate">Velocidade da voz</label><input type="range" id="rate" min="0.7" max="1.4" step="0.05"></div>
     <div class="set"><div><label for="onlyNew">Mostrar só as novas na barra</label></div><input class="sw" type="checkbox" id="onlyNew"></div>
   <div class="set"><div><label for="top">Barra no alto da tela</label></div><input class="sw" type="checkbox" id="top"></div>
 
@@ -115,7 +113,7 @@ input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
   <p id="ups" class="small" style="margin-top:10px" aria-live="polite"></p>
 
   <h2>Sobre</h2>
-  <p class="dim small">A leitura da tela acontece só no celular: nenhuma imagem é enviada nem guardada. Leitor: PaddleOCR (Apache 2.0) e ONNX Runtime (MIT). Pronúncia: CMUdict (BSD). Traduções: FreeDict inglês–português (GPL). Frequência: wordfreq (CC BY-SA).</p>
+  <p class="dim small">A leitura da tela acontece só no celular: nenhuma imagem é enviada nem guardada. As vozes são geradas no celular. Leitor: PaddleOCR (Apache 2.0) e ONNX Runtime (MIT). Voz: Supertonic 3 (Supertone), tocada com sherpa-onnx (Apache 2.0). Pronúncia: CMUdict (BSD). Traduções: FreeDict inglês–português (GPL). Frequência: wordfreq (CC BY-SA).</p>
   <button id="clr" style="margin-top:16px">Apagar palavras vistas</button>
 </section>
 
@@ -132,18 +130,17 @@ function refresh(){
   $('hint').textContent=S.on?'Agora abra o manhwa em inglês. A barra e a bolha aparecem por cima dele.':'O Android vai pedir para compartilhar a tela. Se ele perguntar, escolha “Tela inteira”.';
   $('ov').hidden=S.overlay;$('restr').hidden=S.sdk<33;
   $('err').hidden=!S.error||S.on;$('errt').textContent=S.error||'';
-  $('vo').hidden=!(S.voice==2||S.voice==3);$('vob').hidden=S.voice==2;
-  $('vot').textContent=S.voice==2?'Seu celular não tem motor de voz. Instale “Speech Services by Google” na Play Store.':'Falta a voz em inglês no celular.';
+  $('vo').hidden=S.vstate==1;$('vob').hidden=!(S.vstate==2||S.vstate==4);$('vtrack').hidden=S.vstate!=3;
+  if(S.vstate==3)voicePct(S.vpct);else $('vot').textContent=S.vstate==2?'Falta baixar as vozes, uma única vez. Você está sem Wi-Fi, então espero o seu toque para não gastar seus dados.':S.vstate==4?S.verr:'Abrindo a voz…';
+  $('vob').textContent=S.vstate==4?'Tentar de novo':'Baixar a voz (129 MB)';
   $('cr').hidden=!S.crash;
   $('hide').value=S.hide;$('rate').value=S.rate;$('read').value=S.read;$('top').checked=S.top;$('onlyNew').checked=S.onlyNew;$('ver').textContent=S.version;
   if(tab==1)load();if(tab==2)voices();
 }
-function voices(){var E=$('en'),g=JSON.parse(App.engines()||'[]');E.textContent='';E.hidden=g.length<2;
-  g.forEach(function(v){var b=el('button','vo'+(v.on?' sel':''));b.setAttribute('role','radio');b.setAttribute('aria-checked',v.on);b.append(el('span','',v.t),el('span','small dim','app de voz'));b.onclick=function(){App.setEngine(v.n);voices()};E.append(b)});
-  var L=$('vs'),a=JSON.parse(App.voices()||'[]');L.textContent='';
-  if(!a.length){L.append(el('p','dim','As vozes ainda estão carregando ou não há voz em inglês no celular.'));return}
-  a.forEach(function(v){var b=el('button','vo'+(v.on?' sel':''));b.setAttribute('role','radio');b.setAttribute('aria-checked',v.on);b.append(el('span','',v.t));if(v.net)b.append(el('span','small dim','internet'));
-    b.onclick=function(){App.setVoice(v.n);voices()};L.append(b)})}
+function voices(){var L=$('vs');L.textContent='';
+  for(var i=1;i<=S.voices;i++)(function(n){var b=el('button','vo'+(n==S.voice?' sel':''));b.setAttribute('role','radio');b.setAttribute('aria-checked',n==S.voice);b.append(el('span','','Voz '+n),el('span','small dim',n<4?'mais aguda':'mais grave'));
+    b.onclick=function(){if(S.vstate!=1)toast('A voz ainda não está pronta. Veja o andamento no Início.');App.setVoice(n);S.voice=n;voices()};L.append(b)})(i)}
+function voicePct(p){$('vbar').style.width=p+'%';$('vot').textContent=p<90?'Baixando a voz… '+p+'%. Deixe o app aberto.':'Preparando a voz… '+p+'%'}
 function load(){W=JSON.parse(App.words());draw()}
 function btn(t,f){var b=el('button','',t);b.onclick=f;return b}
 function details(o,box,known){
@@ -166,7 +163,7 @@ function draw(){
 [].forEach.call($('flt').children,function(b){b.onclick=function(){F=b.dataset.f;openW=null;[].forEach.call($('flt').children,function(k){k.setAttribute('aria-pressed',k==b)});draw()}});
 $('f').oninput=draw;
 $('go').onclick=function(){if(S.on)App.stop();else App.start()};
-$('ovb').onclick=function(){App.overlay()};$('info').onclick=function(){App.appInfo()};$('vob').onclick=$('vmore').onclick=function(){App.installVoice()};$('crb').onclick=function(){App.copyCrash()};
+$('ovb').onclick=function(){App.overlay()};$('info').onclick=function(){App.appInfo()};$('vob').onclick=function(){App.getVoice();setTimeout(refresh,300)};$('crb').onclick=function(){App.copyCrash()};
 function test(){var w=$('q').value.trim();if(!w)return;App.speak(w,false);var r=$('qr'),s=App.find(w);r.hidden=false;r.textContent='';
   if(!s){r.append(el('p','dim','Essa palavra não está no dicionário, mas a voz lê mesmo assim.'));return}
   var o=JSON.parse(s);r.append(el('p','say',o.say));details(o,r,false)}
@@ -175,7 +172,7 @@ $('hide').onchange=function(){App.setInt('hide',+this.value)};
 $('read').onchange=function(){App.setInt('read',+this.value)};
 $('rate').onchange=function(){App.setNum('rate',+this.value);App.speak('This is my new speed.',false)};
 ['top','onlyNew'].forEach(function(k){$(k).onchange=function(){App.setBool(k,this.checked)}});
-$('up').onclick=$('newb').onclick=function(){App.update()};$('hum').onclick=function(){App.getHuman()};
+$('up').onclick=$('newb').onclick=function(){App.update()};
 function onUpdate(s,m){$('ups').textContent=m;$('newt').textContent=m}
 function onNew(m){var p=m.split('\n');$('new').hidden=false;$('newh').textContent='Versão '+p[0]+' disponível';$('newt').textContent=p.slice(1).join(' ')}
 var sure=0;$('clr').onclick=function(){if(!sure){sure=1;this.textContent='Apagar mesmo? Toque de novo';var b=this;setTimeout(function(){sure=0;b.textContent='Apagar palavras vistas'},4000);return}sure=0;App.clearWords();this.textContent='Apagar palavras vistas';toast('Lista apagada.')};

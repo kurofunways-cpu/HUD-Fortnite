@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
         visible = true;
         AssistService.appVisible(true);
         refresh();
+        App.me.voice().work(false); // tenta de novo se antes faltava Wi-Fi
     }
 
     @Override protected void onPause() {
@@ -57,6 +58,8 @@ public class MainActivity extends Activity {
         web.destroy();
         super.onDestroy();
     }
+
+    static void refreshVoice() { js("window.voicePct&&voicePct(" + App.me.voice().percent + ")"); }
 
     static void refresh() { js("window.refresh&&refresh()"); }
 
@@ -99,7 +102,7 @@ public class MainActivity extends Activity {
                 Store s = App.me.store();
                 JSONObject o = new JSONObject();
                 o.put("on", AssistService.live != null).put("paused", AssistService.isPaused()).put("overlay", Settings.canDrawOverlays(MainActivity.this));
-                o.put("sdk", Build.VERSION.SDK_INT).put("version", Api.versionName(MainActivity.this)).put("voice", App.me.voice().state).put("error", AssistService.error);
+                o.put("sdk", Build.VERSION.SDK_INT).put("version", Api.versionName(MainActivity.this)).put("vstate", App.me.voice().state).put("vpct", App.me.voice().percent).put("verr", App.me.voice().error).put("voice", App.me.voice().voice()).put("voices", Voice.count()).put("error", AssistService.error);
                 o.put("hide", s.hideTop()).put("rate", (double) s.rate()).put("read", s.read()).put("top", s.barTop()).put("onlyNew", s.onlyNew());
                 o.put("crash", App.me.logFile().exists());
                 return o.toString();
@@ -123,26 +126,16 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void appInfo() { open(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
 
-        @JavascriptInterface public String engines() { return App.me.voice().engines(); }
-
-        @JavascriptInterface public void setEngine(final String n) { runOnUiThread(new Runnable() { public void run() { App.me.voice().useEngine(n); web.postDelayed(new Runnable() { public void run() { refresh(); } }, 1800); } }); }
-
-        /** Página do app de vozes neurais na Play Store. */
-        @JavascriptInterface public void getHuman() { open(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=com.CodeBySonu.VoxSherpa"))); }
+        @JavascriptInterface public void getVoice() { App.me.voice().work(true); }
 
         @JavascriptInterface public void check() {
             Updater.check(MainActivity.this, new Updater.Out() { public void say(String st, String m) { js("window.onNew&&onNew(" + JSONObject.quote(m) + ")"); } });
         }
 
-        @JavascriptInterface public String voices() { return App.me.voice().list(); }
-
-        @JavascriptInterface public void setVoice(String n) {
-            App.me.store().cfg.edit().putString("voice", n).apply();
+        @JavascriptInterface public void setVoice(int n) {
             App.me.voice().choose(n);
             App.me.voice().say("Although I was weak, I never gave up.", App.me.store().rate());
         }
-
-        @JavascriptInterface public void installVoice() { open(Voice.installIntent()); }
 
         @JavascriptInterface public void speak(String t, boolean slow) { App.me.voice().say(Page.speakable(t), slow ? 0.55f : App.me.store().rate()); }
 
