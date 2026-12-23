@@ -22,6 +22,7 @@ public final class Hub {
 
     /** Volta para as categorias, também quando a tela foi aberta pela notificação. */
     public static void home(Activity a) {
+        android.util.Log.i("Kuro", "voltar de " + a.getLocalClassName() + ", raiz " + a.isTaskRoot());
         if (a.isTaskRoot()) a.startActivity(new Intent(a, HomeActivity.class));
         a.finish();
     }

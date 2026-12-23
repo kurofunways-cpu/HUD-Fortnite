@@ -76,8 +76,11 @@ public final class HomeActivity extends Activity {
         row.addView(text, p);
         k.press(row, CARD, 16, v -> open(screen));
         k.add(k.page, row, FILL, states.isEmpty() ? 20 : 12);
+        Boolean[] was = {null};
         states.add(() -> {
             boolean on = service != null && Hub.running(this, service);
+            if (was[0] != null && was[0] == on) return;
+            was[0] = on;
             state.setText(on ? "● Ativado" : "");
             state.setVisibility(on ? View.VISIBLE : View.GONE);
             row.setContentDescription(name + ". " + what + (service == null ? "" : on ? " Ativado." : " Desativado."));
@@ -85,6 +88,7 @@ public final class HomeActivity extends Activity {
     }
 
     private void open(String screen) {
+        android.util.Log.i("Kuro", "abrir " + screen);
         try { startActivity(new Intent().setClassName(this, screen)); }
         catch (RuntimeException e) { Toast.makeText(this, "Não consegui abrir. Tente de novo.", Toast.LENGTH_LONG).show(); }
     }

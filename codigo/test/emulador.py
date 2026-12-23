@@ -69,6 +69,7 @@ def result(name, ok, detail=""):
     print(("PASSOU " if ok else "FALHOU ") + name + (" · " + str(detail) if detail != "" else ""), flush=True)
     if not ok:
         failed.append(name)
+        where()
     return ok
 
 
@@ -92,14 +93,22 @@ def home():
     sh(f"am start -W -n {P}/.HomeActivity")
 
 
+def where():
+    print("  tarefa:", re.findall(r"ActivityRecord\{\S+ u0 (\S+)", sh("dumpsys activity activities | grep -E 'Hist +#|topResumed'"))[:8],
+          "| foco:", sh("dumpsys window | grep mCurrentFocus")[-90:], flush=True)
+    print("  " + "\n  ".join(l[19:200] for l in sh("logcat -d | grep -E ' I Kuro |chromium.*CONSOLE|ActivityTaskManager: (START|Force)|FATAL|Caused by' | tail -14").splitlines()), flush=True)
+
+
 def enter(name):
     home()
     for _ in range(3):
-        if find("Voltar para as categorias", 2):
-            tap("Voltar para as categorias")
-        n = find(name + ". ", 8)
+        n = find("Voltar para as categorias", 2)
         if n is not None:
+            tap("Voltar para as categorias")
+        if find(name + ". ", 8) is not None:
             return tap(name + ". ")
+        print("  não achei", name, "| voltar em", n.get("bounds") if n is not None else None, flush=True)
+        where()
     return False
 
 
@@ -113,7 +122,7 @@ def main(apk):
     print("== Kuro no Android API", sh("getprop ro.build.version.sdk"), sh("wm size"), sh("wm density"), flush=True)
     for op in ("SYSTEM_ALERT_WINDOW", "GET_USAGE_STATS"):
         sh(f"appops set {P} {op} allow")
-    sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS; logcat -c")
+    sh(f"pm grant {P} android.permission.POST_NOTIFICATIONS; logcat -G 16M; logcat -c")
 
     home()
     names = ["Ler manhwa", "Abrir em janela", "Apps abertos", "Vídeo com letra"]
@@ -128,7 +137,7 @@ def main(apk):
     result("ativa Abrir em janela", wait(lambda: on("janela"), 25) is not None)
     result("botão vira Desativar", find("Desativar", 15, True) is not None)
 
-    result("entra em Apps abertos", enter("Apps abertos") and find("Ativar", 25, True) is not None)
+    result("entra em Apps abertos", enter("Apps abertos") and find("Ativar", 25, True) is not None) or sys.exit(1)
     photo("apps")
     tap("Ativar", exact=True)
     result("ativa Apps abertos", wait(lambda: on("apps"), 25) is not None)

@@ -33,14 +33,15 @@ public final class KuroApp extends Application implements Application.ActivityLi
     }
 
     /** Com uma tela do Kuro na frente, a leitura de manhwa espera em vez de ler os nossos textos. */
-    private void tell(boolean visible) {
+    private void tell(Activity a, boolean visible) {
+        if (a.getClass().getName().equals("app.bolha.OpenActivity")) return; // só passa um instante na tela
         if (!Hub.running(this, Hub.READER)) return;
         try { startService(new Intent().setClassName(this, Hub.READER).setAction(visible ? "visible" : "hidden")); }
         catch (RuntimeException ignored) { }
     }
 
-    @Override public void onActivityResumed(Activity a) { tell(true); }
-    @Override public void onActivityPaused(Activity a) { tell(false); }
+    @Override public void onActivityResumed(Activity a) { tell(a, true); }
+    @Override public void onActivityPaused(Activity a) { tell(a, false); }
     @Override public void onActivityCreated(Activity a, Bundle b) { }
     @Override public void onActivityStarted(Activity a) { }
     @Override public void onActivityStopped(Activity a) { }
