@@ -40,8 +40,9 @@ def find(texts, timeout=25, exact=False):
 
 def tap(texts, timeout=25, exact=False):
     n = find(texts, timeout, exact)
-    if n is None:
+    if n is None and timeout > 10:
         print("  na tela:", [label(x) for x in nodes() if label(x)][:25], flush=True)
+    if n is None:
         return False
     x, y, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     sh(f"input tap {(x + x2) // 2} {(y + y2) // 2}")
@@ -116,6 +117,10 @@ def main(apk):
     sp.run(["adb", "root"], check=True)
     time.sleep(3)
     sp.run(["adb", "wait-for-device"], check=True)
+    # Uma falha do próprio emulador não pode cobrir as nossas telas.
+    sh("settings put global hide_error_dialogs 1; settings put secure anr_show_background 0")
+    time.sleep(20)
+    tap("Wait", 3, True)
     sh("svc power stayon true; wm dismiss-keyguard; input keyevent KEYCODE_WAKEUP")
     sh(f"pm uninstall {P}")
     sp.run(["adb", "install", apk], check=True)
