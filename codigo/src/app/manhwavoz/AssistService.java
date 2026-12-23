@@ -113,6 +113,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
 
     @Override public void onWord(int id, int start, int end) {
         String t = narrator.speaking(id);
+        narrator.progress(id, start); // para continuar daqui se a fala for interrompida
         if (t == null || dict == null || start < 0 || end > t.length() || start >= end) return;
         String w = t.substring(start, end).trim();
         Dict.Entry e = dict.lookup(w);

@@ -81,9 +81,9 @@ final class Synth {
         float k = Math.min(3f, 0.85f / peak) * 32767, quiet = peak * 0.02f;
         int a = 0, z = f.length;
         while (a < z && Math.abs(f[a]) < quiet) a++;
-        while (z > a && Math.abs(f[z - 1]) < quiet) z--;
+        while (z > a && Math.abs(f[z - 1]) < quiet * 0.35f) z--; // consoantes finais (s, t, f) são bem fracas
         a = Math.max(0, a - rate / 100);
-        z = Math.min(f.length, z + rate / 40);
+        z = Math.min(f.length, z + rate / 16);
         short[] o = new short[z - a];
         for (int i = 0; i < o.length; i++) o[i] = (short) Math.max(-32767, Math.min(32767, f[a + i] * k));
         return o;

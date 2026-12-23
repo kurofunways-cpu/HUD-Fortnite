@@ -163,7 +163,8 @@ final class Voice {
 
     /** Alto-falante do celular. */
     private static final class Speaker implements NeuralVoice.Sink {
-        private final int rate, frames;
+        private final int rate;
+        private int frames;
         private AudioTrack t;
         private boolean dead;
 
@@ -179,6 +180,7 @@ final class Voice {
                     new AudioFormat.Builder().setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).setEncoding(AudioFormat.ENCODING_PCM_16BIT).build(),
                     frames * 2, AudioTrack.MODE_STREAM, 0);
             if (t.getState() != AudioTrack.STATE_INITIALIZED) throw new IllegalStateException("som");
+            frames = Math.max(frames, t.getBufferSizeInFrames()); // alguns celulares dão um buffer maior que o pedido
             dead = false;
         }
 

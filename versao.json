@@ -1,7 +1,7 @@
 {
-  "codigo": 6,
-  "versao": "1.5",
+  "codigo": 7,
+  "versao": "1.6",
   "apk": "ManhwaVoz.apk",
-  "sha256": "c4aa6381b844bffad50f06ef0fc96380f1f60c9291ee87728a44977dbdda0e26",
-  "novidades": "A voz para quando o balão some da tela. Menos erros: não lê mais efeitos sonoros desenhados nem corta frases ao meio."
+  "sha256": "22ad2c53c635f8e02a6db7fe68192194f56108ca811187a67a8aa6799c7a4111",
+  "novidades": "Não repete mais o que já foi dito e não pula mais a última palavra dos balões."
 }

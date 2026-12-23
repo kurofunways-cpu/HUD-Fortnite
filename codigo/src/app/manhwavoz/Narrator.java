@@ -8,23 +8,29 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Decide o que falar enquanto a página rola: cada balão uma vez só, inteiro, na ordem de leitura.
- * No modo "só o que está na tela", a fala para assim que o balão some e segue com o que aparece.
+ * Decide o que falar enquanto a página rola. Guarda cada palavra já entregue à voz com o lugar dela na página:
+ * assim nada é dito duas vezes, mesmo que o leitor junte, separe ou leia diferente os balões de um quadro para outro,
+ * e uma última palavra que só apareceu depois ainda é falada.
+ * No modo "só o que está na tela", a fala para quando a última linha do balão some.
  */
 final class Narrator {
     interface Out { void speak(int id, String text); void cancel(int id); void silence(); void idle(); }
 
-    private static final int QUEUED = 0, SPEAKING = 1, DONE = 2; // SPEAKING inclui o próximo, já entregue à voz
-    private static final long FORGET = 20000;   // sumiu da tela há mais que isto: pode ler de novo se voltar
+    private static final int QUEUED = 0, SPEAKING = 1, DONE = 2, CUT = 3; // CUT: interrompido; se voltar à tela, continua de onde parou
+    private static final long FORGET = 90000;   // sumiu da tela há mais que isto: pode ler de novo se voltar
+    private static final long JOIN = 2500;      // até quando o fim de um balão ainda pode ser emendado
     private static final int BEHIND = 2;        // sem o modo "só na tela": quantos balões que já passaram ainda valem a pena
 
+    /** Palavra já conhecida e onde ela está agora na tela. */
+    private static final class Mark { String key; float x0, x1, y, line; Item item; }
+
     private static final class Item {
-        int id, state;
+        int id, state, from, at;      // from: onde começou a fala atual; at: até onde já foi dito (posições em text)
         String text;
-        List<String> key;
-        float x0, x1, y0, y1, line;   // posição atual na tela, atualizada a cada rolagem
-        long seen, started;
-        boolean on, word;
+        float y0, y1, line;
+        long seen, started, ended;
+        boolean word, next;           // next: continuação do balão que acabou de ser falado
+        Mark last;                    // última palavra do balão
     }
 
     private static final Set<String> MENU = new HashSet<String>(Arrays.asList(("chapter chapters episode episodes ep ch next previous prev comments comment home library search settings share menu back login log sign in up "
@@ -34,9 +40,10 @@ final class Narrator {
 
     private final Out out;
     private final List<Item> items = new ArrayList<Item>();
-    private Item cur, ahead;
+    private List<Mark> marks = new ArrayList<Mark>();
+    private Item cur, ahead; // ahead: o próximo, entregue antes para a voz já ir gerando o som
     private int seq;
-    private boolean held, strict = true, still;
+    private boolean held, strict = true, still, lost;
     private float top, bottom = 1e9f;
 
     Narrator(Out o) { out = o; }
@@ -72,147 +79,272 @@ final class Narrator {
         return b.y1 < bottom - (ends(b) || still ? 0.1f : 1.5f) * b.lineH;
     }
 
+    // ---------- posições ----------
     /** A página andou dy pixels (negativo = subiu). Chamado várias vezes por segundo, sem esperar o leitor. */
     synchronized void move(float dy, long now) {
         if (dy == 0) return;
-        for (Item i : items) { i.y0 += dy; i.y1 += dy; }
+        shift(dy);
         if (strict) dropHidden(now);
     }
 
-    private float shown(Item i) {
-        float h = Math.max(1, i.y1 - i.y0);
-        return (Math.min(i.y1, bottom) - Math.max(i.y0, top)) / h;
+    private void shift(float dy) {
+        for (Mark m : marks) m.y += dy;
+        for (Item i : items) { i.y0 += dy; i.y1 += dy; }
     }
 
-    /** Tira da fila e interrompe o que não está mais na tela. */
-    private void dropHidden(long now) {
-        boolean cut = false;
-        for (Item i : items) if (!i.word && shown(i) < 0.25f) {
-            i.on = false;
-            if (i.state == DONE) continue;
-            if (i.state == SPEAKING) { cut = true; out.cancel(i.id); }
-            i.state = DONE;
-            i.seen = now - FORGET; // não chegou a ser lido inteiro: se voltar para a tela, lê de novo
-        }
-        if (!cut) return;
-        if (ahead != null && ahead.state == DONE) ahead = null;
-        if (cur != null && cur.state == DONE) advance(now);
-        next(now);
-    }
+    /** Sumiu quando nem a última linha (saindo por cima) ou nem a primeira (saindo por baixo) está visível. */
+    private boolean hidden(Item i) { return !i.word && (i.y1 - 0.45f * i.line < top || i.y0 + 0.45f * i.line > bottom); }
 
     /**
-     * Nova leitura da tela. see*: faixa visível, sem a nossa barra. placed: as posições guardadas estão em dia
-     * (a rolagem foi acompanhada); senão, a página pulou e só o texto diz o que é o quê.
+     * Compara as palavras lidas agora com as conhecidas e devolve o deslocamento em que mais palavras batem.
+     * NaN se não houver palavras suficientes para ter certeza.
      */
-    synchronized void feed(List<Page.Block> blocks, float seeTop, float seeBottom, boolean placed, long now) {
-        top = seeTop; bottom = seeBottom;
-        watchdog(now);
-        for (int k = items.size() - 1; k >= 0; k--) {
-            Item i = items.get(k);
-            if (i.on) i.seen = Math.max(i.seen, now); // estava na tela até agora
-            else if (i.state == DONE && now - i.seen >= FORGET) items.remove(k);
+    private float vote(List<Page.Block> blocks, int need) {
+        List<Float> d = new ArrayList<Float>();
+        for (Page.Block b : blocks) for (Page.Word w : b.ws) {
+            if (w.key.length() < 3) continue;
+            float x = (w.x0 + w.x1) / 2, y = (w.y0 + w.y1) / 2;
+            for (Mark m : marks) if (m.key.equals(w.key) && Math.abs((m.x0 + m.x1) / 2 - x) < 16) d.add(y - m.y);
         }
-        int n = blocks.size();
-        Item[] hit = new Item[n];
-        Set<Item> taken = new HashSet<Item>();
-        if (placed) for (int i = 0; i < n; i++) { hit[i] = at(blocks.get(i), taken); if (hit[i] != null) taken.add(hit[i]); }
-        for (int i = 0; i < n; i++) if (hit[i] == null && blocks.get(i).keys.size() >= 3) { hit[i] = similar(blocks.get(i).keys, taken); if (hit[i] != null) taken.add(hit[i]); }
-        if (!placed) { // descobre o quanto pulou pelos balões reconhecidos e usa isso para os curtos
-            List<Float> d = new ArrayList<Float>();
-            for (int i = 0; i < n; i++) if (hit[i] != null) d.add(blocks.get(i).y0 - hit[i].y0);
-            Collections.sort(d);
-            if (d.isEmpty()) for (Item i : items) i.y0 = i.y1 = -1e6f;
-            else for (Item i : items) { i.y0 += d.get(d.size() / 2); i.y1 += d.get(d.size() / 2); }
-            for (int i = 0; i < n; i++) if (hit[i] == null) { hit[i] = at(blocks.get(i), taken); if (hit[i] != null) taken.add(hit[i]); }
+        Collections.sort(d);
+        int best = 0;
+        float at = Float.NaN;
+        for (int i = 0, j = 0; i < d.size(); i++) {
+            while (d.get(i) - d.get(j) > 9) j++;
+            int c = i - j + 1;
+            float mid = d.get((i + j) / 2);
+            if (c > best || (c == best && Math.abs(mid) < Math.abs(at))) { best = c; at = mid; }
         }
-        for (Item i : items) i.on = taken.contains(i) || (placed && shown(i) >= 0.25f && i.on);
-        for (int i = 0; i < n; i++) {
-            Page.Block b = blocks.get(i);
-            Item m = hit[i];
-            boolean whole = whole(b);
-            if (m != null) {
-                m.seen = Math.max(m.seen, now);
-                if (whole && b.keys.size() > m.key.size() + 1 && overlap(m.key, b.keys) >= m.key.size() * 0.7f) grow(m, b, now);
-                put(m, b);
-                continue;
+        return best >= need ? at : Float.NaN;
+    }
+
+    // ---------- o que sumiu ----------
+    private void dropHidden(long now) {
+        boolean cut = false;
+        for (Item i : items) {
+            if (!hidden(i)) continue;
+            if (i.state == QUEUED) i.state = CUT;
+            else if (i.state == SPEAKING) {
+                if (i == cur && i.text.length() - i.at <= 14 && i.at > i.from) continue; // falta só a última palavra: termina
+                out.cancel(i.id);
+                i.state = CUT;
+                cut = true;
             }
-            if (whole && worth(b)) add(b.speech(), b.keys, b, now);
         }
-        if (strict) dropHidden(now); else trim();
-        while (items.size() > 120) items.remove(0);
+        if (!cut) return;
+        if (ahead != null && ahead.state != SPEAKING) ahead = null;
+        if (cur != null && cur.state != SPEAKING) advance(now);
         next(now);
-    }
-
-    /** Modo "só palavras novas". */
-    synchronized void words(List<String> ws, long now) {
-        watchdog(now);
-        for (String w : ws) { Item i = add(Page.speakable(w), Collections.singletonList(w), null, now); i.word = true; }
-        int q = 0;
-        for (int k = items.size() - 1; k >= 0; k--) { Item i = items.get(k); if (i.state == DONE) items.remove(k); else if (i.state == QUEUED && ++q > 8) items.remove(k); }
-        next(now);
-    }
-
-    private static void put(Item i, Page.Block b) { i.x0 = b.x0; i.x1 = b.x1; i.y0 = b.y0; i.y1 = b.y1; i.line = b.lineH; }
-
-    private Item add(String text, List<String> key, Page.Block b, long now) {
-        Item i = new Item();
-        i.id = ++seq; i.text = text; i.key = new ArrayList<String>(key); i.seen = now; i.on = true;
-        if (b != null) put(i, b);
-        // entra na ordem da página, antes dos balões que estão mais embaixo
-        int at = items.size();
-        if (b != null) for (int k = items.size() - 1; k >= 0 && items.get(k).state == QUEUED && items.get(k).y0 > i.y0; k--) at = k;
-        items.add(at, i);
-        return i;
-    }
-
-    /** O balão apareceu mais completo que antes: troca o que está na fila, ou fala só o que faltou. */
-    private void grow(Item m, Page.Block b, long now) {
-        if (m.state == QUEUED) { m.text = b.speech(); m.key = new ArrayList<String>(b.keys); return; }
-        int at = b.keys.lastIndexOf(m.key.get(m.key.size() - 1));
-        m.key = new ArrayList<String>(b.keys);
-        if (at < 0 || at >= b.keys.size() - 1) return;
-        StringBuilder s = new StringBuilder();
-        for (int i = at + 1; i < b.keys.size(); i++) s.append(b.say.get(i)).append(' ');
-        add(Page.speakable(s.toString()), b.keys.subList(at + 1, b.keys.size()), b, now);
     }
 
     private void trim() {
         int off = 0;
         for (int k = items.size() - 1; k >= 0; k--) {
             Item i = items.get(k);
-            if (i.state == QUEUED && !i.on && ++off > BEHIND) i.state = DONE;
+            if (i.state == QUEUED && hidden(i) && ++off > BEHIND) i.state = CUT;
         }
+    }
+
+    // ---------- leitura nova ----------
+    /**
+     * see*: faixa visível, sem a nossa barra. placed: a rolagem foi acompanhada desde a última leitura;
+     * senão, a página pode ter pulado e as próprias palavras dizem para onde.
+     */
+    synchronized void feed(List<Page.Block> blocks, float seeTop, float seeBottom, boolean placed, long now) {
+        top = seeTop; bottom = seeBottom;
+        watchdog(now);
+        if (!placed) lost = true;
+        if (!marks.isEmpty()) {
+            float dy = vote(blocks, lost ? 3 : 4);
+            if (!Float.isNaN(dy)) { if (lost || Math.abs(dy) < 14 || vote0(blocks) < 2) shift(dy); lost = false; }
+            else if (lost) {
+                boolean text = false;
+                for (Page.Block b : blocks) if (worth(b) && b.keys.size() >= 3) text = true;
+                if (text) { shift(-1e6f); lost = false; } // outra página: nada do que era conhecido está aqui
+                else return; // pouca coisa na tela para ter certeza: espera a próxima leitura
+            }
+        } else lost = false;
+
+        Set<Mark> used = new HashSet<Mark>();
+        List<Item> back = new ArrayList<Item>();
+        for (Page.Block b : blocks) read(b, used, back, now);
+        for (Item i : back) if (i.state == CUT && !hidden(i)) { // voltou para a tela: continua de onde parou
+            if (i.text.length() - i.at >= 3) i.state = QUEUED; else { i.state = DONE; i.ended = 0; }
+        }
+        if (strict) dropHidden(now); else trim();
+        forget(now);
+        next(now);
+    }
+
+    private int vote0(List<Page.Block> blocks) {
+        int n = 0;
+        for (Page.Block b : blocks) for (Page.Word w : b.ws) for (Mark m : marks)
+            if (w.key.length() >= 3 && m.key.equals(w.key) && Math.abs((m.x0 + m.x1) / 2 - (w.x0 + w.x1) / 2) < 16 && Math.abs(m.y - (w.y0 + w.y1) / 2) < 9) n++;
+        return n;
+    }
+
+    /** A palavra conhecida que está neste lugar. */
+    private Mark at(Page.Word w, float line, Set<Mark> used) {
+        Mark best = null;
+        float y = (w.y0 + w.y1) / 2, bs = 1e9f;
+        for (Mark m : marks) {
+            float dy = Math.abs(m.y - y);
+            if (dy > 0.6f * Math.max(line, m.line)) continue;
+            float over = Math.min(m.x1, w.x1) - Math.max(m.x0, w.x0), min = Math.max(1, Math.min(m.x1 - m.x0, w.x1 - w.x0));
+            if (over < 0.42f * min) continue;
+            float s = dy + (m.key.equals(w.key) ? 0 : 12) + (used.contains(m) ? 6 : 0) - 10 * over / min;
+            if (s < bs) { bs = s; best = m; }
+        }
+        return best;
+    }
+
+    private void read(Page.Block b, Set<Mark> used, List<Item> back, long now) {
+        int n = b.ws.size();
+        Mark[] hit = new Mark[n];
+        int known = 0;
+        for (int i = 0; i < n; i++) {
+            Page.Word w = b.ws.get(i);
+            Mark m = hit[i] = at(w, b.lineH, used);
+            if (m == null) continue;
+            used.add(m);
+            known++;
+            m.item.seen = now;
+            if (!back.contains(m.item)) back.add(m.item);
+        }
+        if (known == 0) { if (whole(b) && worth(b)) add(b, 0, n, null, now); return; }
+        if (known == n || !whole(b)) return;
+        // tudo o que já se conhecia ainda nem começou a ser falado: refaz com o balão completo
+        Item one = null;
+        boolean same = true;
+        for (Mark m : hit) if (m != null) { if (one == null) one = m.item; else if (one != m.item) same = false; }
+        if (same && worth(b) && (one.state == QUEUED || one.state == CUT) && one.at == 0) {
+            for (int k = marks.size() - 1; k >= 0; k--) if (marks.get(k).item == one) marks.remove(k);
+            items.remove(one);
+            back.remove(one);
+            add(b, 0, n, null, now);
+            return;
+        }
+        for (int s = 0; s < n; s++) {
+            if (hit[s] != null) continue;
+            int e = s;
+            while (e < n && hit[e] == null) e++;
+            int real = 0;
+            for (int i = s; i < e; i++) if (b.known.get(i)) real++;
+            Item prev = s > 0 ? hit[s - 1].item : null, after = e < n ? hit[e].item : null;
+            boolean tail = prev != null && hit[s - 1] == prev.last && (prev.state == SPEAKING || prev.state == QUEUED || (prev.state == DONE && now - prev.ended < JOIN));
+            if (real > 0 && tail) add(b, s, e, prev, now);                    // o fim do balão, que faltou antes
+            else if (e - s >= 3 && real * 2 >= e - s && worth(b)) add(b, s, e, null, now); // outro balão grudado neste
+            else for (int i = s; i < e; i++) mark(b, i, prev != null ? prev : after); // variação da leitura: só anota
+            s = e;
+        }
+    }
+
+    private Mark mark(Page.Block b, int i, Item owner) {
+        Page.Word w = b.ws.get(i);
+        Mark m = new Mark();
+        m.key = w.key; m.x0 = w.x0; m.x1 = w.x1; m.y = (w.y0 + w.y1) / 2; m.line = b.lineH; m.item = owner;
+        marks.add(m);
+        return m;
+    }
+
+    private Item add(Page.Block b, int s, int e, Item after, long now) {
+        Item i = new Item();
+        StringBuilder t = new StringBuilder();
+        i.y0 = 1e9f; i.y1 = -1e9f; i.line = b.lineH;
+        for (int k = s; k < e; k++) {
+            if (t.length() > 0) t.append(' ');
+            t.append(b.say.get(k));
+            i.last = mark(b, k, i);
+            i.y0 = Math.min(i.y0, b.ws.get(k).y0);
+            i.y1 = Math.max(i.y1, b.ws.get(k).y1);
+        }
+        i.text = Page.speakable(t.toString());
+        i.seen = now;
+        i.next = after != null;
+        items.add(i);
+        if (i.next && ahead != null && ahead != after) { // o próximo balão já estava na voz: a continuação vem antes dele
+            out.cancel(ahead.id);
+            ahead.state = QUEUED;
+            ahead = null;
+        }
+        return i;
+    }
+
+    private void forget(long now) {
+        for (Item i : items) if (!hidden(i)) i.seen = Math.max(i.seen, now);
+        List<Item> gone = new ArrayList<Item>();
+        for (Item i : items) if ((i.state == DONE || i.state == CUT) && now - i.seen > FORGET) gone.add(i);
+        for (int k = 0; k < items.size() - 150; k++) if (items.get(k).state >= DONE && !gone.contains(items.get(k))) gone.add(items.get(k));
+        if (gone.isEmpty()) return;
+        items.removeAll(gone);
+        List<Mark> keep = new ArrayList<Mark>();
+        for (Mark m : marks) if (!gone.contains(m.item)) keep.add(m);
+        marks = keep;
+    }
+
+    /** Modo "só palavras novas". */
+    synchronized void words(List<String> ws, long now) {
+        watchdog(now);
+        for (String w : ws) { Item i = new Item(); i.text = Page.speakable(w); i.word = true; i.seen = now; items.add(i); }
+        int q = 0;
+        for (int k = items.size() - 1; k >= 0; k--) { Item i = items.get(k); if (i.state == DONE) items.remove(k); else if (i.state == QUEUED && ++q > 8) items.remove(k); }
+        next(now);
+    }
+
+    // ---------- fila ----------
+    /** A continuação do balão atual vem primeiro; depois, o que está mais no alto da tela. */
+    private Item pick() {
+        Item best = null;
+        for (Item i : items) {
+            if (i.state != QUEUED) continue;
+            if (i.next) return i;
+            if (best == null || (!i.word && i.y0 < best.y0)) best = i;
+        }
+        return best;
     }
 
     private void next(long now) {
         if (held) return;
-        for (Item i : new ArrayList<Item>(items)) {
-            if (cur != null && ahead != null) return;
-            if (i.state != QUEUED) continue;
-            if (i.text.isEmpty()) { i.state = DONE; continue; }
+        while (cur == null || ahead == null) {
+            Item i = pick();
+            if (i == null) break;
+            String t = i.text.substring(Math.min(i.at, i.text.length())).trim();
+            if (t.isEmpty()) { i.state = DONE; i.ended = now; continue; }
+            i.from = i.text.length() - i.text.substring(i.at).replaceAll("^\\s+", "").length();
+            i.at = i.from;
+            i.id = ++seq;
             i.state = SPEAKING;
             i.started = now;
+            i.next = false;
             if (cur == null) cur = i; else ahead = i;
-            out.speak(i.id, i.text);
+            out.speak(i.id, t);
         }
         if (cur == null) out.idle();
     }
 
+    /** A voz chegou nesta posição do texto que recebeu. */
+    synchronized void progress(int id, int chars) {
+        if (cur == null || cur.id != id) return;
+        cur.at = Math.max(cur.at, Math.min(cur.text.length(), cur.from + chars));
+    }
+
     synchronized void done(int id, long now) {
-        if (ahead != null && ahead.id == id) { ahead.state = DONE; ahead = null; }
-        else if (cur != null && cur.id == id) { cur.state = DONE; advance(now); }
+        if (ahead != null && ahead.id == id) { finish(ahead, now); ahead = null; }
+        else if (cur != null && cur.id == id) { finish(cur, now); advance(now); }
         else return;
         next(now);
     }
+
+    private static void finish(Item i, long now) { i.state = DONE; i.at = i.text.length(); i.ended = now; }
 
     private void advance(long now) { cur = ahead; ahead = null; if (cur != null) cur.started = now; }
 
     /** Se a voz não avisar que terminou, segue em frente assim mesmo. */
     private void watchdog(long now) {
-        if (cur != null && now - cur.started > 9000 + cur.text.length() * 250L) { cur.state = DONE; advance(now); }
+        if (cur != null && now - cur.started > 9000 + cur.text.length() * 250L) { finish(cur, now); advance(now); }
     }
 
-    /** Cartão ou modo toque aberto: a leitura espera. */
+    /** Cartão ou modo toque aberto: a leitura espera e depois continua de onde parou. */
     synchronized void hold(boolean h, long now) {
         if (held == h) return;
         held = h;
@@ -222,7 +354,9 @@ final class Narrator {
     synchronized void reset() {
         boolean was = cur != null;
         items.clear();
+        marks.clear();
         cur = ahead = null;
+        lost = false;
         if (was) out.silence();
         out.idle();
     }
@@ -234,39 +368,9 @@ final class Narrator {
         return true;
     }
 
-    synchronized String speaking(int id) { return cur != null && cur.id == id ? cur.text : ahead != null && ahead.id == id ? ahead.text : null; }
-
-    /** O balão que está nesta posição: topo ou base batendo, e mesma coluna. */
-    private Item at(Page.Block b, Set<Item> taken) {
-        Item best = null;
-        float bs = 1e9f;
-        for (Item m : items) {
-            if (m.word || taken.contains(m)) continue;
-            float l = Math.max(m.line, b.lineH), dy = Math.min(Math.abs(m.y0 - b.y0), Math.abs(m.y1 - b.y1));
-            float over = Math.min(m.x1, b.x1) - Math.max(m.x0, b.x0), min = Math.min(m.x1 - m.x0, b.x1 - b.x0);
-            if (dy > 0.9f * l || over < 0.5f * min) continue;
-            if (dy > 0.4f * l && overlap(b.keys, m.key) == 0) continue;
-            if (dy < bs) { bs = dy; best = m; }
-        }
-        return best;
-    }
-
-    private Item similar(List<String> k, Set<Item> taken) {
-        Item best = null;
-        float bs = 0.68f;
-        for (Item m : items) {
-            if (m.word || m.key.size() < 2 || taken.contains(m)) continue;
-            int o = overlap(k, m.key);
-            float s = Math.max(o / (float) k.size(), m.key.size() >= 3 ? o / (float) m.key.size() : 0);
-            if (s > bs || (s == bs && best != null && m.seen > best.seen)) { bs = s; best = m; }
-        }
-        return best;
-    }
-
-    private static int overlap(List<String> a, List<String> b) {
-        List<String> r = new ArrayList<String>(b);
-        int n = 0;
-        for (String s : a) if (r.remove(s)) n++;
-        return n;
+    /** O texto exato que foi entregue à voz com este número. */
+    synchronized String speaking(int id) {
+        Item i = cur != null && cur.id == id ? cur : ahead != null && ahead.id == id ? ahead : null;
+        return i == null ? null : i.text.substring(i.from).trim();
     }
 }
