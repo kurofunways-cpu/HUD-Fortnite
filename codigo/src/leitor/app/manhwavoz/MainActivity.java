@@ -41,15 +41,13 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        visible = true;
-        AssistService.appVisible(true);
+        AssistService.front(true);
         refresh();
         App.me.voice().work(false); // tenta de novo se antes faltava Wi-Fi
     }
 
     @Override protected void onPause() {
-        visible = false;
-        AssistService.appVisible(false);
+        AssistService.front(false);
         super.onPause();
     }
 

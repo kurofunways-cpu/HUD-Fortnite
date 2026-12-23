@@ -127,8 +127,7 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
         if (STOP.equals(a)) { finish(null); return START_NOT_STICKY; }
         if (PAUSE.equals(a)) { onPause(); return START_NOT_STICKY; }
         if ("visible".equals(a) || "hidden".equals(a)) { // outra tela do Kuro está na frente: não ler
-            MainActivity.visible = "visible".equals(a);
-            appVisible(MainActivity.visible);
+            front("visible".equals(a));
             if (projection == null) stopSelf(startId);
             return START_NOT_STICKY;
         }
@@ -626,7 +625,19 @@ public class AssistService extends Service implements Overlay.Host, Ocr.Listener
     }
 
     /** Chamado pela tela principal quando ela aparece, some ou muda um ajuste. */
-    static void appVisible(final boolean v) {
+    private static final Handler FRONT = new Handler(android.os.Looper.getMainLooper());
+    private static final Runnable LEFT = new Runnable() { public void run() { MainActivity.visible = false; appVisible(false); } };
+
+    /** Ao sair do Kuro, espera a troca de tela terminar para não ler os textos do próprio app. */
+    static void front(boolean v) {
+        FRONT.removeCallbacks(LEFT);
+        if (!v) { FRONT.postDelayed(LEFT, 900); return; }
+        if (MainActivity.visible) return;
+        MainActivity.visible = true;
+        appVisible(true);
+    }
+
+    private static void appVisible(final boolean v) {
         final AssistService s = live;
         if (s == null) return;
         s.post(new Runnable() { public void run() {

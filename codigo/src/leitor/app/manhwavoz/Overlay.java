@@ -299,7 +299,8 @@ final class Overlay {
             k.setBackground(box(w.isNew ? HOTBG : CHIP, 13, w.isNew ? HOT : LINE));
             TextView a = label(w.key, 17, TEXT, true), b = label(w.e.say, 13, w.isNew ? 0xFFFFC08F : DIM, false);
             a.setSingleLine(true); b.setSingleLine(true);
-            k.addView(a);
+            // sem largura própria, a palavra seria cortada no tamanho da pronúncia
+            k.addView(a, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             bp.topMargin = dp(4);
             k.addView(b, bp);
