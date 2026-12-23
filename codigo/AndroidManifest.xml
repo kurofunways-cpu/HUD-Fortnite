@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.kuro" android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23"/>
+    <queries>
+        <package android:name="moe.shizuku.privileged.api"/>
+        <package android:name="io.github.kurofunways.lyrics"/>
+        <package android:name="io.github.kurofunways.orbit"/>
+        <package android:name="app.manhwavoz"/>
+        <package android:name="app.bolha"/>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
+    </queries>
+    <application android:name=".KuroApp" android:label="Kuro" android:icon="@mipmap/ic_launcher" android:theme="@style/Main" android:allowBackup="false" android:usesCleartextTraffic="false" android:hardwareAccelerated="true" android:extractNativeLibs="true">
+        <meta-data android:name="moe.shizuku.client.V3_SUPPORT" android:value="true"/>
+
+        <!-- Categorias -->
+        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <activity android:name=".LyricsActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"/>
+        <receiver android:name=".InstallReceiver" android:exported="false"/>
+
+        <!-- Ler manhwa -->
+        <activity android:name="app.manhwavoz.MainActivity" android:process=":leitor" android:exported="false" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"/>
+        <service android:name="app.manhwavoz.AssistService" android:process=":leitor" android:exported="false" android:foregroundServiceType="mediaProjection"/>
+
+        <!-- Abrir em janela -->
+        <activity android:name="app.bolha.MainActivity" android:process=":janela" android:exported="false" android:launchMode="singleTask" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"/>
+        <activity android:name="app.bolha.OpenActivity" android:process=":janela" android:exported="false" android:theme="@style/Clear" android:excludeFromRecents="true" android:noHistory="true" android:taskAffinity="" android:launchMode="singleInstance"/>
+        <service android:name="app.bolha.BubbleService" android:process=":janela" android:exported="false"/>
+        <service android:name="app.bolha.Revive" android:process=":janela" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <receiver android:name="app.bolha.BootReceiver" android:process=":janela" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
+
+        <!-- Apps abertos -->
+        <activity android:name="io.github.kurofunways.orbit.MainActivity" android:process=":apps" android:exported="false" android:launchMode="singleTask" android:theme="@style/Orbit"/>
+        <service android:name="io.github.kurofunways.orbit.OrbitService" android:process=":apps" android:exported="false"/>
+        <service android:name="io.github.kurofunways.orbit.Revive" android:process=":apps" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <receiver android:name="io.github.kurofunways.orbit.Startup" android:process=":apps" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
+        <provider android:name="rikka.shizuku.ShizukuProvider" android:process=":apps" android:authorities="app.kuro.shizuku" android:enabled="true" android:exported="true" android:multiprocess="false" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
+    </application>
+</manifest>

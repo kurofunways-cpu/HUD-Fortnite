@@ -1,0 +1,8 @@
+chave.jks
+senha.txt
+*.idsig
+build/
+node_modules/
+terceiros/
+*.apk
+!/Kuro.apk

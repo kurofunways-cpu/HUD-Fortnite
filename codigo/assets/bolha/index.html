@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Abrir em janela</title>
+<style>
+:root{--bg:#121317;--card:#1c1e25;--card2:#272932;--line:#343743;--tx:#f4f1ea;--dim:#a6a8b3;--hot:#2fc6b0;--hot2:#173a3a;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 Roboto,system-ui,sans-serif;padding:0 18px 40px}
+h1{font-size:24px;line-height:1.2;margin:0}h2{font-size:17px;margin:30px 0 10px;font-weight:600}p{margin:0}
+button,select,input{font:inherit;color:inherit}
+button{border:0;border-radius:12px;min-height:48px;padding:0 18px;background:var(--card2);font-weight:600;cursor:pointer}
+button:active{filter:brightness(1.2)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+header{padding:14px 0 16px;display:flex;align-items:center;gap:4px;margin-left:-12px}
+header h1{flex:1}
+#bk{background:none;min-height:48px;width:48px;padding:0;border-radius:24px;display:grid;place-items:center;flex:none}
+#st{font-size:14px;color:var(--dim)}#st.on{color:var(--hot)}
+.main{width:100%;min-height:58px;font-size:18px;border-radius:16px;background:var(--hot);color:#121317}.main.off{background:var(--card2);color:var(--tx)}
+.dim{color:var(--dim)}.small{font-size:14px}
+.card{background:var(--hot2);border-radius:16px;padding:16px;margin-top:14px}.card p+p,.card p+ol,.card ol+p{margin-top:10px}.card button{margin-top:12px;background:#24504f}
+ol{margin:0;padding-left:22px}li{margin:0 0 8px;padding-left:4px}
+.seg{display:flex;gap:8px}.seg button{flex:1;padding:0 6px;border:1px solid var(--line);background:var(--card);font-weight:500}.seg button[aria-pressed=true]{background:var(--hot2);border-color:var(--hot);font-weight:600}
+.set{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}.set>div{flex:1}
+.sw{appearance:none;width:52px;height:31px;border-radius:16px;background:var(--card2);border:1px solid var(--line);position:relative;flex:none;margin:0}
+.sw::after{content:"";position:absolute;width:23px;height:23px;border-radius:50%;background:var(--dim);left:3px;top:3px;transition:left .15s}.sw:checked{background:var(--hot);border-color:var(--hot)}.sw:checked::after{left:24px;background:#121317}
+input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
+select{width:100%;min-height:48px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px}
+.wide{width:100%}
+[hidden]{display:none!important}
+</style></head><body>
+<header><button id="bk" aria-label="Voltar para as categorias"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button><h1>Abrir em janela</h1><span id="st">Desativado</span></header>
+<button class="main" id="go">Ativar</button>
+
+<div class="card" id="ov" hidden>
+  <p><b>Falta uma permissão</b></p>
+  <p>A bola precisa aparecer por cima dos outros apps. Toque em Permitir, ache o Kuro na lista e ligue a chave.</p>
+  <button id="ovb">Permitir</button>
+  <div id="restr" style="margin-top:16px"><p class="small">A chave está bloqueada? Abra as informações do app, toque nos três pontinhos (⋮) no canto de cima e escolha “Permitir configurações restritas”. Depois toque em Permitir de novo.</p>
+  <button id="info">Abrir informações do app</button></div>
+</div>
+
+<div class="card" id="fr" hidden>
+  <p><b>Falta ligar as janelas no Android</b></p>
+  <p>Neste celular os apps ainda abririam em tela cheia. É preciso ligar uma opção do Android, uma vez só:</p>
+  <ol>
+    <li>Em Sobre o telefone, toque 7 vezes em “Número da versão”.</li>
+    <li>Nas opções do desenvolvedor, ligue “Ativar janelas de forma livre” e “Forçar atividades a serem redimensionáveis”.</li>
+    <li>Reinicie o celular.</li>
+  </ol>
+  <button id="ab">Sobre o telefone</button> <button id="dev">Opções do desenvolvedor</button>
+</div>
+
+<div class="card" id="bt" hidden>
+  <p><b>Para a bola não fechar sozinha</b></p>
+  <p>A economia de bateria pode encerrar o Kuro depois de um tempo. Toque em Permitir e aceite.</p>
+  <button id="btb">Permitir</button>
+</div>
+
+<div class="card" id="cr" hidden><p>Algo deu errado da última vez. Copie o relatório e cole na conversa com o Claude.</p><button class="rep">Copiar relatório</button></div>
+
+<h2>Como usar</h2>
+<ol>
+  <li>Toque na bola e escolha um app: ele abre numa janela pequena.</li>
+  <li>Segure um app da lista para fixar no topo.</li>
+  <li>Arraste a bola para mudar de lugar, ou até o ✕ embaixo para desativar.</li>
+</ol>
+
+<h2>Tamanho da janela</h2>
+<div class="seg" id="size"><button data-v="0">Pequena</button><button data-v="1">Média</button><button data-v="2">Grande</button></div>
+<button class="wide" id="tst" style="margin-top:10px">Testar com o app Configurações</button>
+
+<h2>Bola</h2>
+<label for="ball">Tamanho da bola</label><input type="range" id="ball" min="42" max="76" step="2">
+<div class="set"><div><label for="boot">Ligar junto com o celular</label></div><input class="sw" type="checkbox" id="boot"></div>
+
+<h2>O app abre em tela cheia?</h2>
+<p class="dim small" id="tip"></p>
+<label for="mode" class="small" style="display:block;margin:12px 0 6px">Tipo de janela</label>
+<select id="mode"><option value="auto">Automático</option><option value="android">Android, Samsung e Motorola</option><option value="xiaomi">Xiaomi, Redmi e POCO</option><option value="oppo">OPPO, OnePlus e realme</option><option value="nothing">Nothing</option><option value="split">Dividir a tela</option></select>
+<button class="wide rep" style="margin-top:10px">Copiar relatório</button>
+<p class="dim small" id="ex" style="margin-top:14px" hidden></p>
+
+<script>
+var $=function(i){return document.getElementById(i)},S={};
+function refresh(){
+  S=JSON.parse(App.state());
+  $('st').textContent=S.on?'Ativado':'Desativado';$('st').className=S.on?'on':'';
+  $('go').textContent=S.on?'Desativar':'Ativar';$('go').className='main'+(S.on?' off':'');
+  $('ov').hidden=S.overlay;$('restr').hidden=S.sdk<33;$('fr').hidden=S.ready;$('cr').hidden=!S.crash;$('bt').hidden=S.free||!S.overlay;$('ex').hidden=!S.exit;$('ex').textContent='Último fechamento: '+S.exit+'.';
+  [].forEach.call($('size').children,function(b){b.setAttribute('aria-pressed',+b.dataset.v==S.size)});
+  $('ball').value=S.ball;$('boot').checked=S.boot;$('mode').value=S.chosen;
+  $('tip').textContent=S.mode=='xiaomi'?'Nas informações do app, em Outras permissões, ligue “Abrir janelas pop-up durante a execução em segundo plano”. Se não resolver, teste outro tipo abaixo.':
+    S.samsung?'Em Configurações > Recursos avançados > Labs, ligue “Multijanela para todos os apps”. Se não resolver, teste outro tipo abaixo.':
+    'Alguns apps não aceitam janela pequena. Se nenhum abrir, teste outro tipo abaixo e toque em Testar.';
+}
+$('bk').onclick=function(){App.back()};
+$('go').onclick=function(){S.on?App.stop():App.start();setTimeout(refresh,400)};
+$('ovb').onclick=function(){App.askOverlay()};$('btb').onclick=function(){App.askBattery()};$('info').onclick=function(){App.appInfo()};$('dev').onclick=function(){App.developer()};$('ab').onclick=function(){App.about()};$('tst').onclick=function(){App.test()};
+[].forEach.call(document.querySelectorAll('.rep'),function(b){b.onclick=function(){App.copyReport()}});
+[].forEach.call($('size').children,function(b){b.onclick=function(){App.setInt('size',+b.dataset.v);refresh()}});
+$('ball').oninput=function(){App.setInt('ball',+this.value)};$('boot').onchange=function(){App.setBool('boot',this.checked)};
+$('mode').onchange=function(){App.setMode(this.value);refresh()};
+refresh();
+</script></body></html>

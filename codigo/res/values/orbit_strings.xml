@@ -1,0 +1,17 @@
+<resources>
+    <string name="open_failed">O Android não abriu essa tela.</string>
+    <string name="stopping">Parando %1$s…</string>
+    <string name="stopped">%1$s parou.</string>
+    <string name="stop_failed">Parada não confirmada. Confira os ajustes.</string>
+    <plurals name="app_count">
+        <item quantity="one">%1$d app  ·  %2$s</item>
+        <item quantity="other">%1$d apps  ·  %2$s</item>
+    </plurals>
+    <string name="no_process">%1$s está sem processo.</string>
+    <string name="still_present">O processo ainda está na memória.</string>
+    <string name="restart_limit">%1$s voltou após 3 tentativas. Confira os ajustes do app.</string>
+    <plurals name="watching">
+        <item quantity="one">%1$d app monitorado · Liberar</item>
+        <item quantity="other">%1$d apps monitorados · Liberar todos</item>
+    </plurals>
+</resources>

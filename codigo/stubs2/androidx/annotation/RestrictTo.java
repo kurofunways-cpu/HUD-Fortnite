@@ -1,0 +1,1 @@
+package androidx.annotation; import java.lang.annotation.*; @Retention(RetentionPolicy.SOURCE) public @interface RestrictTo { Scope[] value(); enum Scope { LIBRARY, LIBRARY_GROUP, LIBRARY_GROUP_PREFIX, SUBCLASSES } }

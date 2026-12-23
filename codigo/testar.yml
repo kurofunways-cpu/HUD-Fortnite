@@ -1,0 +1,43 @@
+name: Kuro • teste no Android
+on:
+  push:
+    branches: [kuro]
+permissions:
+  contents: read
+jobs:
+  emulador:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir o APK publicado
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          test "$(python3 -c 'import json;print(json.load(open("versao.json"))["sha256"])')" = "$(sha256sum Kuro.apk | cut -d' ' -f1)"
+          "$sdk/apksigner" verify --verbose --print-certs Kuro.apk | grep -E "Verifies|SHA-256"
+          "$sdk/zipalign" -c 4 Kuro.apk
+          if find . -name '*.jks' -o -name 'senha.txt' | grep .; then exit 1; fi
+      - name: Preparar cópia para o emulador
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          # O emulador é x86: sai o leitor nativo ARM e entra o leitor reserva. O resto é idêntico.
+          cp Kuro.apk "$RUNNER_TEMP/sem.apk"
+          zip -q -d "$RUNNER_TEMP/sem.apk" 'lib/*' 'META-INF/*' || true
+          "$sdk/zipalign" -f -p 4 "$RUNNER_TEMP/sem.apk" "$RUNNER_TEMP/kuro.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -storepass teste123 -keypass teste123 -alias t -keyalg RSA -validity 30 -dname CN=teste
+          "$sdk/apksigner" sign --ks "$RUNNER_TEMP/t.jks" --ks-pass pass:teste123 "$RUNNER_TEMP/kuro.apk"
+          pip install -q pillow
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Usar o app no Android 15
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          disable-animations: true
+          script: python3 codigo/test/emulador.py "$RUNNER_TEMP/kuro.apk"
