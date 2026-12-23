@@ -152,7 +152,7 @@ def main(apk):
     tap("Ativar", exact=True)
     time.sleep(3)
     photo("pedido")
-    tap(["Start", "Next", "Começar", "Share screen"], 15)
+    tap(["Start", "Next", "Começar"], 15, True)
     result("ativa Ler manhwa", wait(lambda: on("leitor"), 25) is not None)
 
     home()
@@ -165,6 +165,16 @@ def main(apk):
     sh("input keyevent KEYCODE_HOME")
     time.sleep(4)
     photo("bolas")
+    # As bolas de cada processo não podem nascer uma sobre a outra.
+    balls = []
+    for w in re.split(r"\n\s*Window #", sh("dumpsys window windows")):
+        f = re.search(r" frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", w)
+        if P in w and "APPLICATION_OVERLAY" in w and "isVisible=true" in w and f:
+            x, y, x2, y2 = map(int, f.groups())
+            if x2 - x < 300 and y2 - y < 300:
+                balls.append((y, y2))
+    balls.sort()
+    result("três bolas separadas", len(balls) == 3 and all(a[1] <= b[0] for a, b in zip(balls, balls[1:])), balls)
     print("Memória (KB):", {k or "início": (re.search(r"TOTAL(?: PSS)?:?\s+(\d+)", sh(f"dumpsys meminfo {pid(k)}")) or [0, "?"])[1] for k in ("", "leitor", "janela", "apps") if pid(k)}, flush=True)
 
     # Uma categoria cai: as outras duas não podem ser afetadas.

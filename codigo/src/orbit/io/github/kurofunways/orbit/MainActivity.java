@@ -211,11 +211,13 @@ public final class MainActivity extends Activity {
         hero.setBackground(u.shape(0xff19192c, 24));
         hero.setClipToOutline(true);
         hero.addView(u.sky(), FILL, u.dp(106));
-        hero.addView(u.text("Bola dos apps abertos", 20, WHITE, true));
+        TextView title = u.text("Bola dos apps abertos", 20, WHITE, true);
+        title.setGravity(Gravity.CENTER);
+        hero.addView(title);
         u.gap(hero, 6);
         TextView desc = u.text(active ? (usage && prefs.getBoolean("clock", true)
-                ? "A bolha mostra o tempo na tela. Toque para ver os apps."
-                : "Arraste a bolha para mover. Toque para ver os apps.")
+                ? "A bola mostra o tempo na tela. Toque para ver os apps."
+                : "Arraste a bola para mover. Toque para ver os apps.")
                 : "Controle seus apps sem sair da tela atual.", 14, MUTED, false);
         desc.setGravity(Gravity.CENTER);
         u.pad(desc, 16, 0);
@@ -232,11 +234,11 @@ public final class MainActivity extends Activity {
         u.gap(page, 10);
         LinearLayout list = u.column();
         list.setBackground(u.shape(CARD, 20));
-        item(list, "Sobre outros apps", "Mantém a bolha visível", draw ? "Permitido" : "Permitir  ›",
+        item(list, "Sobre outros apps", "Mantém a bola visível", draw ? "Permitido" : "Permitir  ›",
                 draw, v -> permission(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
         u.line(list);
         boolean free = unrestricted();
-        item(list, "Ficar sempre aberto", "Evita que a economia de bateria feche a bolha", free ? "Permitido" : "Permitir  ›",
+        item(list, "Ficar sempre aberto", "Evita que a economia de bateria feche a bola", free ? "Permitido" : "Permitir  ›",
                 free, v -> {
                     if (free) open(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
                     else battery();
@@ -261,12 +263,12 @@ public final class MainActivity extends Activity {
                     }
                 });
         u.line(list);
-        timingOption(list, "clock", "Tempo na bolha", "Duração da sessão atual");
+        timingOption(list, "clock", "Tempo na bola", "Duração da sessão atual");
         u.line(list);
         timingOption(list, "reminders", "Avisos de tempo", "A cada 20 minutos de uso");
         u.line(list);
         boolean boot = prefs.getBoolean("boot", true);
-        item(list, "Iniciar com o celular", "Restaura a bolha se estava ativa", boot ? "Ativado" : "Desativado",
+        item(list, "Iniciar com o celular", "Restaura a bola se estava ativa", boot ? "Ativado" : "Desativado",
                 boot, v -> { prefs.edit().putBoolean("boot", !boot).apply(); render(); });
         page.addView(list, FILL, WRAP);
         u.gap(page, 15);

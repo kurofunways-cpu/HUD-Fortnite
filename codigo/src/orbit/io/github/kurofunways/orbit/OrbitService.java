@@ -167,7 +167,7 @@ public final class OrbitService extends Service {
     private void makeBubble() {
         size = u.dp(54);
         right = prefs.getBoolean("right", true);
-        fraction = prefs.getFloat("height", .4f);
+        fraction = prefs.getFloat("height", .62f);
         bubble = new FrameLayout(this);
         bubble.setContentDescription("Kuro: ver os apps abertos");
         ImageView symbol = new ImageView(this);

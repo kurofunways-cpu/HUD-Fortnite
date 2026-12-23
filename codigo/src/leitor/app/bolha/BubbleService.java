@@ -172,7 +172,7 @@ public class BubbleService extends Service {
         ballLp.gravity = Gravity.TOP | Gravity.LEFT;
         DisplayMetrics m = screen();
         ballLp.x = cfg().getBoolean("right", true) ? m.widthPixels - s - dp(6) : dp(6);
-        ballLp.y = Math.round(cfg().getFloat("y", 0.35f) * m.heightPixels);
+        ballLp.y = Math.round(cfg().getFloat("y", 0.47f) * m.heightPixels);
         clamp();
         ball.setOnTouchListener(new Drag());
         wm.addView(ball, ballLp);
@@ -502,7 +502,7 @@ public class BubbleService extends Service {
         closePanel();
         DisplayMetrics m = screen();
         ballLp.x = cfg().getBoolean("right", true) ? m.widthPixels - ballLp.width - dp(6) : dp(6);
-        ballLp.y = Math.round(cfg().getFloat("y", 0.35f) * m.heightPixels);
+        ballLp.y = Math.round(cfg().getFloat("y", 0.47f) * m.heightPixels);
         clamp();
         moveBall();
     }

@@ -71,7 +71,7 @@ input[type=range]{width:100%;accent-color:var(--hot);height:36px;margin:0}
   <ol>
     <li>Toque em Ativar, depois em Começar na janela do Android e abra o seu manhwa.</li>
     <li>Role a página normalmente. Ele lê os balões em voz alta sozinho e mostra na barra como se fala cada palavra.</li>
-    <li>Para repetir uma palavra, toque nela na barra. Para escolher direto no balão, toque na bolha <b style="color:var(--hot)">Aa</b>.</li>
+    <li>Para repetir uma palavra, toque nela na barra. Para escolher direto no balão, toque na bola <b style="color:var(--hot)">Aa</b>.</li>
     <li>Ao sair do manhwa, pause ou desative: ele lê qualquer texto em inglês que estiver na tela.</li>
   </ol>
 
@@ -128,7 +128,7 @@ function refresh(){
   S=JSON.parse(App.state());
   $('st').textContent=S.on?(S.paused?'Em pausa':'Ativado'):'Desativado';$('st').className=S.on&&!S.paused?'on':'';
   $('go').textContent=S.on?'Desativar':'Ativar';$('go').className='main'+(S.on?' off':'');
-  $('hint').textContent=S.on?'Agora abra o manhwa em inglês. A barra e a bolha aparecem por cima dele.':'O Android vai pedir para compartilhar a tela. Se ele perguntar, escolha “Tela inteira”.';
+  $('hint').textContent=S.on?'Agora abra o manhwa em inglês. A barra e a bola aparecem por cima dele.':'O Android vai pedir para compartilhar a tela. Se ele perguntar, escolha “Tela inteira”.';
   $('ov').hidden=S.overlay;$('restr').hidden=S.sdk<33;
   $('err').hidden=!S.error||S.on;$('errt').textContent=S.error||'';
   $('vo').hidden=S.vstate==1;$('vob').hidden=!(S.vstate==2||S.vstate==4);$('vtrack').hidden=S.vstate!=3;
