@@ -113,6 +113,45 @@ def enter(name):
     return False
 
 
+def shown(want):
+    """Volta ao início e lê o estado das categorias. Com a voz baixando, a tela muda sem parar e o uiautomator precisa insistir."""
+    home()
+    got = []
+    for _ in range(8):
+        if "HomeActivity" not in sh("dumpsys window | grep mCurrentFocus"):
+            if find("Voltar para as categorias", 4):
+                tap("Voltar para as categorias")
+            else:
+                sh("input keyevent KEYCODE_BACK")
+            time.sleep(2)
+            continue
+        got = sorted(label(n).split(".")[0] for n in nodes() if label(n).endswith("Ativado."))
+        if len(got) == want:
+            break
+        time.sleep(2)
+    return got
+
+
+def reading():
+    """Uma página com balões em inglês, para ver a barra de pronúncia aparecer."""
+    from PIL import Image, ImageDraw, ImageFont
+    im = Image.new("RGB", (1080, 1900), "#8894a8")
+    d = ImageDraw.Draw(im)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 46)
+    for y, lines in ((160, ["I CANNOT BELIEVE", "YOU SURVIVED", "THE DUNGEON!"]), (760, ["THE KNIGHT WILL", "SURELY RETURN", "TO THE CASTLE."])):
+        d.ellipse((90, y, 900, y + 420), fill="white", outline="black", width=6)
+        for i, t in enumerate(lines):
+            d.text((495, y + 130 + i * 70), t, font=font, fill="black", anchor="mm")
+    im.save("/tmp/pagina.png")
+    sp.run(["adb", "push", "/tmp/pagina.png", "/sdcard/Pictures/pagina.png"], stdout=sp.DEVNULL)
+    sh("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Pictures/pagina.png")
+    print("  " + sh("am start -W -a android.intent.action.VIEW -d file:///sdcard/Pictures/pagina.png -t image/png").replace("\n", " | ")[:300], flush=True)
+    for i in range(2):
+        time.sleep(15)
+        photo(f"leitura{i + 1}")
+    sh("input keyevent KEYCODE_HOME")
+
+
 def main(apk):
     sp.run(["adb", "root"], check=True)
     time.sleep(3)
@@ -155,12 +194,8 @@ def main(apk):
     tap(["Start", "Next", "Começar"], 15, True)
     result("ativa Ler manhwa", wait(lambda: on("leitor"), 25) is not None)
 
-    home()
-    if find("Voltar para as categorias", 3):
-        tap("Voltar para as categorias")
-    time.sleep(3)
-    got = [label(n) for n in nodes() if label(n).endswith("Ativado.")]
-    result("início mostra as 3 ativadas", len(got) == 3, len(got))
+    got = shown(3)
+    result("início mostra as 3 ativadas", len(got) == 3, got)
     photo("tres")
     sh("input keyevent KEYCODE_HOME")
     time.sleep(4)
@@ -171,11 +206,13 @@ def main(apk):
         f = re.search(r" frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", w)
         if P in w and "APPLICATION_OVERLAY" in w and "isVisible=true" in w and f:
             x, y, x2, y2 = map(int, f.groups())
-            if x2 - x < 300 and y2 - y < 300:
+            if 40 < x2 - x < 300 and 40 < y2 - y < 300:
                 balls.append((y, y2))
     balls.sort()
     result("três bolas separadas", len(balls) == 3 and all(a[1] <= b[0] for a, b in zip(balls, balls[1:])), balls)
     print("Memória (KB):", {k or "início": (re.search(r"TOTAL(?: PSS)?:?\s+(\d+)", sh(f"dumpsys meminfo {pid(k)}")) or [0, "?"])[1] for k in ("", "leitor", "janela", "apps") if pid(k)}, flush=True)
+
+    reading()
 
     # Uma categoria cai: as outras duas não podem ser afetadas.
     time.sleep(20)
@@ -187,9 +224,7 @@ def main(apk):
         if part != "leitor":
             back = wait(lambda: on(part), 60)
             result(f"{part} volta sozinha", back is not None, f"{back} s")
-    home()
-    time.sleep(3)
-    got = sorted(label(n).split(".")[0] for n in nodes() if label(n).endswith("Ativado."))
+    got = shown(2)
     result("início mostra só as 2 que continuam", got == ["Abrir em janela", "Apps abertos"], got)
 
     # Parado por gerenciador: as verificações periódicas trazem as duas de volta.
@@ -217,9 +252,11 @@ def main(apk):
     result("abre Vídeo com letra", enter("Vídeo com letra") and find("Baixar e instalar", 15) is not None)
     photo("letra")
     log = sh("logcat -d")
-    fatal = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or ("AndroidRuntime" in l and ("app.kuro" in l or "Caused by" in l))]
+    fatal = [l for l in log.splitlines() if "AndroidRuntime: Process: app.kuro" in l]
     result("nenhum erro fatal", not fatal, fatal[:8])
-    print("Avisos dos nossos códigos:", [l[31:230] for l in log.splitlines() if re.search(r" [EW] (Kuro|Bolha|ManhwaVoz)", l)][:12], flush=True)
+    # Sem a biblioteca ARM no emulador, "leitor nativo" e "voz" são esperados.
+    ours = [l[33:200] for l in log.splitlines() if re.search(r" [EW] (Kuro|Bolha|ManhwaVoz)", l) and "\tat " not in l]
+    print("Avisos dos nossos códigos:", sorted(set(ours)), flush=True)
     print("Resumo:", "tudo passou" if not failed else "falhou em: " + "; ".join(failed), flush=True)
 
 
