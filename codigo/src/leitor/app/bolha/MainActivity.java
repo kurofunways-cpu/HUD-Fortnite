@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
                 return new JSONObject().put("on", BubbleService.live != null).put("overlay", Settings.canDrawOverlays(MainActivity.this)).put("sdk", Build.VERSION.SDK_INT)
                         .put("maker", Build.MANUFACTURER).put("samsung", Win.brand().contains("samsung")).put("chosen", chosen).put("mode", mode).put("ready", Win.ready(MainActivity.this, mode))
                         .put("size", App.me.cfg().getInt("size", 1)).put("ball", App.me.cfg().getInt("ball", 56)).put("boot", App.me.cfg().getBoolean("boot", false))
+                        .put("usage", Keep.usage(MainActivity.this)).put("full", new org.json.JSONArray(new java.util.TreeSet<String>(App.me.cfg().getStringSet("cheia", new java.util.HashSet<String>()))))
                         .put("free", free()).put("exit", LastExit.describe(MainActivity.this))
                         .put("crash", App.me.logFile().exists()).toString();
             } catch (Exception e) { App.me.log("estado", e); return "{}"; }
@@ -87,6 +88,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void back() { runOnUiThread(new Runnable() { public void run() { app.kuro.Hub.home(MainActivity.this); } }); }
         @JavascriptInterface public void start() { runOnUiThread(new Runnable() { public void run() { begin(); } }); }
         @JavascriptInterface public void stop() { BubbleService.off(MainActivity.this); }
+        @JavascriptInterface public void askUsage() { runOnUiThread(new Runnable() { public void run() {
+            try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+            catch (Exception e) { go(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+        } }); }
         @JavascriptInterface public void askBattery() { runOnUiThread(new Runnable() { public void run() { battery(); } }); }
         @JavascriptInterface public void askOverlay() { runOnUiThread(new Runnable() { public void run() { overlay(); } }); }
         @JavascriptInterface public void appInfo() { go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
@@ -102,13 +107,13 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(Settings.ACTION_SETTINGS);
                 android.content.ComponentName n = i.resolveActivity(getPackageManager());
                 String pkg = n == null ? "com.android.settings" : n.getPackageName();
-                BubbleService.open(MainActivity.this, pkg);
+                BubbleService.open(MainActivity.this, pkg, "Configurações");
             } });
         }
 
         @JavascriptInterface public void copyReport() {
             runOnUiThread(new Runnable() { public void run() {
-                String t = "Kuro, abrir em janela | " + App.device() + " | modo " + App.me.cfg().getString("mode", Win.AUTO) + " > " + Win.mode(App.me.cfg().getString("mode", Win.AUTO)) + " | janela livre " + Win.ready(MainActivity.this, Win.ANDROID) + " | bateria " + (free() ? "livre" : "limitada") + " | último fechamento " + LastExit.describe(MainActivity.this) + "\n";
+                String t = "Kuro, abrir em janela | " + App.device() + " | modo " + App.me.cfg().getString("mode", Win.AUTO) + " > " + Win.mode(App.me.cfg().getString("mode", Win.AUTO)) + " | janela livre " + Win.ready(MainActivity.this, Win.ANDROID) + " | bateria " + (free() ? "livre" : "limitada") + " | último fechamento " + LastExit.describe(MainActivity.this) + " | uso " + Keep.usage(MainActivity.this) + "\n" + App.me.cfg().getString("aberturas", "") + "\n";
                 try {
                     if (App.me.logFile().exists()) {
                         java.io.FileInputStream in = new java.io.FileInputStream(App.me.logFile());

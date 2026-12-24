@@ -81,9 +81,10 @@ final class Win {
     }
 
     /** Abre. c precisa ser uma tela (Activity) no caso da Xiaomi. */
-    static void open(Context c, String pkg, String mode, int[] b) {
+    static void open(Context c, String pkg, String mode, int[] b, boolean copy) {
         Intent i = target(c, pkg);
         if (i == null) throw new IllegalArgumentException("sem tela inicial: " + pkg);
+        if (copy) i.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
         if (SPLIT.equals(mode)) i.addFlags(0x00001000); // FLAG_ACTIVITY_LAUNCH_ADJACENT
         c.startActivity(i, options(c, pkg, mode, b));
     }

@@ -3,8 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"; D=${1:-/home/claude/kuro-pub}; NEWS=$2
 mkdir -p $D/codigo $D/.github/workflows
-rsync -a --delete --exclude chave.jks --exclude senha.txt --exclude build --exclude terceiros --exclude node_modules --exclude '*.apk' --exclude '*.idsig' --exclude 'test/out*' --exclude 'test/*.png' ./ $D/codigo/
-cp Kuro.apk $D/Kuro.apk; cp README.md $D/README.md; cp testar.yml $D/.github/workflows/testar.yml
+rsync -a --delete --exclude chave.jks --exclude senha.txt --exclude build --exclude terceiros --exclude node_modules --include '/test/cobaias/apk/*.apk' --exclude '*.apk' --exclude '*.idsig' --exclude 'test/out*' --exclude 'test/*.png' ./ $D/codigo/
+cp Kuro.apk $D/Kuro.apk; cp README.md $D/README.md; cp testar.yml testar-janela.yml $D/.github/workflows/
 printf 'chave.jks\nsenha.txt\n*.idsig\n' > $D/.gitignore
 python3 - "$D" "$NEWS" <<'P'
 import sys,json,hashlib,re

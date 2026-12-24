@@ -462,22 +462,16 @@ public class BubbleService extends Service {
 
     private void launch(Apps.Item a) {
         closePanel();
-        open(this, a.pkg);
+        open(this, a.pkg, a.name);
     }
 
-    static void open(Context c, String pkg) {
+    static void open(Context c, String pkg, String name) {
         SharedPreferences s = App.me.cfg();
         String mode = Win.mode(s.getString("mode", Win.AUTO));
         DisplayMetrics m = new DisplayMetrics();
         ((WindowManager) c.getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealMetrics(m);
         int[] b = Win.bounds(m.widthPixels, m.heightPixels, s.getInt("size", 1));
-        try {
-            if (Win.XIAOMI.equals(mode)) c.startActivity(new Intent(c, OpenActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION).putExtra("pkg", pkg).putExtra("mode", mode).putExtra("b", b));
-            else Win.open(c, pkg, mode, b);
-        } catch (Exception e) {
-            App.me.log("abrir " + pkg + " (" + mode + ")", e);
-            Toast.makeText(c, "Não consegui abrir esse app em janela.", Toast.LENGTH_SHORT).show();
-        }
+        Keep.open(c, pkg, name, mode, b);
     }
 
     /** Tamanho da bola mudou nos ajustes. */

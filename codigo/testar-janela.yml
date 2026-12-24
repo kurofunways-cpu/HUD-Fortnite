@@ -1,0 +1,48 @@
+name: Kuro • abrir em janela
+on:
+  push:
+    branches: [kuro]
+    paths: [Kuro.apk, codigo/test/janela.py, 'codigo/test/cobaias/**', .github/workflows/testar-janela.yml]
+permissions:
+  contents: read
+jobs:
+  janela:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [33, 35]
+        caso: ['nova', 'nova sem-uso', 'antiga relatorio']
+    steps:
+      - uses: actions/checkout@v4
+      - if: startsWith(matrix.caso, 'antiga')
+        uses: actions/checkout@v4
+        with:
+          ref: 878ac6c11724dbf0f039e278dfc0adcd80dacf4e
+          path: antiga
+      - name: Preparar cópia para o emulador
+        env:
+          CASO: ${{ matrix.caso }}
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          case "$CASO" in antiga*) cp antiga/Kuro.apk "$RUNNER_TEMP/a.apk";; *) cp Kuro.apk "$RUNNER_TEMP/a.apk";; esac
+          zip -q -d "$RUNNER_TEMP/a.apk" 'lib/*' 'META-INF/*' || true
+          "$sdk/zipalign" -f -p 4 "$RUNNER_TEMP/a.apk" "$RUNNER_TEMP/kuro.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -storepass teste123 -keypass teste123 -alias t -keyalg RSA -validity 30 -dname CN=teste
+          "$sdk/apksigner" sign --ks "$RUNNER_TEMP/t.jks" --ks-pass pass:teste123 "$RUNNER_TEMP/kuro.apk"
+          pip install -q pillow
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: python3 codigo/test/janela.py "$RUNNER_TEMP/kuro.apk" ${{ matrix.caso }}

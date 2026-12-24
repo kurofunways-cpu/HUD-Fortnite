@@ -50,6 +50,19 @@ select{width:100%;min-height:48px;background:var(--card);border:1px solid var(--
   <button id="ab">Sobre o telefone</button> <button id="dev">Opções do desenvolvedor</button>
 </div>
 
+<div class="card" id="us" hidden>
+  <p><b>Para acertar a janela sozinho</b></p>
+  <p>Com o acesso ao uso, o Kuro percebe quando um app abriu em tela cheia e pede a janela de novo sem você tocar outra vez. Toque em Permitir, ache o Kuro e ligue a chave.</p>
+  <button id="usb">Permitir</button>
+</div>
+
+<div class="card" id="fu" hidden>
+  <p><b>Só abriram em tela cheia</b></p>
+  <p id="ful"></p>
+  <p>O Kuro tentou 5 vezes. Nas opções do desenvolvedor, ligue “Forçar atividades a serem redimensionáveis”, reinicie o celular e tente de novo.</p>
+  <button id="fub">Opções do desenvolvedor</button>
+</div>
+
 <div class="card" id="bt" hidden>
   <p><b>Para a bola não fechar sozinha</b></p>
   <p>A economia de bateria pode encerrar o Kuro depois de um tempo. Toque em Permitir e aceite.</p>
@@ -86,7 +99,7 @@ function refresh(){
   S=JSON.parse(App.state());
   $('st').textContent=S.on?'Ativado':'Desativado';$('st').className=S.on?'on':'';
   $('go').textContent=S.on?'Desativar':'Ativar';$('go').className='main'+(S.on?' off':'');
-  $('ov').hidden=S.overlay;$('restr').hidden=S.sdk<33;$('fr').hidden=S.ready;$('cr').hidden=!S.crash;$('bt').hidden=S.free||!S.overlay;$('ex').hidden=!S.exit;$('ex').textContent='Último fechamento: '+S.exit+'.';
+  $('ov').hidden=S.overlay;$('restr').hidden=S.sdk<33;$('fr').hidden=S.ready;$('cr').hidden=!S.crash;$('bt').hidden=S.free||!S.overlay;$('us').hidden=S.usage||!S.overlay;$('fu').hidden=!S.full.length;$('ful').textContent=S.full.join(', ')+'.';$('ex').hidden=!S.exit;$('ex').textContent='Último fechamento: '+S.exit+'.';
   [].forEach.call($('size').children,function(b){b.setAttribute('aria-pressed',+b.dataset.v==S.size)});
   $('ball').value=S.ball;$('boot').checked=S.boot;$('mode').value=S.chosen;
   $('tip').textContent=S.mode=='xiaomi'?'Nas informações do app, em Outras permissões, ligue “Abrir janelas pop-up durante a execução em segundo plano”. Se não resolver, teste outro tipo abaixo.':
@@ -95,7 +108,7 @@ function refresh(){
 }
 $('bk').onclick=function(){App.back()};
 $('go').onclick=function(){S.on?App.stop():App.start();setTimeout(refresh,400)};
-$('ovb').onclick=function(){App.askOverlay()};$('btb').onclick=function(){App.askBattery()};$('info').onclick=function(){App.appInfo()};$('dev').onclick=function(){App.developer()};$('ab').onclick=function(){App.about()};$('tst').onclick=function(){App.test()};
+$('ovb').onclick=function(){App.askOverlay()};$('btb').onclick=function(){App.askBattery()};$('usb').onclick=function(){App.askUsage()};$('fub').onclick=function(){App.developer()};$('info').onclick=function(){App.appInfo()};$('dev').onclick=function(){App.developer()};$('ab').onclick=function(){App.about()};$('tst').onclick=function(){App.test()};
 [].forEach.call(document.querySelectorAll('.rep'),function(b){b.onclick=function(){App.copyReport()}});
 [].forEach.call($('size').children,function(b){b.onclick=function(){App.setInt('size',+b.dataset.v);refresh()}});
 $('ball').oninput=function(){App.setInt('ball',+this.value)};$('boot').onchange=function(){App.setBool('boot',this.checked)};

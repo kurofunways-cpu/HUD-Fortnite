@@ -8,7 +8,7 @@ d = {l.split("|")[0]: l.rstrip("\n").split("|") for l in open(A + "/data/words.t
 ws = [dict(w=w, say=d[w][3], ipa=d[w][2], t=d[w][4], n=2, k=False, c="") for w in ("knowledge", "frightening", "throne")]
 mock = "window.ST=%s;window.WS=%s;window.CALLS=[];window.App=new Proxy({state:()=>JSON.stringify(ST),words:()=>JSON.stringify(WS),find:w=>JSON.stringify(WS[0]),copyLog:()=>3},{get:(t,k)=>t[k]||((...a)=>{CALLS.push([k,...a])})});"
 read = dict(on=False, paused=False, overlay=False, sdk=35, version="1.0", vstate=1, vpct=0, verr="", voice=1, voices=6, error="", hide=100, rate=1, read=2, top=False, onlyNew=False, onScreen=True, crash=False)
-win = dict(on=False, overlay=True, sdk=35, maker="samsung", samsung=True, chosen="auto", mode="android", ready=True, size=1, ball=56, boot=False, free=False, exit="", crash=False)
+win = dict(on=False, overlay=True, sdk=35, maker="samsung", samsung=True, chosen="auto", mode="android", ready=True, size=1, ball=56, boot=False, free=False, usage=False, full=["Configurações"], exit="", crash=False)
 shots = []
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -25,7 +25,7 @@ with sync_playwright() as p:
         g = page(f, s); shot(g)
         g.click("#go"); g.click("#bk"); c = [x[0] for x in g.evaluate("CALLS")]
         assert c == ["start", "back"], c
-        g = page(f, {**s, "overlay": True, "on": True, "free": True}); shot(g)
+        g = page(f, {**s, "overlay": True, "on": True, "free": True, "usage": True, "full": []}); shot(g)
         g.click("#go"); assert g.evaluate("CALLS")[0][0] == "stop"
         if f.startswith("ui"):
             g.click("nav button:nth-child(2)"); g.click("nav button:nth-child(3)"); shot(g); g.click("#lg")
