@@ -84,6 +84,7 @@ final class Keep {
         way = way(++tries, first, mode);
         last = System.currentTimeMillis();
         String m = way == 1 ? Win.ANDROID : mode;
+        Log.i("Bolha", name + ": pedido " + tries + ", jeito " + way + ", " + (last - start) + " ms");
         try {
             if (Win.XIAOMI.equals(m)) c.startActivity(new Intent(c, OpenActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION).putExtra("pkg", pkg).putExtra("mode", m).putExtra("b", b).putExtra("copy", way == 2));
             else Win.open(c, pkg, m, b, way == 2);

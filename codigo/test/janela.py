@@ -4,7 +4,7 @@ import re, sys, time
 import subprocess as sp
 from emulador import sh, tap, find, nodes, label, photo, P
 
-APPS = ["Cobaia normal", "Cobaia primeira", "Cobaia salto", "Cobaia lento", "Cobaia fixo", "Cobaia teimoso", "Settings", "Clock", "Contacts"]
+APPS = ["Cobaia fixo"] if "so-fixo" in sys.argv else ["Cobaia normal", "Cobaia primeira", "Cobaia salto", "Cobaia lento", "Cobaia fixo", "Cobaia teimoso", "Settings", "Clock", "Contacts"]
 PKG = {"Settings": "com.android.settings", "Clock": "com.android.deskclock", "Contacts": "com.android.contacts"}
 flags = sys.argv[2:]
 
@@ -101,6 +101,7 @@ def main(apk):
         if name == "Cobaia fixo":  # não aceita janela: o certo é desistir e avisar
             said = "Cobaia fixo (cobaia.fixo): tela cheia" in sh("logcat -d -s Bolha:I")
             print("          avisou que só abre em tela cheia:", said, flush=True)
+            print("DETALHE\n  " + "\n  ".join(l[6:260] for l in sh("logcat -d | grep -E 'Bolha *:|START u0.*fixo|(Killing|died|crash|ANR|Force finish|freez).*(kuro|fixo)|AndroidRuntime' | tail -40").splitlines()), flush=True)
             if not said: bad.append(name)
         elif not (used == 1 and times[-1].endswith(" s")): bad.append(name)
         clean(pkg)
