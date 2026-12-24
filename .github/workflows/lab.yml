@@ -1,0 +1,40 @@
+name: Kuro • medir janelas
+on:
+  push:
+    branches: [kuro]
+    paths: ['codigo/test/lab/**', '.github/workflows/lab.yml']
+permissions:
+  contents: read
+jobs:
+  medir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [33, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar a versão de medição
+        run: |
+          set -euo pipefail
+          sdk="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          cp Kuro.apk "$RUNNER_TEMP/a.apk"
+          zip -q -d "$RUNNER_TEMP/a.apk" 'lib/*' 'META-INF/*' classes.dex || true
+          (cd codigo/test/lab && zip -q "$RUNNER_TEMP/a.apk" classes.dex)
+          "$sdk/zipalign" -f -p 4 "$RUNNER_TEMP/a.apk" "$RUNNER_TEMP/lab.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -storepass teste123 -keypass teste123 -alias t -keyalg RSA -validity 30 -dname CN=teste
+          "$sdk/apksigner" sign --ks "$RUNNER_TEMP/t.jks" --ks-pass pass:teste123 "$RUNNER_TEMP/lab.apk"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: python3 codigo/test/lab/lab.py "$RUNNER_TEMP/lab.apk"

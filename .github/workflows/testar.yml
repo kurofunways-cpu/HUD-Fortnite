@@ -2,6 +2,7 @@ name: Kuro • teste no Android
 on:
   push:
     branches: [kuro]
+    paths: [Kuro.apk, codigo/test/emulador.py, .github/workflows/testar.yml]
 permissions:
   contents: read
 jobs:
