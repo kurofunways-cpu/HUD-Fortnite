@@ -1,7 +1,7 @@
 {
-  "codigo": 1,
-  "versao": "1.0",
+  "codigo": 2,
+  "versao": "1.1",
   "apk": "Kuro.apk",
-  "sha256": "c0216268be28ee669c9c6cee10ccfd48a024551218260309b87b3267fc1c6460",
-  "novidades": "Primeira versão: ler manhwa, abrir em janela e apps abertos em um app só."
+  "sha256": "0fa01f1aee332d6f782f661e2b232907a7aba4193e70a0518de4555550b7c3f1",
+  "novidades": "Abrir em janela: quando um app abre em tela cheia, o Kuro percebe e pede a janela de novo sozinho."
 }

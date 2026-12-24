@@ -2,7 +2,7 @@ name: Kuro • abrir em janela
 on:
   push:
     branches: [kuro]
-    paths: [previa/Kuro.apk, codigo/test/janela.py, 'codigo/test/cobaias/**', .github/workflows/testar-janela.yml]
+    paths: [Kuro.apk, codigo/test/janela.py, 'codigo/test/cobaias/**', .github/workflows/testar-janela.yml]
 permissions:
   contents: read
 jobs:
@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           sdk="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
-          case "$CASO" in antiga*) cp antiga/Kuro.apk "$RUNNER_TEMP/a.apk";; *) cp previa/Kuro.apk "$RUNNER_TEMP/a.apk";; esac
+          case "$CASO" in antiga*) cp antiga/Kuro.apk "$RUNNER_TEMP/a.apk";; *) cp Kuro.apk "$RUNNER_TEMP/a.apk";; esac
           zip -q -d "$RUNNER_TEMP/a.apk" 'lib/*' 'META-INF/*' || true
           "$sdk/zipalign" -f -p 4 "$RUNNER_TEMP/a.apk" "$RUNNER_TEMP/kuro.apk"
           keytool -genkeypair -keystore "$RUNNER_TEMP/t.jks" -storepass teste123 -keypass teste123 -alias t -keyalg RSA -validity 30 -dname CN=teste
