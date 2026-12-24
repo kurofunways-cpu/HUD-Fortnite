@@ -98,7 +98,11 @@ def main(apk):
             again = (choose(name) and watch(pkg, 9))
         print(f"RESULTADO {name:16} toques {used} | {' > '.join(times):28} | de novo {again}", flush=True)
         if name in ("Cobaia primeira", "Cobaia salto", "Settings"): photo(name.replace(" ", "_"))
-        if name != "Cobaia teimoso" and not (used == 1 and times[-1].endswith(" s")): bad.append(name)
+        if name == "Cobaia fixo":  # não aceita janela: o certo é desistir e avisar
+            said = "Cobaia fixo (cobaia.fixo): tela cheia" in sh("logcat -d -s Bolha:I")
+            print("          avisou que só abre em tela cheia:", said, flush=True)
+            if not said: bad.append(name)
+        elif not (used == 1 and times[-1].endswith(" s")): bad.append(name)
         clean(pkg)
     # O botão Testar, de dentro da própria tela do Kuro
     sh(f"am start -W -n {P}/.HomeActivity"); tap("Abrir em janela. ", 15); time.sleep(4)
@@ -109,7 +113,7 @@ def main(apk):
     tap("Testar", 6); at = watch("com.android.settings", 16)
     print("RESULTADO botão Testar     ", f"{at} s" if at is not None else how("com.android.settings"), flush=True); photo("testar")
     if at is None: bad.append("Testar")
-    print("Registro:\n  " + "\n  ".join(l[33:200] for l in sh("logcat -d | grep -E ' [IE] Bolha|Process: app.kuro' | tail -40").splitlines()), flush=True)
+    print("Registro:\n  " + "\n  ".join(l[33:200] for l in sh("logcat -d | grep -E ' [IE] Bolha|Process: app.kuro' | tail -90").splitlines()), flush=True)
     print("Resumo:", "todos em janela com 1 toque" if not bad else "não abriram em janela com 1 toque: " + ", ".join(bad), flush=True)
     sys.exit(1 if bad and "relatorio" not in flags else 0)
 

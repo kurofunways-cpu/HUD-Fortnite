@@ -33,14 +33,17 @@ final class Keep {
     private final String pkg, name, mode;
     private final int[] b;
     private final boolean usage;
-    private final int first;
-    private int tries, way;
-    private long start, last;
+    private final int first, max;
+    private int tries, way, was = -1;
+    private long start, last, calm;
+    private boolean quick, seenFull;
 
     private Keep(Context c, String pkg, String name, String mode, int[] b) {
         this.c = c; this.pkg = pkg; this.name = name; this.mode = mode; this.b = b;
         usage = usage(c);
         first = cfg().getInt("jeito:" + pkg, 0);
+        // Já se sabe que este só abre cheio: uma nova chance basta, sem ficar piscando.
+        max = cfg().getStringSet("cheia", new HashSet<String>()).contains(name) ? 2 : MAX;
     }
 
     private static SharedPreferences cfg() { return App.me.cfg(); }
@@ -57,7 +60,9 @@ final class Keep {
         k.launch();
         if (Win.SPLIT.equals(mode)) { k.stop(); return; }
         // Sem o acesso ao uso não dá para saber como abriu. Pedir de novo não muda nada em um app que já está em janela.
-        if (!k.usage || cfg().getInt("vezes:" + pkg, 1) > 1) k.ui.postDelayed(k.again, 700);
+        // Se este app, ou este celular, costuma abrir cheio na primeira, o segundo pedido vai logo.
+        k.quick = !k.usage || cfg().getInt("vezes:" + pkg, cfg().getInt("tendencia", 0) >= 2 ? 2 : 1) > 1;
+        if (k.quick) k.ui.postDelayed(k.again, 700);
         if (k.usage) k.ui.postDelayed(k.look, 400);
         else k.ui.postDelayed(k.again, 2600);
     }
@@ -95,11 +100,22 @@ final class Keep {
         Seen s = read();
         int st = s.state();
         if (st == GONE) { stop(); return; } // o usuário já saiu do app
-        if (st == FULL && t - last >= PAUSE[Math.min(tries, MAX - 1)]) {
-            if (tries >= MAX) { end(FULL); return; }
-            launch();
-        } else if (st == WINDOW && t - Math.max(last, s.moved) > 3500) { end(WINDOW); return; }
-        if (t - start > 20000) { end(st); return; }
+        if (st != was) { was = st; Log.i("Bolha", name + " após " + (t - start) + " ms: " + new String[]{"esperando", "janela", "tela cheia", "saiu"}[st] + ", pedidos " + tries); }
+        if (st == FULL) {
+            // Depois de assentar em janela, tela cheia só é corrigida se o app trocou de tela sozinho.
+            // Sem troca, foi o usuário que aumentou a janela, e isso é respeitado.
+            if (calm > 0 && s.fresh < calm) { end(WINDOW); return; }
+            calm = 0;
+            seenFull = true;
+            if (t - last >= PAUSE[Math.min(tries, MAX - 1)]) {
+                if (tries >= max) { end(FULL); return; }
+                launch();
+            }
+        } else if (st == WINDOW) {
+            if (calm == 0 && t - Math.max(last, s.moved) > 3500) calm = t;
+            if (calm > 0 && t - start > 14000) { end(WINDOW); return; }
+        }
+        if (t - start > 25000) { end(st); return; }
         ui.postDelayed(look, 250);
     }
 
@@ -110,7 +126,11 @@ final class Keep {
         Set<String> full = new HashSet<String>(cfg().getStringSet("cheia", new HashSet<String>()));
         if (st == WINDOW) {
             full.remove(name);
-            e.putInt("vezes:" + pkg, tries).putInt("jeito:" + pkg, way);
+            e.putInt("jeito:" + pkg, way);
+            // Com o segundo pedido adiantado não dá para saber se ele era preciso: mantém o que já se sabia.
+            int trend = cfg().getInt("tendencia", 0);
+            if (seenFull) e.putInt("vezes:" + pkg, 2).putInt("tendencia", Math.min(4, trend + 1));
+            else if (!quick) e.putInt("vezes:" + pkg, 1).putInt("tendencia", Math.max(0, trend - 1));
         } else {
             full.add(name);
             e.putInt("vezes:" + pkg, 1).putInt("jeito:" + pkg, 0);
@@ -144,13 +164,13 @@ final class Keep {
         private final String target, bridge;
         private final Map<String, Integer> mine = new HashMap<String, Integer>();
         private boolean covered;
-        long moved;
+        long moved, fresh; // última tela mostrada; última tela nova
 
         Seen(String target, String bridge) { this.target = target; this.bridge = bridge; }
 
         void add(int type, String pkg, String cls, long at) {
             if (type != RESUMED && type != PAUSED && type != STOPPED || bridge.equals(cls)) return; // a tela-ponte da Xiaomi é nossa e some logo
-            if (target.equals(pkg)) { mine.put(cls, type); if (type == RESUMED) moved = at; }
+            if (target.equals(pkg)) { if (type == RESUMED) { moved = at; if (!mine.containsKey(cls)) fresh = at; } mine.put(cls, type); }
             else if (type == STOPPED) covered = true;
             else covered = false;
         }

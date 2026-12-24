@@ -13,6 +13,8 @@ public class K {
         ok(s(1, "app.kuro", "app.bolha.OpenActivity", 1, "x", "A", 23, "app.kuro", "app.bolha.OpenActivity").state() == Keep.WINDOW, "ponte da Xiaomi não conta");
         ok(s(1, "x", "A", 2, "x", "A", 1, "x", "B", 23, "x", "A").state() == Keep.WINDOW, "tela de entrada trocada");
         ok(s(1, "x", "A", 23, "home", "H", 1, "home", "H", 2, "x", "A", 23, "x", "A").state() == Keep.GONE, "usuário saiu");
+        Keep.Seen z = s(1, "x", "A", 2, "x", "A", 1, "x", "B", 1, "x", "B");
+        ok(z.fresh == 6 && z.moved == 9, "tela nova e última tela");
         for (String m : new String[]{"android", "oppo", "xiaomi"}) for (int f = 0; f < 3; f++) for (int t = 1; t <= 5; t++) { int w = Keep.way(t, f, m); ok(w >= 0 && w <= 2 && (t > 3 || w == f), m + f + t); }
         System.out.println(n + " verificações ok");
     }
