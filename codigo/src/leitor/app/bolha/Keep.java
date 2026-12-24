@@ -43,7 +43,7 @@ final class Keep {
         usage = usage(c);
         first = cfg().getInt("jeito:" + pkg, 0);
         // Já se sabe que este só abre cheio: uma nova chance basta, sem ficar piscando.
-        max = cfg().getStringSet("cheia", new HashSet<String>()).contains(name) ? 2 : MAX;
+        max = cfg().getStringSet("cheia", new HashSet<String>()).contains(name) ? 2 : Win.ANDROID.equals(mode) ? MAX - 1 : MAX;
     }
 
     private static SharedPreferences cfg() { return App.me.cfg(); }
@@ -100,8 +100,8 @@ final class Keep {
         long t = System.currentTimeMillis();
         Seen s = read();
         int st = s.state();
-        if (st == GONE) { stop(); return; } // o usuário já saiu do app
         if (st != was) { was = st; Log.i("Bolha", name + " após " + (t - start) + " ms: " + new String[]{"esperando", "janela", "tela cheia", "saiu"}[st] + ", pedidos " + tries); }
+        if (st == GONE) { stop(); return; } // o usuário já saiu do app
         if (st == FULL) {
             // Depois de assentar em janela, tela cheia só é corrigida se o app trocou de tela sozinho.
             // Sem troca, foi o usuário que aumentou a janela, e isso é respeitado.
@@ -164,13 +164,14 @@ final class Keep {
     static final class Seen {
         private final String target, bridge;
         private final Map<String, Integer> mine = new HashMap<String, Integer>();
-        private boolean covered;
+        private boolean covered, front; // front: a última tela mostrada é do app aberto
         long moved, fresh; // última tela mostrada; última tela nova
 
         Seen(String target, String bridge) { this.target = target; this.bridge = bridge; }
 
         void add(int type, String pkg, String cls, long at) {
             if (type != RESUMED && type != PAUSED && type != STOPPED || bridge.equals(cls)) return; // a tela-ponte da Xiaomi é nossa e some logo
+            if (type == RESUMED) front = target.equals(pkg);
             if (target.equals(pkg)) { if (type == RESUMED) { moved = at; if (!mine.containsKey(cls)) fresh = at; } mine.put(cls, type); }
             else if (type == STOPPED) covered = true;
             else covered = false;
@@ -178,7 +179,8 @@ final class Keep {
 
         int state() {
             if (mine.isEmpty()) return WAIT;
-            boolean on = false;
+            // Uma cópia nova tem telas com o mesmo nome das antigas, que param logo depois: por isso o front.
+            boolean on = front;
             for (int t : mine.values()) if (t != STOPPED) on = true;
             return !on ? GONE : covered ? FULL : WINDOW;
         }

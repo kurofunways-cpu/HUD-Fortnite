@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [33, 35]
-        caso: ['nova so-fixo']
+        caso: ['nova', 'nova sem-uso']
     steps:
       - uses: actions/checkout@v4
       - if: startsWith(matrix.caso, 'antiga')
