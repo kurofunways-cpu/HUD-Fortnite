@@ -1,7 +1,7 @@
 {
-  "codigo": 1,
-  "versao": "1.0",
+  "codigo": 2,
+  "versao": "2.0",
   "apk": "Na-Tampa.apk",
-  "sha256": "178f201bc8801c7cda6285188281321585b03fbe5e57f17773ec444e2b393657",
-  "novidades": "Primeira versão"
+  "sha256": "d583ad149b5bdb5d77dbda9a46b096eba3f39516879a8342eccc8e9c0eea87cb",
+  "novidades": "Visual novo: selva realista, exploradores e cachoeira. Bola sempre na altura certa e defesa igual ao círculo do chão."
 }
