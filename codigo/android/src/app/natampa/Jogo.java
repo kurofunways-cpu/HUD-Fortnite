@@ -41,6 +41,8 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
     private Vibrator phone;
     private volatile String edges = "0|0";
     private boolean started;
+    private String nova; // aviso de versão nova: repete quando o jogo reabre em outro estilo
+    private static final String PAGINA = "file:///android_asset/index.html";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -76,7 +78,7 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
         });
         hideBars();
         pad.changed(-3);
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl(PAGINA);
         web.requestFocus();
         if (Build.VERSION.SDK_INT >= 30) web.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK); // analógico sem espera
     }
@@ -128,7 +130,7 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
     @Override public void onInputDeviceChanged(int id) { pad.changed(-3); }
     @Override public void onInputDeviceRemoved(int id) { if (pad.changed(id)) js("window.pausar&&pausar(true)"); } // ficou sem controle no meio do jogo
 
-    @Override public void say(String kind, String text) { js("window.novidade&&novidade(" + JSONObject.quote(kind) + "," + JSONObject.quote(text) + ")"); }
+    @Override public void say(String kind, String text) { if ("nova".equals(kind)) nova = text; js("window.novidade&&novidade(" + JSONObject.quote(kind) + "," + JSONObject.quote(text) + ")"); }
 
     static int code(Context c) {
         try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; } catch (PackageManager.NameNotFoundException e) { return 0; }
@@ -141,7 +143,9 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
         @JavascriptInterface public String versao() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { return ""; }
         }
-        @JavascriptInterface public void pronto() { runOnUiThread(() -> { if (!started) { started = true; Updater.check(Jogo.this, Jogo.this); } }); }
+        @JavascriptInterface public void pronto() { runOnUiThread(() -> { if (!started) { started = true; Updater.check(Jogo.this, Jogo.this); } else if (nova != null) say("nova", nova); }); }
+        /** Trocar de estilo abre o jogo de novo, só com os arquivos do estilo escolhido. */
+        @JavascriptInterface public void reabrir() { runOnUiThread(() -> { if (web != null) web.loadUrl(PAGINA); }); }
         @JavascriptInterface public void atualizar() { runOnUiThread(() -> Updater.update(Jogo.this, Jogo.this)); }
         @JavascriptInterface public void vibrar(int ms, int force) {
             try {

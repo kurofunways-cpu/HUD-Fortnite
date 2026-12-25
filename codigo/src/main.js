@@ -37,7 +37,7 @@ const sun = new T.DirectionalLight(...E.luzSol), hemi = new T.HemisphereLight(..
 if (world.cubo) { const pm = new T.PMREMGenerator(gl); scene.environment = pm.fromCubemap(world.cubo.texture).texture; scene.environmentIntensity = E.ambiente; pm.dispose(); }
 // só as sombras de quem se mexe: as da mata já estão pintadas no chão
 const veu = new T.Mesh(new T.CircleGeometry(R + 2, 48).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: E.veu ? E.veu[0] : 0, color: E.veu ? E.veu[1] : '#000000' })); veu.position.y = 0.03; veu.receiveShadow = true; veu.renderOrder = 3; scene.add(veu);
-const ball = new Ball(scene, E), sparks = new Sparks(scene, ball.fumo), dust = new Sparks(scene, ball.fumo, { n: 60, size: 0.75, add: false, grav: -0.5, fade: 1.5, drag: 2.6 }), flash = new Flash(scene), golpes = new Golpes(scene, E, { dust, flash }), festa = E.confete ? new Sparks(scene, ball.fumo, { n: 140, size: 0.15, add: false, grav: 5, fade: 0.9, drag: 1.8, papel: true }) : null;
+const ball = new Ball(scene, E), sparks = new Sparks(scene, ball.fumo), dust = new Sparks(scene, ball.fumo, { n: 60, size: 0.75, add: false, grav: -0.5, fade: 1.5, drag: 2.6 }), flash = new Flash(scene), golpes = new Golpes(scene, E, { dust, flash }), festa = E.confete ? new Sparks(scene, ball.fumo, { n: 140, size: 0.19, add: false, grav: 5, fade: 0.9, drag: 1.8, papel: true }) : null;
 const add = !E.cheio, reach = ring(scene, 0.07, { thick: 0.022, fill: 0.05, add }), aprox = ring(scene, 0.075, { thick: 0.03, add }), mark = ring(scene, 0.065, { thick: 0.10, fill: 0.25, add }), drop = [], BRANCO = E.aro;
 const dropMat = new T.MeshBasicMaterial({ map: ball.fumo, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false }), dropGeo = new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);
 // quanto sol bate em cada ponto do campo: quem entra na sombra da copa escurece junto
@@ -151,7 +151,7 @@ function botao() { const b = $('#bbloqueio'); for (const t of TIPOS) b.classList
 function styles() { for (const b of document.querySelectorAll('#estilos button')) b.classList.toggle('atual', b.dataset.estilo === store.estilo); }
 for (const b of document.querySelectorAll('#estilos button')) b.onclick = () => {
   snd.unlock(); snd.play.toque(); store.viu = 1; const id = b.dataset.estilo; if (id === store.estilo) { save(); GO.menu(); return; }
-  store.estilo = id; store.q = 0; save(); $('#carga').classList.remove('foi'); $('#carga u').style.width = '0'; $('#carga').dataset.para = id; window.name = 'natampa:' + JSON.stringify(store); setTimeout(() => { try { gl.forceContextLoss(); } catch { /* segue */ } location.reload(); }, 60);
+  store.estilo = id; store.q = 0; save(); $('#carga').classList.remove('foi'); $('#carga u').style.width = '0'; $('#carga').dataset.para = id; window.name = 'natampa:' + JSON.stringify(store); setTimeout(() => { try { gl.forceContextLoss(); } catch { /* segue */ } N && N.reabrir ? N.reabrir() : location.reload(); }, 60);
 };
 let updating = false, newText = '';
 
