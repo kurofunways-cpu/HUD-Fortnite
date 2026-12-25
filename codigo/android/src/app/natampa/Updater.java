@@ -45,10 +45,12 @@ final class Updater {
     /** Procura em silêncio ao abrir; só fala se houver versão nova. */
     static void check(Activity a, Out out) {
         new Thread(() -> {
-            try {
+            for (int go = 0; go < 4; go++) try {
+                if (go > 0) Thread.sleep(20000L * go);
                 JSONObject r = latest();
                 if (r.getInt("codigo") > Jogo.code(a)) tell(a, out, "nova", "Atualizar para a versão " + r.getString("versao"));
-            } catch (Exception ignored) { } // sem internet: tenta na próxima vez
+                return;
+            } catch (Exception ignored) { } // sem internet: tenta mais um pouco
         }, "procurar").start();
     }
 
@@ -58,7 +60,7 @@ final class Updater {
             if (r.getInt("codigo") <= Jogo.code(a)) return "Você já está na versão mais nova.";
             String apk = r.getString("apk");
             if (!apk.matches("[A-Za-z0-9._-]+\\.apk")) throw new IOException("nome do APK");
-            return install(a, BASE + apk, r.getString("sha256"), a.getPackageName(), out);
+            return install(a, BASE + apk + "?v=" + r.getString("sha256"), r.getString("sha256"), a.getPackageName(), out);
         });
     }
 

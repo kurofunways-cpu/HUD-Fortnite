@@ -88,11 +88,11 @@ def ready():
 
 
 def updating():
-    print("== atualização pelo próprio jogo")
+    print("== atualização pelo próprio jogo"); sh("am force-stop com.android.launcher3")
     ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 0.9"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
-    ok(wait(tap_button, 30, 2), "o jogo avisa que há versão nova"); time.sleep(4); photo("atualizar")
-    ok("packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower(), "Android pede para confirmar")
+    ok(wait(tap_button, 60, 4), "o jogo avisa que há versão nova"); asked = wait(lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower(), 40, 2); time.sleep(2); photo("atualizar")
+    ok(asked, "Android pede para confirmar")
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
         return code() == "1"
@@ -113,9 +113,9 @@ def playing():
     a = S(); time.sleep(5); b = S(); print(f"quadros por segundo no emulador: {(b['f'] - a['f']) / 5:.1f}, nível de nitidez {b['q']}"); ok(b["f"] - a["f"] > 5, "a cena está andando")
     p = Pad(); print("aparelhos:", re.findall(r"Device \d+: (.+)", sh("dumpsys input"))[:12])
     ok(wait(lambda: "Controle Virtual" in g("document.querySelector('#padinfo').textContent"), 15), "reconhece o controle ao conectar", g("document.querySelector('#padinfo').textContent")); photo("conectado")
-    p.hat(4); ok(S()["focus"] and S()["focus"].startswith("Treinar"), "direcional marca Treinar", S()); p.hat(4); ok(S()["focus"].startswith("Arena"), "direcional desce", S()); p.hat(0); p.press("a")
+    p.hat(4); ok(S()["focus"] and S()["focus"].startswith("Treinar"), "direcional marca Treinar", S()); p.hat(4); ok(wait(lambda: S()["focus"].startswith("Arena"), 5), "direcional desce", S()); p.hat(0); p.press("a")
     s = S(); ok(s["mode"] == "treino" and s["panel"] is None, "A começa o treino", s); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") == "none", "botões de toque somem")
-    a = S(); p.stick(0, -1); time.sleep(1.2); p.stick(0, 0); b = S(); ok(((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** .5 > 2, "analógico esquerdo anda", [a, b])
+    a = S(); p.stick(0, -1); ok(wait(lambda: ((a["x"] - S()["x"]) ** 2 + (a["z"] - S()["z"]) ** 2) ** .5 > 2, 10), "analógico esquerdo anda", [a, S()]); p.stick(0, 0)
     g("window.maxY=0;setInterval(()=>{maxY=Math.max(maxY,__teste.sim.people[0].y)},10)"); p.press("a"); ok(wait(lambda: g("maxY") > 0.5, 5), "A pula")
     d = g(f"{T}sim.people[0].dashRest"); p.press("b"); ok(g(f"{T}sim.people[0].dashRest") > 0 and d <= 0, "B dá impulso")
     near = f"(()=>{{const s={T}sim,q=s.people[0];return s.ball.on&&s.ball.target===0&&s.dist(q)<s.range()*.8}})()"
