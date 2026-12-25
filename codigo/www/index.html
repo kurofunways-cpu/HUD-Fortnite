@@ -17,20 +17,21 @@
   <div id="base"><i id="pino"></i></div>
   <button id="bimpulso" class="acao"><svg viewBox="0 0 24 24"><path d="m3 5 8 7-8 7zM12 5l8 7-8 7z"/></svg></button>
   <button id="bpulo" class="acao"><svg viewBox="0 0 24 24"><path d="m12 4 9 9h-5v7H8v-7H3z"/></svg></button>
-  <button id="bbloqueio" class="acao"><svg viewBox="0 0 48 48"><path d="M24 7a4.5 4.5 0 0 0-3 7.9v1.4C10.600 17.700 4.500 25.300 4 34h40c-.5-8.700-6.600-16.300-17-17.700v-1.400A4.500 4.500 0 0 0 24 7zM2 36.500h44v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></svg><span>Bloquear</span></button>
+  <button id="bbloqueio" class="acao" aria-label="Bloquear"><svg viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/><path class="v" d="M24 9.500 12 13.500v9.700c0 7.700 4.800 13 12 15.900z"/></svg></button>
   <div id="dica" hidden></div>
 </div>
 <div id="aviso"></div>
+<div id="carga"><b>Na Tampa!</b><i><u></u></i></div>
 
-<section id="menu" class="painel">
+<section id="menu" class="painel" hidden>
   <h1>Na Tampa!</h1>
-  <nav class="faixas">
-    <button data-vai="treino" class="f1">Treinar<small id="recTreino">Uma pessoa rebate para você</small></button>
-    <button data-vai="arena" class="f2">Arena<small id="recArena">Todos contra todos</small></button>
-    <button data-vai="visual" class="f3">Tampa e camisa</button>
-    <button data-vai="ajustes" class="f4">Ajustes</button>
+  <nav class="lista">
+    <button data-vai="treino" class="forte">Treinar<small id="recTreino">Uma pessoa rebate para você</small></button>
+    <button data-vai="arena">Arena<small id="recArena">Todos contra todos</small></button>
+    <button data-vai="visual">Escudo e camisa</button>
+    <button data-vai="ajustes">Ajustes</button>
   </nav>
-  <button id="batualizar" hidden></button>
+  <div id="versao"><button id="batualizar"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 1 8.500 6H23l-4 5-4-5h2.300A6 6 0 0 0 6.700 8.700L4.400 6.600A9 9 0 0 1 12 3zM1 15l4-5 4 5H6.700a6 6 0 0 0 10.600.300l2.300 2.100A9 9 0 0 1 3.500 15z"/></svg><span>Atualizar</span></button><p id="nversao"></p></div>
   <p id="padinfo"></p>
 </section>
 
@@ -43,22 +44,22 @@
 </section>
 
 <section id="visual" class="painel cartaz" hidden>
-  <h2>Tampa e camisa</h2>
+  <h2>Escudo e camisa</h2>
   <div id="tampas" class="grade"></div>
   <p class="nota" id="ntampa"></p>
   <div id="camisas" class="grade cor"></div>
-  <div class="fim"><button data-vai="menu" class="f1 cheio">Pronto</button></div>
+  <div class="fim"><button data-vai="menu" class="f1 cheio" data-foco>Pronto</button></div>
 </section>
 
 <section id="ajustes" class="painel cartaz" hidden>
-  <h2>Ajustes</h2><p class="nota" id="nversao"></p>
-  <div class="linha" data-passo="music"><span>Batucada</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
+  <h2>Ajustes</h2>
+  <div class="linha" data-passo="music"><span>Música</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
   <div class="linha" data-passo="sound"><span>Efeitos</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
   <div class="linha" data-passo="shake"><span>Vibração</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
   <div class="linha" data-passo="assist"><span>Câmera segue a bola</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
   <div class="linha" data-passo="sens"><span>Velocidade da câmera</span><div class="passo"><button aria-label="Menos">−</button><b></b><button aria-label="Mais">+</button></div></div>
   <div class="linha" data-passo="gfx"><span>Gráficos</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
-  <div class="fim"><button data-vai="voltarAjustes" class="f1 cheio" data-foco>Pronto</button><button data-vai="controles" class="liso">Controles</button><button data-vai="procurar" class="liso" id="bprocurar">Atualizar</button></div>
+  <div class="fim"><button data-vai="voltarAjustes" class="f1 cheio" data-foco>Pronto</button><button data-vai="controles" class="liso">Controles</button></div>
 </section>
 
 <section id="controles" class="painel cartaz" hidden>
@@ -66,7 +67,7 @@
   <table>
     <tr><th></th><th>Controle</th><th>Tela</th></tr>
     <tr><td>Andar</td><td>Analógico esquerdo</td><td>Dedo no lado esquerdo</td></tr>
-    <tr><td>Bloquear</td><td><kbd>X</kbd> <kbd>RB</kbd> <kbd>RT</kbd></td><td>Botão grande da tampa</td></tr>
+    <tr><td>Bloquear</td><td><kbd>X</kbd> <kbd>RB</kbd> <kbd>RT</kbd></td><td>Botão grande do escudo</td></tr>
     <tr><td>Pular</td><td><kbd>A</kbd></td><td>Seta para cima</td></tr>
     <tr><td>Impulso</td><td><kbd>B</kbd> <kbd>LB</kbd> <kbd>LT</kbd></td><td>Setas para o lado</td></tr>
     <tr><td>Câmera</td><td>Analógico direito</td><td>Arraste no lado direito</td></tr>
@@ -90,6 +91,7 @@
 <script>if (!window.FinalizationRegistry) window.FinalizationRegistry = function () { this.register = this.unregister = function () {}; }; /* WebView antiga */
 if (!window.WeakRef) window.WeakRef = function (o) { this.deref = function () { return o; }; };
 window.onerror = function () { if (!window.comecou) document.getElementById('falha').hidden = false; };</script>
+<script src="dados.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

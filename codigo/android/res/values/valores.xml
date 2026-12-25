@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nome">Na Tampa!</string>
-    <color name="ceu">#7FD0EE</color>
+    <color name="ceu">#14231C</color>
     <style name="Jogo" parent="android:Theme.Material.NoActionBar.Fullscreen">
         <item name="android:windowBackground">@color/ceu</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>

@@ -1,7 +1,9 @@
 // Regras do jogo, sem nada de desenho: dá para simular partidas inteiras sem tela.
 export const R = 22;                 // raio do tablado
-export const BALL_R = 0.55;
-const SPEED0 = 10.5, SPEED_MAX = 85;
+export const BALL_R = 0.40;
+export const REACH = 3.4;             // até onde a defesa alcança, sempre igual ao círculo no chão
+const BODY = 0.95;                  // a bola encosta no corpo
+const SPEED0 = 10.5, SPEED_MAX = 62;
 const BLOCK_TIME = 0.4, BLOCK_REST = 0.75;
 const RUN = 9.6, DASH = 30, DASH_TIME = 0.17, DASH_REST = 1.6, JUMP = 12.2, GRAV = 34;
 
@@ -11,7 +13,6 @@ export const LEVELS = {
   dificil: { name: 'Difícil', base: 0.03, grow: 0.005, from: 25, react: 0.1 },
 };
 
-const len = (x, y, z) => Math.hypot(x, y, z);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -31,17 +32,17 @@ export class Sim {
       });
     }
     for (const p of this.people) p.lives = p.max;
-    this.ball = { x: 0, y: 5, z: -R - 5, dx: 0, dy: 0, dz: 1, speed: SPEED0, target: -1, from: -1, age: 0, on: false, wait: human ? 3.4 : 0.6 };
+    this.ball = { x: 0, y: 5, z: -R - 5, dx: 0, dy: 0, dz: 1, speed: SPEED0, target: -1, from: -1, age: 0, y0: 5, d0: 30, side: 0, arc: 0, on: false, wait: human ? 3.4 : 0.6 };
     this.count = 3;
   }
 
   get player() { const p = this.people[0]; return p.human ? p : null; }
   emit(type, data = {}) { this.events.push({ type, ...data }); }
   alive() { return this.people.filter(p => p.alive); }
-  chest(p) { return [p.x, p.y + 1.15, p.z]; }
-  dist(p) { const b = this.ball, c = this.chest(p); return len(c[0] - b.x, c[1] - b.y, c[2] - b.z); }
-  /** Quanto mais rápida, mais longe dá para rebater, para o tempo de reação continuar justo. */
-  range() { return 2.5 + this.ball.speed * 0.07; }
+  /** Distância rente ao chão: é a mesma que se vê no círculo, sem truque de altura. */
+  dist(p) { const b = this.ball; return Math.hypot(p.x - b.x, p.z - b.z); }
+  /** Quanto falta, em segundos, para a bola entrar no alcance. */
+  eta(p) { return (this.dist(p) - REACH) / this.ball.speed; }
 
   /** input: {mx, mz, block, jump, dash, aim} — aim é para onde a câmera olha. */
   step(dt, input) {
@@ -120,7 +121,7 @@ export class Sim {
         // Quem erra aperta cedo demais ou tarde demais, como gente.
         p.plan = { flight: this.flight, at: fail ? (this.rnd() < 0.5 ? 1.05 : -1) : 0.1 + this.rnd() * 0.12, seen: p.partner ? 0 : L.react * (0.7 + this.rnd() * 0.6), jump: !p.partner && this.rnd() < 0.12 };
       }
-      const eta = (this.dist(p) - 1) / b.speed;
+      const eta = (this.dist(p) - BODY) / b.speed;
       if (b.age > p.plan.seen && eta < p.plan.at && p.block <= 0) { o.block = true; p.plan.at = p.partner ? 0.3 : -1; }
       if (p.plan.jump && eta < 0.5) { o.jump = true; p.plan.jump = false; }
     }
@@ -151,47 +152,44 @@ export class Sim {
       if (b.wait <= 0) {
         b.on = true; b.age = 0; this.flight++;
         b.target = this.mode === 'treino' ? 1 : this.pick(-1);
-        b.dx = 0; b.dy = 0.9; b.dz = 0.45; const l = len(b.dx, b.dy, b.dz); b.dy /= l; b.dz /= l;
+        this.aimAt(0, 0);
         this.emit('saque', { target: b.target });
       }
       return;
     }
     let t = this.people[b.target];
-    if (!t || !t.alive) { b.target = this.pick(b.from); this.flight++; b.age = 0.2; t = this.people[b.target]; if (!t) return; this.emit('alvo', { target: b.target }); }
+    if (!t || !t.alive) { b.target = this.pick(b.from); this.flight++; b.age = 0.2; t = this.people[b.target]; if (!t) return; this.aimAt(b.side, 0); this.emit('alvo', { target: b.target }); }
     b.age += dt;
     if (b.age > 1.5) b.speed = Math.min(SPEED_MAX, b.speed + dt * 9); // correr não adianta para sempre
-    const sub = Math.max(1, Math.ceil(b.speed * dt / 0.5));
+    const sub = Math.max(1, Math.ceil(b.speed * dt / 0.3));
     for (let i = 0; i < sub; i++) {
-      const h = dt / sub, c = this.chest(t);
-      let x = c[0] - b.x, y = c[1] - b.y, z = c[2] - b.z;
-      const d = len(x, y, z) || 0.001; x /= d; y /= d; z /= d;
-      // Curva que aperta com o tempo: sai para um lado e sempre acaba chegando no alvo.
-      const dot = clamp(x * b.dx + y * b.dy + z * b.dz, -1, 1), a = Math.acos(dot);
-      const turn = (1.1 + b.age * 4.5 + b.speed * 0.07 + (d < 5 ? 12 : 0)) * h, k = a < 1e-4 ? 1 : Math.min(1, turn / a);
-      if (a > 3.1) { x += 0.05; } // exatamente de costas: escolhe um lado
-      const s = Math.sin(a) || 1, p = a < 1e-3 || a > 3.1 ? 1 - k : Math.sin((1 - k) * a) / s, q = a < 1e-3 || a > 3.1 ? k : Math.sin(k * a) / s;
-      b.dx = b.dx * p + x * q; b.dy = b.dy * p + y * q; b.dz = b.dz * p + z * q;
-      const l = len(b.dx, b.dy, b.dz) || 1; b.dx /= l; b.dy /= l; b.dz /= l;
-      b.x += b.dx * b.speed * h; b.y += b.dy * b.speed * h; b.z += b.dz * b.speed * h;
-      if (b.y < BALL_R) { b.y = BALL_R; b.dy = Math.abs(b.dy) * 0.3; }
+      const h = dt / sub; let x = t.x - b.x, z = t.z - b.z; const d = Math.hypot(x, z) || 0.001; x /= d; z /= d;
+      // Sai aberta para um lado e vai fechando; o ângulo diminui com a distância, então ela nunca passa direto nem dá volta.
+      const f = clamp((d - BODY) / b.d0, 0, 1), a = b.side * f * Math.max(0, 1 - b.age * 0.5), c = Math.cos(a), s = Math.sin(a);
+      b.dx = x * c + z * s; b.dz = z * c - x * s;
+      b.x += b.dx * b.speed * h; b.z += b.dz * b.speed * h;
+      // Altura: sempre termina no peito; o arco é baixo e some quando a bola fica rápida.
+      const y = (t.y + 1.15) * (1 - f) + b.y0 * f + b.arc * 4 * f * (1 - f); b.dy = clamp((y - b.y) / (b.speed * h || 1), -1, 1); b.y = Math.max(BALL_R, y);
       const e = this.dist(t);
-      if (t.partner && e < this.range() * 0.8) { t.block = 0.1; t.swing = 0.3; } // o parceiro do treino nunca erra
-      if (t.block > 0 && e < this.range()) { this.deflect(t, t.human && input ? input.aim : undefined); return; }
-      if (e < 1.05) { this.hit(t); return; }
+      if (t.partner && e < REACH * 0.85) { t.block = 0.1; t.swing = 0.3; } // o parceiro do treino nunca erra
+      if (t.block > 0 && e < REACH) { this.deflect(t, t.human && input ? input.aim : undefined); return; }
+      if (e < BODY) { this.hit(t); return; }
     }
   }
+
+  /** Começa um voo novo a partir de onde a bola está. */
+  aimAt(side, arc) { const b = this.ball, t = this.people[b.target]; b.side = side; b.arc = arc; b.y0 = b.y; b.d0 = t ? Math.max(4, this.dist(t)) : 20; }
 
   deflect(p, aim) {
     const b = this.ball;
     this.hits++; p.blocks++; p.block = 0; p.rest = 0;
     b.from = p.id; b.target = this.pick(p.id, aim); b.age = 0; this.flight++;
-    b.speed = Math.min(SPEED_MAX, b.speed * 1.028 + 0.5);
-    const t = this.people[b.target];
-    let yaw = t ? Math.atan2(t.x - p.x, t.z - p.z) : p.yaw;
-    if (p.human && aim !== undefined) yaw = yaw + clamp(angle(aim - yaw), -1.5, 1.5);
-    else yaw += (this.rnd() - 0.5) * (p.partner ? 1.7 : 2.3);
-    const up = 0.12 + this.rnd() * 0.42, f = Math.cos(up);
-    b.dx = Math.sin(yaw) * f; b.dy = Math.sin(up); b.dz = Math.cos(yaw) * f;
+    b.speed = Math.min(SPEED_MAX, b.speed * 1.025 + 0.42);
+    const t = this.people[b.target], calm = 1 - clamp((b.speed - 12) / 26, 0, 1); let side;
+    if (p.human && aim !== undefined && t) side = clamp(angle(aim - Math.atan2(t.x - p.x, t.z - p.z)), -0.95, 0.95); // olhar para o lado dá efeito
+    else side = (this.rnd() < 0.5 ? -1 : 1) * (0.15 + this.rnd() * 0.75) * (p.partner ? 0.8 : 1);
+    b.x = p.x + (b.x - p.x) * 0.5; b.z = p.z + (b.z - p.z) * 0.5; b.y = p.y + 1.25;
+    this.aimAt(side * (0.45 + calm * 0.55), calm * (0.4 + this.rnd() * 1.1));
     this.emit('rebate', { who: p.id, target: b.target, hits: this.hits, speed: b.speed, x: b.x, y: b.y, z: b.z });
   }
 

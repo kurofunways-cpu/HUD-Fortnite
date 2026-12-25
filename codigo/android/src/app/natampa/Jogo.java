@@ -49,7 +49,7 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
         phone = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true); // só na versão de teste
         web = new WebView(this);
-        web.setBackgroundColor(0xFF7FD0EE);
+        web.setBackgroundColor(0xFF14231C);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setVerticalScrollBarEnabled(false); web.setHorizontalScrollBarEnabled(false);
         web.setHapticFeedbackEnabled(false);

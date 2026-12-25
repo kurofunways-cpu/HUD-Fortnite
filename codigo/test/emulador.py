@@ -89,14 +89,14 @@ def ready():
 
 def updating():
     print("== atualização pelo próprio jogo"); sh("am force-stop com.android.launcher3")
-    ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 0.9"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
+    ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 1.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
     ok(wait(tap_button, 60, 4), "o jogo avisa que há versão nova"); asked = wait(lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower(), 40, 2); time.sleep(2); photo("atualizar")
     ok(asked, "Android pede para confirmar")
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
-        return code() == "1"
-    ok(wait(confirm, 60, 2), "foi para a versão 1.0", code())
+        return code() == "2"
+    ok(wait(confirm, 60, 2), "foi para a versão 2.0", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(12); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam
@@ -106,19 +106,19 @@ def updating():
 
 def playing():
     print("== controle virtual e toque")
-    ok("Success" in adb("install", f"{D}/teste.apk"), "instala a cópia de teste"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c"); sh(f"am start -W -n {P}/.Jogo"); time.sleep(8); g = Page()
+    ok("Success" in adb("install", f"{D}/teste.apk"), "instala a cópia de teste"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c"); sh(f"am start -W -n {P}/.Jogo"); time.sleep(8); g = Page(); wait(lambda: g("!!window.__teste"), 90, 1); photo("menu2"); g("__teste.store.gfx='baixo';__teste.gl.setPixelRatio(.3)")
     T = "__teste."; S = lambda: g(f"({{panel:{T}panel,focus:{T}focus,t:{T}sim.time,mode:{T}sim.mode,f:{T}frames,x:{T}sim.people[0].x,z:{T}sim.people[0].z,y:{T}sim.people[0].y,blocks:{T}sim.people[0].blocks,lives:{T}sim.people[0].lives,q:{T}quality}})")
     print("navegador:", g("navigator.userAgent")); print("placa:", g("(()=>{const x=__teste.gl.getContext(),e=x.getExtension('WEBGL_debug_renderer_info');return x.getParameter(x.VERSION)+' '+(e?x.getParameter(e.UNMASKED_RENDERER_WEBGL):'')})()"))
-    ok(g("document.fonts.check('20px Chango')&&document.fonts.check('20px Rubik')"), "letras do jogo carregadas"); ok(g("document.querySelector('#falha').hidden"), "sem aviso de falha")
+    ok(g("document.fonts.check('700 20px Estencil')&&document.fonts.check('500 20px Barlow')"), "letras do jogo carregadas"); ok(g("document.querySelector('#falha').hidden"), "sem aviso de falha")
     a = S(); time.sleep(5); b = S(); print(f"quadros por segundo no emulador: {(b['f'] - a['f']) / 5:.1f}, nível de nitidez {b['q']}"); ok(b["f"] - a["f"] > 5, "a cena está andando")
     p = Pad(); print("aparelhos:", re.findall(r"Device \d+: (.+)", sh("dumpsys input"))[:12])
     ok(wait(lambda: "Controle Virtual" in g("document.querySelector('#padinfo').textContent"), 15), "reconhece o controle ao conectar", g("document.querySelector('#padinfo').textContent")); photo("conectado")
-    p.hat(4); ok(S()["focus"] and S()["focus"].startswith("Treinar"), "direcional marca Treinar", S()); p.hat(4); ok(wait(lambda: S()["focus"].startswith("Arena"), 5), "direcional desce", S()); p.hat(0); p.press("a")
+    p.hat(4); wait(lambda: S()["focus"], 5); ok(S()["focus"] and S()["focus"].startswith("Treinar"), "direcional marca Treinar", S()); p.hat(4); ok(wait(lambda: S()["focus"].startswith("Arena"), 5), "direcional desce", S()); p.hat(0); p.press("a")
     s = S(); ok(s["mode"] == "treino" and s["panel"] is None, "A começa o treino", s); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") == "none", "botões de toque somem")
     a = S(); p.stick(0, -1); ok(wait(lambda: ((a["x"] - S()["x"]) ** 2 + (a["z"] - S()["z"]) ** 2) ** .5 > 2, 10), "analógico esquerdo anda", [a, S()]); p.stick(0, 0)
     g("window.maxY=0;setInterval(()=>{maxY=Math.max(maxY,__teste.sim.people[0].y)},10)"); p.press("a"); ok(wait(lambda: g("maxY") > 0.5, 5), "A pula")
     d = g(f"{T}sim.people[0].dashRest"); p.press("b"); ok(g(f"{T}sim.people[0].dashRest") > 0 and d <= 0, "B dá impulso")
-    near = f"(()=>{{const s={T}sim,q=s.people[0];return s.ball.on&&s.ball.target===0&&s.dist(q)<s.range()*.8}})()"
+    near = f"(()=>{{const s={T}sim,q=s.people[0];return s.ball.on&&s.ball.target===0&&s.eta(q)<.12}})()"
     ok(wait(lambda: g(near), 90, 0.05), "a bola vem até o jogador"); photo("agora"); n = S()["blocks"]; p.press("x"); ok(wait(lambda: S()["blocks"] > n, 5), "X rebate a bola", S())
     if ok(wait(lambda: g(near), 90, 0.05), "a bola volta"): n = S()["blocks"]; p.press("rb"); ok(wait(lambda: S()["blocks"] > n, 5), "RB rebate a bola", S())
     if wait(lambda: g(near), 90, 0.05): n = S()["blocks"]; p.press("r2"); ok(wait(lambda: S()["blocks"] > n, 5), "RT rebate a bola", S())
@@ -145,12 +145,13 @@ def playing():
     while time.monotonic() < end and S()["panel"] is None: time.sleep(2)
     print("fim da partida:", S()); photo("final"); touch('[data-vai=ajustes]') if S()["panel"] == "pausa" else None
     if S()["panel"] == "final": touch('#final [data-vai=menu]')
-    touch('#menu [data-vai=ajustes]'); touch('#bprocurar'); ok(wait(lambda: "mais nova" in g("document.querySelector('#nversao').textContent"), 25), "Atualizar responde que já é a mais nova", g("document.querySelector('#nversao').textContent")); photo("ajustes")
+    touch('#batualizar'); ok(wait(lambda: "mais nova" in g("document.querySelector('#nversao').textContent"), 25), "Atualizar responde que já é a mais nova", g("document.querySelector('#nversao').textContent")); photo("ajustes")
     ok(front() and not fatal(), "nenhuma falha durante o jogo", fatal()); print(sh("logcat -d -s NaTampa:* | tail -20")); print("memória:", re.findall(r"TOTAL PSS:\s+\d+", sh(f"dumpsys meminfo {P}")))
 
 
 ready()
-for part in (updating, playing):
+novo = json.load(open('versao.json'))['codigo'] >= 2; print('versão publicada:', open('versao.json').read()[:60].split())
+for part in ((updating, playing) if novo else (playing,)):   # sem o aviso no ar, testa só o jogo
     try: part()
     except Exception as e: ok(False, f"{part.__name__}: {type(e).__name__} {e}"); photo("erro"); print(fatal(), sh("logcat -d -s NaTampa:* chromium:* AndroidRuntime:E hid:* | tail -40"))
 print("RESULTADO:", "tudo passou" if not bad else bad); sys.exit(bool(bad))

@@ -10,8 +10,11 @@
  "author": "",
  "license": "ISC",
  "dependencies": {
+  "@fontsource/barlow": "^6.0.0",
+  "@fontsource/big-shoulders-stencil-display": "^6.0.0",
   "@fontsource/chango": "^6.0.0",
   "@fontsource/rubik": "^6.0.0",
+  "@fontsource/stardos-stencil": "^6.0.0",
   "esbuild": "^0.28.2",
   "three": "^0.188.0"
  },

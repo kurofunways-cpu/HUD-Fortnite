@@ -23,8 +23,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-=== Fonte Chango ===
-Copyright (c) 2011 Fontstage (info@fontstage.com), with Reserved Font Names, 'Chango'
+=== Modelos, texturas e movimentos (domínio público, CC0 1.0) ===
+Quaternius (quaternius.com): Stylized Nature MegaKit, Universal Base Characters, Modular Character Outfits, Fantasy Props MegaKit, Survival Pack, Universal Animation Library 1 e 2.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+=== Fonte stardos-stencil ===
+Copyright (c) 2011 by vernon adams (vern@newtypography.co.uk),
+with Reserved Font Names "Stardos" and "Stardos Stencil".
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
@@ -118,12 +123,12 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
-=== Fonte Rubik ===
-Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
+=== Fonte barlow ===
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
-https://scripts.sil.org/OFL
+http://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------

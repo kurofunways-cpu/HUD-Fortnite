@@ -1,58 +1,74 @@
 import * as T from 'three';
-import { Sim, LEVELS, angle, R } from './sim.js';
-import { makeWorld, canvasTex, TINTA } from './world.js';
-import { Person, LIDS, LID_ART, SHIRTS, botName } from './people.js';
-import { Ball, Sparks, ring, Flash } from './ball.js';
+import { Sim, LEVELS, REACH, angle, R } from './sim.js';
+import { makeWorld, loadImages, SOL, QUEDA } from './world.js';
+import { Person, escudoSolto, loadPeople, SHIELDS, SHIRTS, shieldIcon, botName } from './people.js';
+import { Ball, Sparks, ring, Flash, HOT, COOL } from './ball.js';
 import { Input, vibrate } from './input.js';
 import * as snd from './sound.js';
 
+(async () => {
 const $ = s => document.querySelector(s), N = window.Nativo, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const VERSAO = N && N.versao ? N.versao() : 'web';
 
 // ---------- o que fica guardado no aparelho
-const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, shake: true, assist: true, sens: 3, gfx: 'auto', q: 0, lid: 'panela', shirt: SHIRTS[0] }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
+const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, shake: true, assist: true, sens: 3, gfx: 'auto', q: 0, shield: 'madeira', shirt2: SHIRTS[0] }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
+if (store.lid) { store.shield = SHIELDS[Math.max(0, ['panela', 'calota', 'pandeiro', 'bueiro', 'vinil'].indexOf(store.lid))].id; store.q = 0; store.learned = 0; delete store.lid; } // quem vem da 1.0 continua com o que liberou
 const save = () => { try { localStorage.setItem('natampa', JSON.stringify(store)); } catch { /* sem espaço: segue sem guardar */ } };
+
+// ---------- abertura: enquanto as imagens abrem, a barra anda
+const NOMES = Object.keys(window.DADOS).filter(k => window.DADOS[k].startsWith('data:')); let feitas = 0;
+await loadImages(NOMES, () => { $('#carga u').style.width = Math.round(++feitas / (NOMES.length + 2) * 100) + '%'; });
+loadPeople(); await new Promise(ok => setTimeout(ok, 30));
 
 // ---------- desenho
 const canvas = $('#tela');
 const gl = new T.WebGLRenderer({ canvas, antialias: store.gfx !== 'baixo', powerPreference: 'high-performance' });
-gl.shadowMap.type = T.PCFShadowMap;
-const scene = new T.Scene(), cam = new T.PerspectiveCamera(54, 2, 0.1, 500), world = makeWorld(scene);
-const ball = new Ball(scene), sparks = new Sparks(scene), flash = new Flash(scene);
-const reach = ring(scene, '#ffffff', 0.05, 0.045), mark = ring(scene, '#ffffff', 0.2, 0.05), drop = [];
-const dropMat = new T.MeshBasicMaterial({ color: '#04203a', transparent: true, opacity: 0.34, depthWrite: false }), dropGeo = new T.CircleGeometry(0.62, 20).rotateX(-1.571);
+gl.shadowMap.type = T.PCFShadowMap; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = 0.72;
+const scene = new T.Scene(), cam = new T.PerspectiveCamera(54, 2, 0.1, 600), world = makeWorld(scene, gl);
+const sun = new T.DirectionalLight('#fff0d2', 7.2), hemi = new T.HemisphereLight('#b9d6f2', '#8a7850', 3.0); sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 4, far: 70 }); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2; scene.add(sun, sun.target, hemi);
+{ const pm = new T.PMREMGenerator(gl); scene.environment = pm.fromCubemap(world.cubo.texture).texture; scene.environmentIntensity = 0.55; pm.dispose(); }
+// só as sombras de quem se mexe: as da mata já estão pintadas no chão
+const veu = new T.Mesh(new T.CircleGeometry(R + 2, 48).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: 0.58, color: '#0b1208' })); veu.position.y = 0.03; veu.receiveShadow = true; veu.renderOrder = 3; scene.add(veu);
+const ball = new Ball(scene), sparks = new Sparks(scene, ball.fumo), dust = new Sparks(scene, ball.fumo, { n: 60, size: 0.75, add: false, grav: -0.5, fade: 1.5, drag: 2.6 }), flash = new Flash(scene);
+const reach = ring(scene, 0.07, { thick: 0.022, fill: 0.05 }), aprox = ring(scene, 0.075, { thick: 0.03 }), mark = ring(scene, 0.065, { thick: 0.10, fill: 0.25 }), drop = [], BRANCO = new T.Color('#f0e6cd');
+const dropMat = new T.MeshBasicMaterial({ map: ball.fumo, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false }), dropGeo = new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);
+// quanto sol bate em cada ponto do campo: quem entra na sombra da copa escurece junto
+const luz = (() => { const c = document.createElement('canvas'); c.width = c.height = 92; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(world.imagemChao, 0, 0, 92, 92); const d = g.getImageData(0, 0, 92, 92).data; return (x, z) => { const i = clamp(Math.floor(x + 46), 0, 91), j = clamp(Math.floor(z + 46), 0, 91), v = d[(j * 92 + i) * 4] / 255; return clamp((v * v * 4 - 0.45) / 2.0, 0, 1); }; })();
 
-const STEPS = [[1.7, 1], [1.35, 1], [1.25, 0], [1, 0], [0.75, 0], [0.6, 0]]; // nitidez, sombra
+const STEPS = [[1.6, 1, 1], [1.3, 1, 1], [1.1, 1, 1], [0.95, 0, 1], [0.8, 0, 0], [0.62, 0, 0]]; // nitidez, sombra, capim
 let quality = 0;
 function fit() {
-  const s = store.gfx === 'alto' ? [2, 1] : store.gfx === 'baixo' ? [0.9, 0] : STEPS[quality = clamp(store.q, 0, 5)];
+  const s = store.gfx === 'alto' ? [2, 1, 1] : store.gfx === 'baixo' ? [0.8, 0, 0] : STEPS[quality = clamp(store.q, 0, 5)];
   gl.setPixelRatio(Math.min(devicePixelRatio || 1, s[0])); gl.setSize(innerWidth, innerHeight, false);
-  gl.shadowMap.enabled = world.sun.castShadow = !!s[1]; scene.traverse(o => { if (o.isMesh && o.material.needsUpdate !== undefined && o.receiveShadow) o.material.needsUpdate = true; });
+  gl.shadowMap.enabled = sun.castShadow = veu.visible = !!s[1]; veu.material.needsUpdate = true; world.capim(!!s[2]);
+  { const px = gl.getPixelRatio() * innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360)); sparks.px.value = dust.px.value = px; world.polen.material.uniforms.uPx.value = px * 1.6; }
   for (const d of drop) d.visible = !s[1]; dropMat.visible = !s[1];
   cam.aspect = innerWidth / innerHeight; view();
 }
-function view() { if (state === 'menu') cam.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.2, 0, innerWidth, innerHeight); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
+function view() { world.menu(state === 'menu'); const f = state === 'menu' ? 46 : 54; if (cam.fov !== f) { cam.fov = f; if (frames) fit(); } if (state === 'menu') cam.setViewOffset(innerWidth, innerHeight, -innerWidth * (panel === 'visual' ? 0.2 : 0.13), 0, innerWidth, innerHeight); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
 let slowSum = 0, slowN = 0;
 function watch(ms) { // se o aparelho não acompanha, baixa a nitidez sozinho
   if (store.gfx !== 'auto' || ms > 250 || frames < 60) return;
-  slowSum += ms; if (++slowN < 90) return;
+  slowSum += ms; if (++slowN < 50) return;
   const avg = slowSum / slowN; slowSum = slowN = 0;
-  if (avg > 21 && quality < 5) { store.q = quality + 1; save(); fit(); }
+  if (avg > 21 && quality < 5) { store.q = Math.min(5, quality + (avg > 38 ? 2 : 1)); save(); fit(); }
 }
 
 // ---------- estado
 let state = 'menu', panel = 'menu', sim, people = [], last = 0, clock = 0, freeze = 0, slow = 0, shake = 0, endAt = 0, wasHot = false, autoplay = false, frames = 0;
-const view3 = { yaw: 0, pitch: 0.3, x: 0, y: 1.9, z: 0, dist: 8.8 };
+const view3 = { yaw: 0, pitch: 0.24, x: 0, y: 1.6, z: 0, dist: 6.3 };
 const input = new Input();
 input.bind($('#area'), $('#base'), $('#pino'), { block: $('#bbloqueio'), jump: $('#bpulo'), dash: $('#bimpulso'), pause: $('#bpausa') });
 
 function start(opt) {
   for (const p of people) scene.remove(p.root); for (const d of drop.splice(0)) scene.remove(d);
   sim = new Sim(opt);
-  people = sim.people.map((p, i) => { const q = new Person(i, i ? null : store.shirt, i ? null : store.lid); scene.add(q.root); const d = new T.Mesh(dropGeo, dropMat); d.position.y = 0.04; d.visible = !gl.shadowMap.enabled; scene.add(d); drop.push(d); return q; });
-  ball.reset(sim.ball); freeze = slow = shake = endAt = 0; wasHot = false; input.release();
-  const p = sim.people[0]; Object.assign(view3, { x: p.x, z: p.z, yaw: Math.atan2(-p.x, -p.z), pitch: 0.3 });
+  people = sim.people.map((p, i) => { const q = new Person(i, i ? null : store.shirt2, i ? null : store.shield); scene.add(q.root); const d = new T.Mesh(dropGeo, dropMat); d.position.y = 0.04; d.visible = !gl.shadowMap.enabled; scene.add(d); drop.push(d); return q; });
+  if (opt.cena) posar(); ball.reset(sim.ball); freeze = slow = shake = endAt = 0; wasHot = false; input.release();
+  const p = sim.people[0]; Object.assign(view3, { x: p.x, z: p.z, yaw: Math.atan2(-p.x, -p.z), pitch: 0.24 });
 }
+// menu: você e o parceiro olhando a cachoeira
+function posar() { const [a, b] = sim.people; Object.assign(a, { x: 0.25, z: -17.6, yaw: 3.0 }); Object.assign(b, { x: 1.95, z: -17.9, yaw: -2.9 }); }
 let lastOpt = { mode: 'treino' };
 function playGame(opt) { lastOpt = opt; state = 'jogo'; start(opt); show(null); view(); hud(true); snd.unlock(); }
 
@@ -63,8 +79,8 @@ function show(name) {
   panel = name; for (const p of panels) $('#' + p).hidden = p !== name;
   $('#jogo').hidden = !(state === 'jogo' && !name); setFocus(null);
   if (name && (input.usingPad || keyNav)) setFocus(first(name));
-  if (name === 'menu') menuText(); if (name === 'arena') steps(); if (name === 'ajustes') { steps(); $('#nversao').textContent = VERSAO === 'web' ? '' : 'Versão ' + VERSAO; } if (name === 'visual') looks();
-  if (name) snd.beat && input.release();
+  if (name === 'menu') menuText(); if (name === 'arena' || name === 'ajustes') steps(); if (state === 'menu') view(); if (name === 'visual') looks();
+  if (name) input.release();
 }
 let keyNav = false;
 const buttons = name => [...document.querySelectorAll(`#${name} button`)].filter(b => !b.hidden && b.offsetParent !== null || b.closest('.painel') && b.getClientRects().length);
@@ -72,10 +88,13 @@ const first = name => $(`#${name} [data-foco]`) || buttons(name)[0];
 function setFocus(b) { if (focus) focus.classList.remove('foco'); focus = b; if (b) { b.classList.add('foco'); b.scrollIntoView({ block: 'nearest' }); } }
 function moveFocus(dx, dy) {
   if (!panel) return; const all = buttons(panel); if (!focus || !all.includes(focus)) { setFocus(first(panel)); return; }
-  const a = focus.getBoundingClientRect(), ax = a.x + a.width / 2, ay = a.y + a.height / 2; let best = null, v = 1e9;
-  for (const b of all) if (b !== focus) {
-    const r = b.getBoundingClientRect(), x = clamp(ax, r.left, r.right) - ax, y = r.y + r.height / 2 - ay, along = dx ? (r.x + r.width / 2 - ax) * dx : y * dy, side = dx ? Math.abs(y) : Math.abs(x);
-    if (along > 4 && (!dx || side < Math.max(a.height, r.height))) { const s = along + side * 2; if (s < v) { v = s; best = b; } }
+  const a = focus.getBoundingClientRect(), ax = a.x + a.width / 2, ay = a.y + a.height / 2; let best = null;
+  for (const folga of panel === 'menu' ? [40] : [40, 9999]) { // primeiro quem está na mesma coluna; nas placas, vale quem estiver mais perto
+    let v = 1e9; for (const b of all) if (b !== focus) {
+      const r = b.getBoundingClientRect(), x = clamp(ax, r.left, r.right) - ax, y = r.y + r.height / 2 - ay, along = dx ? (r.x + r.width / 2 - ax) * dx : y * dy, side = dx ? Math.abs(y) : Math.abs(x);
+      if (along > 4 && (dx ? side < Math.max(a.height, r.height) * (panel === 'menu' ? 2.6 : 1) : side < folga)) { const s = along + side * 2; if (s < v) { v = s; best = b; } }
+    }
+    if (best) break;
   }
   if (best) { setFocus(best); snd.play.toque(); }
 }
@@ -102,30 +121,31 @@ function apply() { snd.setSound({ music: store.music, sound: store.sound }); inp
 function looks() {
   const box = $('#tampas'), box2 = $('#camisas');
   if (!box.children.length) {
-    for (const l of LIDS) { const b = document.createElement('button'), c = document.createElement('canvas'); c.width = c.height = 160; LID_ART[l.id](c.getContext('2d'), 160); b.append(c); b.setAttribute('aria-label', l.name); b.onclick = () => { if (store.top < l.need) { $('#ntampa').textContent = `${l.name}: faça ${l.need} rebatidas numa partida para liberar.`; return; } store.lid = l.id; save(); people[0].setLid(l.id); looks(); }; box.append(b); }
-    for (const s of SHIRTS) { const b = document.createElement('button'); b.style.background = s; b.setAttribute('aria-label', 'Camisa'); b.onclick = () => { store.shirt = s; save(); people[0].setShirt(s); looks(); }; box2.append(b); }
+    for (const l of SHIELDS) { const b = document.createElement('button'), c = document.createElement('canvas'); c.width = c.height = 160; shieldIcon(l.id, c.getContext('2d'), 160); b.append(c); b.setAttribute('aria-label', l.name); b.onclick = () => { if (store.top < l.need) { $('#ntampa').textContent = `${l.name}: faça ${l.need} rebatidas numa partida para liberar.`; return; } store.shield = l.id; save(); people[0].setShield(l.id); looks(); }; box.append(b); }
+    for (const s of SHIRTS) { const b = document.createElement('button'); b.style.background = s; b.setAttribute('aria-label', 'Camisa'); b.onclick = () => { store.shirt2 = s; save(); people[0].setShirt(s); looks(); }; box2.append(b); }
   }
-  LIDS.forEach((l, i) => { const b = box.children[i]; b.classList.toggle('preso', store.top < l.need); b.dataset.falta = l.need; b.classList.toggle('atual', store.lid === l.id); });
-  SHIRTS.forEach((s, i) => box2.children[i].classList.toggle('atual', store.shirt === s));
-  $('#ntampa').textContent = LIDS.find(l => l.id === store.lid).name;
+  SHIELDS.forEach((l, i) => { const b = box.children[i]; b.classList.toggle('preso', store.top < l.need); b.dataset.falta = l.need; b.classList.toggle('atual', store.shield === l.id); });
+  SHIRTS.forEach((s, i) => box2.children[i].classList.toggle('atual', store.shirt2 === s));
+  $('#ntampa').textContent = SHIELDS.find(l => l.id === store.shield).name;
 }
-let updating = false;
+let updating = false, newText = '';
 
 const GO = {
   treino: () => playGame({ mode: 'treino' }), arena: () => show('arena'), jogarArena: () => playGame({ mode: 'arena', bots: store.bots, level: store.level }), visual: () => show('visual'), ajustes: () => show('ajustes'), controles: () => show('controles'),
   voltarAjustes: () => show(state === 'jogo' ? 'pausa' : 'menu'), menu: toMenu, continuar: () => { show(null); snd.hush(false); last = 0; }, denovo: () => { snd.hush(false); playGame(lastOpt); },
-  procurar: () => { if (N && N.atualizar) N.atualizar(); else $('#nversao').textContent = 'A atualização funciona no aplicativo instalado.'; },
 };
 const BACK = { arena: 'menu', visual: 'menu', ajustes: 'voltarAjustes', controles: 'ajustes', pausa: 'continuar', final: 'menu' };
 for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => { snd.unlock(); snd.play.toque(); GO[b.dataset.vai](); };
-function toMenu() { if (sim) sim.people[0].pose = 0; snd.hush(false); if (state !== 'menu' || !sim) { state = 'menu'; start({ mode: 'demo', bots: 5 }); } view(); show('menu'); }
+function toMenu() { snd.hush(false); if (state !== 'menu' || !sim) { state = 'menu'; start({ mode: 'treino', cena: true }); } else posar(); show('menu'); view(); }
 function pause() { if (state === 'jogo' && !panel) { show('pausa'); snd.hush(true); } }
 // chamadas pelo Android
-window.pausar = () => { pause(); snd.hush(true); }; let newText = '';
-window.retomar = () => { last = 0; if (newText && !updating) $('#batualizar').textContent = newText; if (panel !== 'pausa') snd.hush(false); };
+window.pausar = () => { pause(); snd.hush(true); }; 
+window.retomar = () => { last = 0; if (!updating) aviso(newText ? 'nova' : 'parado', newText); if (panel !== 'pausa') snd.hush(false); };
 window.voltar = () => { if (state === 'jogo' && !panel) { pause(); return true; } if (BACK[panel]) { GO[BACK[panel]](); return true; } return false; };
-window.novidade = (kind, text) => { const b = $('#batualizar'); updating = kind === 'baixando'; if (kind === 'nova') { b.hidden = false; newText = text; } b.textContent = text; $('#nversao').textContent = text; };
-$('#batualizar').onclick = () => { if (!updating && N) N.atualizar(); };
+// botão de atualizar: sempre à vista no menu
+function aviso(kind, text) { const b = $('#batualizar'), v = VERSAO === 'web' ? '' : 'Versão ' + VERSAO; updating = kind === 'baixando'; if (kind === 'nova') newText = text; b.classList.toggle('nova', kind === 'nova'); b.classList.toggle('gira', updating); b.querySelector('span').textContent = kind === 'nova' ? text : 'Atualizar'; $('#nversao').textContent = kind === 'nova' || kind === 'parado' ? v : text; }
+window.novidade = aviso;
+$('#batualizar').onclick = () => { snd.unlock(); snd.play.toque(); if (updating) return; if (N && N.atualizar) N.atualizar(); else $('#nversao').textContent = 'Funciona no aplicativo instalado.'; };
 document.addEventListener('visibilitychange', () => { document.hidden ? window.pausar() : window.retomar(); });
 addEventListener('pointerdown', () => { keyNav = false; input.usingPad = false; setFocus(null); snd.unlock(); }, true);
 addEventListener('contextmenu', e => e.preventDefault()); addEventListener('resize', fit);
@@ -136,7 +156,7 @@ function hud(reset) {
   const p = sim.people[0], arena = sim.mode === 'arena';
   if (reset) {
     for (const k in shown) delete shown[k];
-    $('#vidas').innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 7a4.5 4.5 0 0 0-3 7.9v1.4C10.600 17.700 4.500 25.300 4 34h40c-.5-8.700-6.600-16.300-17-17.700v-1.400A4.500 4.500 0 0 0 24 7zM2 36.500h44v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></svg>'.repeat(p.max); $('#vivos').innerHTML = ''; $('#dica').hidden = true;
+    $('#vidas').innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/></svg>'.repeat(p.max); $('#vivos').innerHTML = ''; $('#dica').hidden = true;
     if (arena) for (const q of sim.people.slice(1)) { const s = document.createElement('span'); s.style.setProperty('--c', people[q.id].color); $('#vivos').append(s); }
   }
   if (put('n', $('#pontos'), String(arena ? sim.hits : p.blocks)) && !reset) { const b = $('#pontos'); b.classList.remove('bate'); void b.offsetWidth; b.classList.add('bate'); }
@@ -154,25 +174,26 @@ function events() {
   const game = state === 'jogo', me = game ? 0 : -1;
   for (const e of sim.events) {
     if (e.type === 'rebate') {
-      const mine = e.who === me, c = mine ? TINTA.amarelo : '#ffffff';
-      sparks.burst(e.x, e.y, e.z, mine ? '#ffd65a' : '#cfe9ff', mine ? 26 : 12, mine ? 11 : 7); flash.at(e.x, e.y, e.z, c, mine ? 2.6 : 1.7);
-      if (game) snd.play.tampa(sim.people[e.who].blocks, mine ? 1 : 0.42);
-      if (mine) { freeze = 0.045; shake = Math.max(shake, 0.16); buzz(28, 150); if (store.learned < 3) { store.learned++; save(); } best(sim.people[0].blocks); }
+      const mine = e.who === me, w = sim.people[e.who], fx = w.x + (e.x - w.x) * 0.8, fz = w.z + (e.z - w.z) * 0.8, fy = e.y + 0.15;
+      sparks.burst(fx, fy, fz, mine ? '#ffb45a' : '#7fe8da', mine ? 26 : 12, mine ? 9 : 6); flash.at(fx, fy, fz, mine ? '#e08a2a' : '#1f9c8c', mine ? 1.9 : 1.2); dust.burst(w.x, 0.15, w.z, '#b79a70', mine ? 7 : 4, 2.4, 0.15, 0.4);
+      if (game) snd.play.escudo(w.blocks, mine ? 1 : 0.4);
+      if (mine) { freeze = 0.045; shake = Math.max(shake, 0.16); buzz(28, 150); if (store.learned < 3) { store.learned++; save(); } best(w.blocks); }
     } else if (e.type === 'acerto') {
-      sparks.burst(e.x, e.y, e.z, '#ff4a5e', 40, 13); flash.at(e.x, e.y, e.z, '#ff4a5e', 3.4);
-      if (game) { snd.play.tomou(); if (e.who === me) { shake = 0.6; slow = 0.5; buzz(180, 255); if (e.lives > 0) say(e.lives === 1 ? 'Última vida!' : 'Ai!'); } else if (e.lives <= 0) say(botName(e.who) + ' saiu!'); }
+      sparks.burst(e.x, e.y, e.z, '#ff5a3c', 40, 10); flash.at(e.x, e.y, e.z, '#ff4a2a', 2.8); people[e.who].hurt(); dust.burst(sim.people[e.who].x, 0.2, sim.people[e.who].z, '#b79a70', 14, 3.4, 0.25, 0.5);
+      if (game) { snd.play.tomou(); if (e.who === me) { shake = 0.55; slow = 0.5; buzz(180, 255); if (e.lives > 0) say(e.lives === 1 ? 'Última vida!' : 'Ai!'); } else if (e.lives <= 0) say(botName(e.who) + ' saiu!'); }
     } else if (!game) continue;
     else if (e.type === 'contagem') { say(String(e.n)); snd.play.conta(false); }
     else if (e.type === 'saque') { if (!sim.hits) { say('Vai!'); snd.play.conta(true); } ball.reset(sim.ball); }
     else if (e.type === 'bloqueio' && e.who === me) snd.play.armar();
     else if (e.type === 'pulo' && e.who === me) snd.play.pulo();
-    else if (e.type === 'impulso' && e.who === me) { snd.play.impulso(); const p = sim.people[0]; sparks.burst(p.x, 0.4, p.z, '#bfe6ee', 8, 4); }
+    else if (e.type === 'impulso' && e.who === me) { snd.play.impulso(); const p = sim.people[0]; dust.burst(p.x, 0.15, p.z, '#b79a70', 9, 3, 0.2, 0.3); }
+    else if (e.type === 'pouso') dust.burst(sim.people[e.who].x, 0.1, sim.people[e.who].z, '#b79a70', 6, 2.2, 0.12, 0.35);
     else if (e.type === 'fim') { endAt = clock + 1.5; }
   }
   sim.events.length = 0;
 }
 let news = [];
-function best(n) { if (n > store.top) { for (const l of LIDS) if (l.need > store.top && l.need <= n) { news.push(l.name); say('Nova tampa!'); } store.top = n; save(); } }
+function best(n) { if (n > store.top) { for (const l of SHIELDS) if (l.need > store.top && l.need <= n) { news.push(l.name); say('Escudo novo!'); } store.top = n; save(); } }
 function finish() {
   const o = sim.over, arena = sim.mode === 'arena'; endAt = 0; let title, text;
   if (arena) {
@@ -182,7 +203,7 @@ function finish() {
     const rec = o.blocks > store.best; if (rec) store.best = o.blocks;
     title = rec ? 'Recorde novo!' : 'Fim do treino'; text = `Você rebateu ${plural(o.blocks, 'vez', 'vezes')}.${rec ? '' : ` Seu recorde é ${store.best}.`}`;
   }
-  if (news.length) text += `\nVocê liberou: ${news.join(' e ')}. Troque em Tampa e camisa.`; news = [];
+  if (news.length) text += `\nVocê liberou: ${news.join(' e ')}. Troque em Escudo e camisa.`; news = [];
   save(); $('#ftitulo').textContent = title; $('#ftexto').textContent = text; o.win ? snd.play.venceu() : snd.play.perdeu(); show('final');
 }
 
@@ -190,43 +211,44 @@ function finish() {
 const tmp = new T.Vector3();
 function follow(dt, cmd) {
   const p = sim.people[0], b = sim.ball, v = view3, now = performance.now();
-  if (cmd) { v.yaw = angle(v.yaw + cmd.turn); v.pitch = clamp(v.pitch + cmd.tilt, 0.02, 1.05); }
+  if (cmd) { v.yaw = angle(v.yaw + cmd.turn); v.pitch = clamp(v.pitch + cmd.tilt, 0.0, 1.05); }
   if (store.assist && now - input.lastLook > 1100 && !sim.over) { // vira sozinha para onde está o perigo
     const t = b.on && b.target > 0 ? sim.people[b.target] : null; let x, z;
     if (b.on && b.target === 0) { x = b.x - p.x; z = b.z - p.z; } else if (t) { x = t.x - p.x; z = t.z - p.z; } else if (sim.mode === 'treino') { x = sim.people[1].x - p.x; z = sim.people[1].z - p.z; } else { x = -p.x; z = -p.z; }
     if (Math.hypot(x, z) > 4.5) { const d = angle(Math.atan2(x, z) - v.yaw), a = Math.abs(d); if (a > 0.16) v.yaw = angle(v.yaw + Math.sign(d) * Math.min(a, clamp((a - 0.12) * 3, 0, 3.4) * dt)); }
   }
-  const k = 1 - Math.exp(-dt * 11); v.x += (p.x - v.x) * k; v.z += (p.z - v.z) * k; v.y += (1.95 + p.y * 0.55 - v.y) * (1 - Math.exp(-dt * 8));
-  const c = Math.cos(v.pitch) * v.dist, s = shake * shake * 1.4; shake = Math.max(0, shake - dt * 1.6);
-  cam.position.set(v.x - Math.sin(v.yaw) * c + (Math.random() - 0.5) * s, Math.max(0.5, v.y + Math.sin(v.pitch) * v.dist + (Math.random() - 0.5) * s), v.z - Math.cos(v.yaw) * c);
-  cam.lookAt(v.x + Math.sin(v.yaw) * 2, v.y + 0.25, v.z + Math.cos(v.yaw) * 2);
+  const k = 1 - Math.exp(-dt * 11); v.x += (p.x - v.x) * k; v.z += (p.z - v.z) * k; v.y += (1.62 + p.y * 0.55 - v.y) * (1 - Math.exp(-dt * 8));
+  const s = shake * shake * 1.1; shake = Math.max(0, shake - dt * 1.6); const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw);
+  // a câmera não entra na mata: perto da borda ela chega mais e sobe um pouco
+  let c = Math.cos(v.pitch) * v.dist; const lim = R + 3.6, bq = v.x * fx + v.z * fz, cq = v.x * v.x + v.z * v.z - lim * lim, mx = bq + Math.sqrt(Math.max(0, bq * bq - cq)); const falta = Math.max(0, c - mx); c = Math.min(c, mx); v.up = (v.up || 0) + (falta * 0.42 - (v.up || 0)) * (1 - Math.exp(-dt * 6));
+  cam.position.set(v.x - fx * c + (Math.random() - 0.5) * s, Math.max(0.45, v.y + Math.sin(v.pitch) * v.dist + v.up + (Math.random() - 0.5) * s), v.z - fz * c);
+  cam.lookAt(v.x + fx * 2.2, v.y + 0.12, v.z + fz * 2.2);
 }
 /** Some com quem ficar entre a câmera e o seu personagem. */
 function clear() {
   const p = sim.people[0], x = p.x - cam.position.x, z = p.z - cam.position.z, l = Math.hypot(x, z) || 1;
   people.forEach((q, i) => { if (!i) return; const o = sim.people[i], a = o.x - cam.position.x, c = o.z - cam.position.z, on = (a * x + c * z) / l; if (on < l - 1 && Math.abs(a * z - c * x) / l < 1.5 + on * 0.1) q.root.visible = false; });
 }
-function menuCam(dt) {
-  const p = sim.people[0], v = view3, close = panel === 'visual', k = 1 - Math.exp(-dt * 2.2);
-  v.x += (p.x - v.x) * k; v.z += (p.z - v.z) * k; v.dist += ((close ? 4.9 : 7.2) - v.dist) * k * 1.5; if (!close) v.yaw = angle(v.yaw + clamp(angle(p.yaw + 0.5 - v.yaw), -0.5, 0.5) * dt);
-  const h = close ? 1.7 : 2.3; cam.position.set(v.x + Math.sin(v.yaw) * v.dist, h, v.z + Math.cos(v.yaw) * v.dist); cam.lookAt(v.x, 1.5, v.z);
-  if (close) p.yaw = v.yaw - 0.35;
-  // quem passa na frente da câmera some, para não tapar o seu personagem
-  people.forEach((q, i) => { if (i && !close) { const o = sim.people[i], a = Math.hypot(o.x - cam.position.x, o.z - cam.position.z); if (a < Math.hypot(p.x - cam.position.x, p.z - cam.position.z) + 0.8) q.root.visible = false; } });
+const mc = { p: new T.Vector3(-0.6, 1.75, -12.4), l: new T.Vector3(0.1, 1.95, -24) }, mp = new T.Vector3(), ml = new T.Vector3();
+function menuCam(dt) { // no menu, de trás; em Escudo e camisa, de frente
+  const close = panel === 'visual', k = frames < 3 ? 1 : 1 - Math.exp(-dt * 2.6), t = clock, p = sim.people[0];
+  if (close) { mp.set(0.1 + Math.sin(t * 0.3) * 0.25, 1.45, -13.9); ml.set(p.x, 1.02, p.z); } else { mp.set(-0.35 + Math.sin(t * 0.13) * 0.35, 1.72 + Math.sin(t * 0.21) * 0.06, -12.9); ml.set(0.9, 2.25, -26); }
+  mc.p.lerp(mp, k); mc.l.lerp(ml, k); cam.position.copy(mc.p); cam.lookAt(mc.l); const to = close ? 0.35 : 3.0; p.yaw = angle(p.yaw + angle(to - p.yaw) * (1 - Math.exp(-dt * 5)));
 }
 
 // ---------- avisos de perigo
 function danger(t) {
-  const p = sim.people[0], b = sim.ball, game = state === 'jogo' && !sim.over, hot = game && b.on && b.target === 0, eta = hot ? (sim.dist(p) - 1) / b.speed : 9, near = hot && sim.dist(p) < sim.range() * 1.02;
+  const p = sim.people[0], b = sim.ball, game = state === 'jogo' && !sim.over, hot = game && b.on && b.target === 0, eta = hot ? sim.eta(p) : 9, near = hot && eta < 0.26;
   if (hot && !wasHot) snd.play.alerta(); wasHot = hot;
-  const o = hot ? clamp(0.85 - eta * 0.6, 0.2, 0.75) : 0; if (shown.d !== o) { shown.d = o; $('#perigo').style.opacity = o.toFixed(2); }
+  const o = hot ? clamp(1 - eta * 0.8, 0.25, 1) : 0; if (shown.d !== o) { shown.d = o; $('#perigo').style.opacity = o.toFixed(2); }
   if (shown.near !== near) { shown.near = near; $('#bbloqueio').classList.toggle('agora', near); }
   let a = 0; const s = $('#seta');
   if (hot) { tmp.set(b.x, b.y, b.z).project(cam); const back = tmp.z > 1; if (back || Math.abs(tmp.x) > 0.96 || Math.abs(tmp.y) > 0.96) { let x = tmp.x * innerWidth, y = -tmp.y * innerHeight; if (back) { x = -x; y = Math.abs(y); } const l = Math.hypot(x, y) || 1; x /= l; y /= l; a = 1; const m = Math.min(innerWidth * 0.36 / (Math.abs(x) || 1e-3), innerHeight * 0.36 / (Math.abs(y) || 1e-3)); s.style.transform = `translate(${x * m}px,${y * m}px) rotate(${Math.atan2(x, -y)}rad)`; } }
   if (shown.s !== a) { shown.s = a; s.style.opacity = a; }
-  // círculo do alcance: a bola dentro dele já pode ser rebatida
-  reach.visible = game && b.on; reach.position.x = p.x; reach.position.z = p.z; reach.scale.setScalar(sim.range()); reach.material.color.set(near ? '#ffffff' : hot ? '#ff4a5e' : '#ffffff'); reach.material.opacity = near ? 1 : hot ? 0.85 : 0.2;
-  const q = b.on && b.target >= 0 ? sim.people[b.target] : null; mark.visible = !!q && q.alive; if (q) { mark.position.x = q.x; mark.position.z = q.z; mark.scale.setScalar(1.15 + Math.sin(t * 14) * 0.1); mark.material.color.set(q.human ? '#ff1f3d' : '#ffffff'); }
+  // círculo do alcance: a bola dentro dele já pode ser rebatida. O segundo círculo vem fechando com ela e mostra o tempo certo.
+  reach.visible = game && b.on; reach.position.x = aprox.position.x = p.x; reach.position.z = aprox.position.z = p.z; reach.scale.setScalar(REACH); reach.set(near ? BRANCO : hot ? HOT : BRANCO, near ? 1 : hot ? 0.8 : 0.16);
+  const d = hot ? sim.dist(p) : 99; aprox.visible = hot && d < 17 && d > REACH; aprox.scale.setScalar(Math.max(REACH, d)); aprox.set(HOT, clamp(1.15 - d / 17, 0, 0.8));
+  const q = b.on && b.target >= 0 ? sim.people[b.target] : null; mark.visible = game && !!q && q.alive; if (q) { mark.position.x = q.x; mark.position.z = q.z; mark.scale.setScalar(0.85 + Math.sin(t * 12) * 0.06); mark.set(q.human ? HOT : COOL, q.human ? 0.95 : 0.6); }
   return { hot, near };
 }
 
@@ -251,26 +273,29 @@ function frame(now) {
 function tick(dt, draw = true) {
   if (!frames++) window.comecou = true; clock += dt; const pad = input.poll(); padInfo(pad);
   let sdt = dt, cmd = null; const game = state === 'jogo';
-  if (panel) { nav(pad); if (game && panel !== 'final') sdt = 0; if (panel === 'visual') sdt = 0; }
+  if (panel) { nav(pad); if (game && panel !== 'final') sdt = 0; if (!game) sdt = 0; }
   else { cmd = input.read(dt); if (cmd.pause) { pause(); sdt = 0; } }
   if (freeze > 0) { freeze -= dt; sdt *= 0.08; } if (slow > 0) { slow -= dt; sdt *= 0.35; }
   if (game && !panel) {
-    const p = sim.people[0], hot = sim.ball.on && sim.ball.target === 0, inside = hot && sim.dist(p) < sim.range() * 0.8;
+    const p = sim.people[0], hot = sim.ball.on && sim.ball.target === 0, inside = hot && sim.eta(p) < 0.10;
     if (store.learned < 3 && !sim.over) { // nas primeiras bolas o jogo quase para e mostra a hora certa
-      const btn = input.usingPad ? (/sony|playstation|dual ?s|^wireless controller/i.test(input.pad.name) ? 'o quadrado' : 'X') : 'a tampa grande';
-      if (inside && p.block <= 0) sdt *= 0.06; hint(inside ? `Agora! Aperte ${btn}` : hot ? 'A bola vem até você. Espere ela entrar no círculo' : null);
+      const btn = input.usingPad ? (/sony|playstation|dual ?s|^wireless controller/i.test(input.pad.name) ? 'o quadrado' : 'X') : 'o botão do escudo';
+      if (inside && p.block <= 0) sdt *= 0.06; hint(inside ? `Agora! Aperte ${btn}` : hot ? 'A bola vem até você. Espere o círculo vermelho fechar' : null);
     } else hint(null);
     let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: cmd.jump, dash: cmd.dash, aim: f }; }
-    if (autoplay && i) { i.mx = Math.sin(clock * 0.7) * 0.6; i.mz = Math.cos(clock * 0.9) * 0.6; i.block = hot && (sim.dist(p) - 1) / sim.ball.speed < 0.18; }
+    if (autoplay && i) { i.mx = Math.sin(clock * 0.7) * 0.6; i.mz = Math.cos(clock * 0.9) * 0.6; i.block = hot && sim.eta(p) < 0.15; }
     advance(sdt, i);
   } else if (sdt) advance(sdt, null);
-  events(); if (panel === 'visual') { const p = sim.people[0]; p.pose = 0.16; p.swing = 0; p.vx = p.vz = 0; if (p.y > 0) { p.y = 0; p.ground = true; } }
-  if (game) { hud(false); if (endAt && clock > endAt) finish(); }
-  const vis = panel === 'visual' ? dt : sdt; people.forEach((q, i) => { const p = sim.people[i]; q.update(p, vis, clock); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.scale.setScalar(Math.max(0.01, 1.1 - p.y * 0.13) * (p.alive ? 1 : 0.01)); });
-  if (panel === 'visual') people.forEach((q, i) => { if (i) q.root.visible = false; });
+  events(); if (game) { hud(false); if (endAt && clock > endAt) finish(); }
+  const vis = game ? sdt : dt, win = game && sim.over && sim.over.win; people.forEach((q, i) => {
+    const p = sim.people[i], L = luz(p.x, p.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, vis, clock, !game ? (panel === 'visual' && !i ? 'mostra' : 'calmo') : win && !i ? 'festa' : '');
+    q.setShade(q.shade); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.scale.setScalar(Math.max(0.01, 1 - p.y * 0.16) * (p.alive ? 1 : 0.01));
+  });
+  if (panel === 'visual') people[1].root.visible = false;
   if (game) { follow(dt, cmd); clear(); } else menuCam(dt);
-  const d = danger(clock); ball.update(sim.ball, d.hot || (!game && sim.ball.on && sim.ball.target === 0), sdt || 0.0001, cam, clock); if (panel === 'visual') ball.mesh.visible = ball.glow.visible = ball.trail.visible = ball.shadow.visible = mark.visible = false;
-  sparks.update(dt); flash.update(dt, cam); world.update(clock); snd.beat(sim.ball.speed, !game || !!panel);
+  { const p = sim.people[0]; sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(SOL, 34); }
+  const d = danger(clock); if (game) ball.update(sim.ball, d.hot, sdt || 0.0001, cam, clock); else ball.show(false);
+  sparks.update(dt); dust.update(dt); flash.update(dt, cam); world.update(dt); snd.beat(sim.ball.speed, !game || !!panel); snd.ambiente(Math.hypot(cam.position.x - QUEDA.x, cam.position.z - QUEDA.y), !game);
   if (draw) gl.render(scene, cam);
 }
 function advance(dt, i) { while (dt > 1e-6 && sim) { const h = Math.min(dt, 1 / 60); sim.step(h, i); dt -= h; if (i) i = { ...i, block: false, jump: false, dash: false }; } }
@@ -278,6 +303,7 @@ function advance(dt, i) { while (dt > 1e-6 && sim) { const h = Math.min(dt, 1 / 
 window.bordas = v => { const [l, r] = v.split('|').map(Number), s = document.documentElement.style; s.setProperty('--ie', l + 20 + 'px'); s.setProperty('--id', r + 20 + 'px'); };
 if (N && N.bordas) window.bordas(N.bordas());
 if (store.q > 0) store.q--; // a cada abertura tenta um pouco mais de nitidez
-apply(); toMenu(); fit(); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
+apply(); toMenu(); fit(); aviso('parado', ''); tick(1 / 60); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
 // usado só pelos testes automáticos
-window.__teste = { get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && focus.textContent.trim(); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render };
+window.__teste = { get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && focus.textContent.trim(); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, escudo: escudoSolto, bola: () => ball.mesh.clone() };
+})().catch(e => { console.error(e); if (window.onerror) window.onerror(String(e)); });
