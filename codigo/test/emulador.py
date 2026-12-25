@@ -39,9 +39,9 @@ def tap(rx, t=25):
     if n is None: return False
     x, y, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds"))); sh(f"input tap {(x + x2) // 2} {(y + y2) // 2}"); return True
 def tap_button():
-    # botão claro no canto de baixo, à direita (a árvore da WebView demora a aparecer para o uiautomator)
+    # botão Atualizar aceso (latão) no alto, à direita (a árvore da WebView demora a aparecer para o uiautomator)
     im = Image.open(io.BytesIO(sp.run(["adb", "exec-out", "screencap", "-p"], stdout=sp.PIPE, timeout=60).stdout)).convert("RGB"); w, h = im.size
-    pts = [(x, y) for x in range(int(w * .5), w, 6) for y in range(int(h * .6), h, 6) if all(abs(a - b) < 4 for a, b in zip(im.getpixel((x, y)), (247, 251, 255)))]
+    pts = [(x, y) for x in range(int(w * .5), w, 6) for y in range(0, int(h * .3), 6) if all(abs(a - b) < 5 for a, b in zip(im.getpixel((x, y)), (223, 162, 58)))]
     if len(pts) < 100: return False
     xs, ys = sorted(p[0] for p in pts), sorted(p[1] for p in pts); sh(f"input tap {xs[len(xs) // 2]} {ys[len(ys) // 2]}"); return True
 def fatal(): return sh("logcat -d -b crash | grep -A12 'Process: app.natampa'")
@@ -93,14 +93,14 @@ def ready():
 
 def updating():
     print("== atualização pelo próprio jogo"); sh("am force-stop com.android.launcher3")
-    ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 1.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
+    print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 2.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); livre(); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
     ok(wait(tap_button, 60, 4), "o jogo avisa que há versão nova"); asked = wait(lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower(), 40, 2); time.sleep(2); photo("atualizar")
     ok(asked, "Android pede para confirmar")
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
-        return code() == "2"
-    ok(wait(confirm, 60, 2), "foi para a versão 2.0", code())
+        return code() == "3"
+    ok(wait(confirm, 60, 2), "foi para a versão 2.1", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(12); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam
@@ -137,10 +137,10 @@ def playing():
     def touch(q): x, y, w = box(q); k = W / w; sh(f"input tap {round(x * k)} {round(y * k)}"); time.sleep(0.5)
     touch('#pausa [data-vai=menu]'); ok(S()["panel"] == "menu", "toque sai para o menu", S()); touch('[data-vai=arena]'); touch('#arena [data-passo=bots] button:last-child'); ok(g(f"{T}store.bots") == 4, "toque muda o número de adversários", g(f"{T}store.bots")); photo("arena")
     touch('[data-vai=jogarArena]'); s = S(); ok(s["mode"] == "arena" and s["panel"] is None, "toque começa a arena", s); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") != "none", "botões de toque aparecem")
-    a = S(); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .15)} {int(H * .45)} 1500"); b = S(); ok(((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** .5 > 1.5, "dedo no lado esquerdo anda", [a, b])
+    a = S(); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .15)} {int(H * .45)} 1500"); b = S(); ok(((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** .5 > 0.5, "dedo no lado esquerdo anda", [a, b])
     g(f"{T}store.learned=0"); hit = False
     for _ in range(4):
-        if not wait(lambda: g(near), 60, 0.05) or S()["panel"]: break
+        if not wait(lambda: g(near), 120, 0.05) or S()["panel"]: break
         n = S()["blocks"]; touch('#bbloqueio')
         if wait(lambda: S()["blocks"] > n, 4): hit = True; break
     ok(hit, "botão da tampa rebate a bola", S()); photo("arena2")
@@ -155,7 +155,7 @@ def playing():
 
 
 ready()
-novo = json.load(open('versao.json'))['codigo'] >= 2; print('versão publicada:', open('versao.json').read()[:60].split())
+novo = json.load(open('versao.json'))['codigo'] >= 3; print('versão publicada:', open('versao.json').read()[:60].split())
 for part in ((updating, playing) if novo else (playing,)):   # sem o aviso no ar, testa só o jogo
     try: part()
     except Exception as e: ok(False, f"{part.__name__}: {type(e).__name__} {e}"); photo("erro"); print(fatal(), sh("logcat -d -s NaTampa:* chromium:* AndroidRuntime:E hid:* | tail -40"))

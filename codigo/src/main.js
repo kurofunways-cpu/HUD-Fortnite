@@ -61,7 +61,7 @@ const input = new Input();
 input.bind($('#area'), $('#base'), $('#pino'), { block: $('#bbloqueio'), jump: $('#bpulo'), dash: $('#bimpulso'), pause: $('#bpausa') });
 
 function start(opt) {
-  for (const p of people) scene.remove(p.root); for (const d of drop.splice(0)) scene.remove(d);
+  for (const p of people) { scene.remove(p.root); p.dispose(); } for (const d of drop.splice(0)) scene.remove(d);
   sim = new Sim(opt);
   people = sim.people.map((p, i) => { const q = new Person(i, i ? null : store.shirt2, i ? null : store.shield); scene.add(q.root); const d = new T.Mesh(dropGeo, dropMat); d.position.y = 0.04; d.visible = !gl.shadowMap.enabled; scene.add(d); drop.push(d); return q; });
   if (opt.cena) posar(); ball.reset(sim.ball); freeze = slow = shake = endAt = 0; wasHot = false; input.release();
@@ -294,7 +294,7 @@ function tick(dt, draw = true) {
   if (panel === 'visual') people[1].root.visible = false;
   if (game) { follow(dt, cmd); clear(); } else menuCam(dt);
   { const p = sim.people[0]; sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(SOL, 34); }
-  const d = danger(clock); if (game) ball.update(sim.ball, d.hot, sdt || 0.0001, cam, clock); else ball.show(false);
+  const d = danger(clock); if (game && !sim.over) ball.update(sim.ball, d.hot, sdt || 0.0001, cam, clock); else ball.show(false);
   sparks.update(dt); dust.update(dt); flash.update(dt, cam); world.update(dt); snd.beat(sim.ball.speed, !game || !!panel); snd.ambiente(Math.hypot(cam.position.x - QUEDA.x, cam.position.z - QUEDA.y), !game);
   if (draw) gl.render(scene, cam);
 }
@@ -305,5 +305,5 @@ if (N && N.bordas) window.bordas(N.bordas());
 if (store.q > 0) store.q--; // a cada abertura tenta um pouco mais de nitidez
 apply(); toMenu(); fit(); aviso('parado', ''); tick(1 / 60); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
 // usado só pelos testes automáticos
-window.__teste = { get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && focus.textContent.trim(); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, escudo: escudoSolto, bola: () => ball.mesh.clone() };
+window.__teste = { get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && focus.textContent.trim(); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, comecar: playGame, escudo: escudoSolto, bola: () => ball.mesh.clone() };
 })().catch(e => { console.error(e); if (window.onerror) window.onerror(String(e)); });

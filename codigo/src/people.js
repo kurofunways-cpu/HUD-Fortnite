@@ -113,6 +113,8 @@ export class Person {
   setShield(id) { if (this.sid === id) return; this.sid = id; this.slot.clear(); this.shield = shieldMesh(id); this.shield.castShadow = true; this.slot.add(this.shield); }
   setShirt(c) { this.color = c; this.mat.userData.uCamisa.value.set(c); }
   hurt() { this.hit = 0.55; }
+  /** Devolve a memória de vídeo quando a partida acaba. */
+  dispose() { this.mesh.skeleton.dispose(); for (const m of [this.mat, this.hair, this.gear]) m.dispose(); if (this.sid === 'madeira') this.shield.material.dispose(); }
   /** 0 = na sombra da mata, 1 = em pleno sol. */
   setShade(k) { const v = 0.34 + 0.66 * k; if (Math.abs(v - this.sv) < 0.004) return; this.sv = v; this.mat.color.setScalar(v); this.hair.color.copy(this.hairC).multiplyScalar(v); this.gear.color.setScalar(v); }
 
@@ -123,7 +125,7 @@ export class Person {
     // corrida: o lado para onde anda em relação ao lado para onde olha escolhe entre oito passadas
     const run = Math.min(1, v / 5.5); this.sp += (run - this.sp) * (1 - Math.exp(-dt * 12)); if (v > 0.6) { const a = Math.atan2(p.vx, p.vz) - p.yaw; let d = Math.atan2(Math.sin(a - this.dir), Math.cos(a - this.dir)); this.dir += d * (1 - Math.exp(-dt * 14)); }
     this.ph += dt * (0.55 + v * 0.155) * 1.36 * (v > 0.4 ? 1 : 0.6); const cyc = this.ph;
-    P.add(mood === 'festa' ? c.festa : mood === 'calmo' ? c.olha : c.parado, this.t, Math.max(0.001, 1 - this.sp));
+    this.ft = mood === 'festa' ? (this.ft || 0) + dt : 0; P.add(mood === 'festa' ? c.festa : mood === 'calmo' ? c.olha : c.parado, mood === 'festa' ? this.ft % c.festa.dur : this.t, Math.max(0.001, 1 - this.sp));
     if (this.sp > 0.01) { const s = ((-this.dir / (Math.PI / 4)) % 8 + 8) % 8, i = Math.floor(s) % 8, k = s - Math.floor(s), front = Math.max(0, Math.cos(this.dir)) ** 6 * Math.min(1, Math.max(0, (v - 6) / 3)), w = this.sp * (1 - front * 0.75); const A = c[DIR[i]], C = c[DIR[(i + 1) % 8]]; P.add(A, cyc * A.dur, w * (1 - k)); P.add(C, cyc * C.dur, w * k); P.add(c.corre, cyc * c.corre.dur, this.sp * front * 0.75); }
     // pulo
     this.air += ((p.ground ? 0 : 1) - this.air) * (1 - Math.exp(-dt * 16)); if (this.air > 0.01) { const q = P.w; P.w = 1; P.add(p.vy > 2 ? c.pula : c.ar, p.vy > 2 ? 0.55 : this.t, this.air / Math.max(0.02, 1 - this.air)); P.w = q; }
