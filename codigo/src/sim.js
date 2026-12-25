@@ -25,7 +25,7 @@ export class Sim {
     for (let i = 0; i < total; i++) {
       const a = (i / total) * Math.PI * 2, d = total === 2 ? 8 : 12;
       this.people.push({
-        id: i, human: human && i === 0, partner: mode === 'treino' && i > 0, alive: true, lives: 0, max: mode === 'demo' ? 1 : mode === 'treino' ? lives : n === 1 ? 3 : 2,
+        id: i, human: human && i === 0, partner: mode === 'treino' ? i > 0 : mode === 'demo' && !i, alive: true, lives: 0, max: mode === 'demo' ? 1 : mode === 'treino' ? lives : n === 1 ? 3 : 2,
         x: Math.sin(a) * d, y: 0, z: Math.cos(a) * d, vx: 0, vy: 0, vz: 0, yaw: a + Math.PI, ground: true,
         block: 0, rest: 0, dash: 0, dashRest: 0, blocks: 0, wx: 0, wz: 0, wt: 0, plan: null, swing: 0, gone: 0,
       });

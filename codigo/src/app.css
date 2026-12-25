@@ -14,8 +14,8 @@ svg { fill: currentColor; display: block; }
 #menu { padding: calc(var(--u) * 6) 0 0; }
 h1 { font: 400 calc(var(--u) * 19) / 1 Chango, sans-serif; color: var(--amarelo); padding-left: var(--e); transform: rotate(-2.5deg); transform-origin: left; text-shadow: calc(var(--u) * .55) calc(var(--u) * .55) 0 var(--rosa), calc(var(--u) * 1.1) calc(var(--u) * 1.1) 0 var(--tinta); }
 .faixas { display: grid; justify-items: start; gap: calc(var(--u) * 2); margin-top: calc(var(--u) * 6); }
-.faixas button { height: calc(var(--u) * 13); padding: 0 calc(var(--u) * 9) 0 var(--e); font: 400 calc(var(--u) * 6.4) / 1 Chango, sans-serif; display: flex; align-items: center; gap: calc(var(--u) * 4); clip-path: polygon(0 0, 100% 0, calc(100% - var(--u) * 5) 50%, 100% 100%, 0 100%); transition: padding-right .12s; }
-.faixas small { font: 500 calc(var(--u) * 3.9) / 1.15 Rubik, sans-serif; }
+.faixas button { height: calc(var(--u) * 13); padding: 0 calc(var(--u) * 9) 0 var(--e); font: 400 calc(var(--u) * 6.4) / 1 Chango, sans-serif; display: flex; align-items: center; clip-path: polygon(0 0, 100% 0, calc(100% - var(--u) * 5) 50%, 100% 100%, 0 100%); transition: padding-right .12s; }
+.faixas small { margin-left: calc(var(--u) * 4); font: 500 calc(var(--u) * 3.9) / 1.15 Rubik, sans-serif; }
 .faixas .f1 { height: calc(var(--u) * 17); font-size: calc(var(--u) * 8.4); }
 .f1 { background: var(--amarelo); color: var(--tinta); } .f2 { background: #c91f57; } .f3 { background: #0b7469; } .f4 { background: var(--azul); }
 .faixas button:active, .faixas button.foco { padding-right: calc(var(--u) * 17); }

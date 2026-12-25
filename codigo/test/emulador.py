@@ -26,7 +26,7 @@ def photo(n):
     b = sp.run(["adb", "exec-out", "screencap", "-p"], stdout=sp.PIPE, timeout=60).stdout
     try: im = Image.open(io.BytesIO(b)).convert("RGB")
     except Exception as e: print("sem foto", n, e); return None
-    im.thumbnail((760, 760)); o = io.BytesIO(); im.save(o, "JPEG", quality=62); print("IMAGEM", n, base64.b64encode(o.getvalue()).decode(), flush=True); return im
+    full = im.size; im.thumbnail((760, 760)); im.full = full; o = io.BytesIO(); im.save(o, "JPEG", quality=62); print("IMAGEM", n, base64.b64encode(o.getvalue()).decode(), flush=True); return im
 def nodes():
     if "dumped" not in sh("uiautomator dump /sdcard/k.xml"): return []
     try: return list(ET.fromstring(sh("cat /sdcard/k.xml")).iter("node"))
@@ -92,7 +92,11 @@ def updating():
     ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 0.9"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
     ok(wait(tap_button, 30, 2), "o jogo avisa que há versão nova"); time.sleep(4); photo("atualizar")
-    ok(tap("(Update|Install|Atualizar|Instalar)", 60), "Android pede para confirmar"); ok(wait(lambda: code() == "1", 60, 1), "foi para a versão 1.0", code())
+    ok("packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower(), "Android pede para confirmar")
+    def confirm():
+        for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
+        return code() == "1"
+    ok(wait(confirm, 60, 2), "foi para a versão 1.0", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(12); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam

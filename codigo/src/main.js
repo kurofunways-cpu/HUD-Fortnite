@@ -121,9 +121,10 @@ for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => { snd
 function toMenu() { if (sim) sim.people[0].pose = 0; snd.hush(false); if (state !== 'menu' || !sim) { state = 'menu'; start({ mode: 'demo', bots: 5 }); } view(); show('menu'); }
 function pause() { if (state === 'jogo' && !panel) { show('pausa'); snd.hush(true); } }
 // chamadas pelo Android
-window.pausar = () => { pause(); snd.hush(true); }; window.retomar = () => { last = 0; if (panel !== 'pausa') snd.hush(false); };
+window.pausar = () => { pause(); snd.hush(true); }; let newText = '';
+window.retomar = () => { last = 0; if (newText && !updating) $('#batualizar').textContent = newText; if (panel !== 'pausa') snd.hush(false); };
 window.voltar = () => { if (state === 'jogo' && !panel) { pause(); return true; } if (BACK[panel]) { GO[BACK[panel]](); return true; } return false; };
-window.novidade = (kind, text) => { const b = $('#batualizar'); updating = kind === 'baixando'; if (kind === 'nova') b.hidden = false; b.textContent = text; $('#nversao').textContent = text; };
+window.novidade = (kind, text) => { const b = $('#batualizar'); updating = kind === 'baixando'; if (kind === 'nova') { b.hidden = false; newText = text; } b.textContent = text; $('#nversao').textContent = text; };
 $('#batualizar').onclick = () => { if (!updating && N) N.atualizar(); };
 document.addEventListener('visibilitychange', () => { document.hidden ? window.pausar() : window.retomar(); });
 addEventListener('pointerdown', () => { keyNav = false; input.usingPad = false; setFocus(null); snd.unlock(); }, true);
