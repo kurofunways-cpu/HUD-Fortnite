@@ -95,16 +95,23 @@ def updating():
     print("== atualização pelo próprio jogo"); sh("am force-stop com.android.launcher3")
     print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 2.1"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); livre(); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
-    ok(wait(tap_button, 60, 4), "o jogo avisa que há versão nova"); asked = wait(lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower(), 40, 2); time.sleep(2); photo("atualizar")
+    ok(wait(tap_button, 60, 4), "o jogo avisa que há versão nova"); pediu = lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower()
+    for vez in range(4):   # emulador lento às vezes perde o toque: se o botão continua aceso, toca de novo
+        asked = wait(pediu, 25, 2)
+        if asked: break
+        photo(f"espera{vez}"); livre(); print("toca de novo:", tap_button())
+    time.sleep(2); photo("atualizar"); print("registro:", sh("logcat -d -s NaTampa:* PackageInstaller:* | tail -8"))
     ok(asked, "Android pede para confirmar")
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
         return code() == "4"
     ok(wait(confirm, 60, 2), "foi para a versão 3.0", code())
-    sh(f"am start -W -n {P}/.Jogo"); time.sleep(12); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
+    sh(f"am start -W -n {P}/.Jogo"); time.sleep(25); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam
-    sh("input gamepad keyevent 20"); sh("input gamepad keyevent 96"); time.sleep(6); photo("publicado"); sh("input keyevent 4"); time.sleep(2); photo("pausa"); ok(front() and not fatal(), "partida no APK publicado sem falhas", fatal())
+    # (a primeira abertura da 3.0 mostra os estilos: o A fica com o atual; depois começa o treino)
+    for _ in (1, 2): sh("input gamepad keyevent 20"); time.sleep(1); sh("input gamepad keyevent 96"); time.sleep(5)
+    photo("publicado"); sh("input keyevent 4"); time.sleep(2); photo("pausa"); ok(front() and not fatal(), "partida no APK publicado sem falhas", fatal())
     adb("uninstall", P)
 
 
