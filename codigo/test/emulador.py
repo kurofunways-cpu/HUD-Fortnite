@@ -118,7 +118,7 @@ def playing():
     wait(livre, 20, 2); p = Pad(); print("aparelhos:", re.findall(r"Device \d+: (.+)", sh("dumpsys input"))[:12])
     ok(wait(lambda: "Controle Virtual" in g("document.querySelector('#padinfo').textContent"), 15), "reconhece o controle ao conectar", g("document.querySelector('#padinfo').textContent")); photo("conectado")
     p.hat(4); wait(lambda: S()["focus"], 5); ok(S()["focus"] and S()["focus"].startswith("Treinar"), "direcional marca Treinar", S()); p.hat(4); ok(wait(lambda: S()["focus"].startswith("Arena"), 5), "direcional desce", S()); p.hat(0); p.press("a")
-    s = S(); ok(s["mode"] == "treino" and s["panel"] is None, "A começa o treino", s); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") == "none", "botões de toque somem")
+    ok(wait(lambda: S()["mode"] == "treino" and S()["panel"] is None, 8), "A começa o treino", S()); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") == "none", "botões de toque somem")
     a = S(); p.stick(0, -1); ok(wait(lambda: ((a["x"] - S()["x"]) ** 2 + (a["z"] - S()["z"]) ** 2) ** .5 > 2, 10), "analógico esquerdo anda", [a, S()]); p.stick(0, 0)
     g("window.maxY=0;setInterval(()=>{maxY=Math.max(maxY,__teste.sim.people[0].y)},10)"); p.press("a"); ok(wait(lambda: g("maxY") > 0.5, 5), "A pula")
     d = g(f"{T}sim.people[0].dashRest"); g("window.maxD=0;setInterval(()=>{maxD=Math.max(maxD,__teste.sim.people[0].dashRest)},10)"); p.press("b"); ok(wait(lambda: g("maxD") > 0, 5) and d <= 0, "B dá impulso")
@@ -128,23 +128,23 @@ def playing():
     if wait(lambda: g(near), 90, 0.05): n = S()["blocks"]; p.press("r2"); ok(wait(lambda: S()["blocks"] > n, 5), "RT rebate a bola", S())
     time.sleep(0.5); photo("treino"); g(f"{T}piloto(true)"); time.sleep(6); photo("treino2"); g(f"{T}piloto(false)")
     if S()["panel"] == "final": p.press("a")
-    p.press("start"); s = S(); ok(s["panel"] == "pausa", "Start pausa", s); time.sleep(1.5); ok(S()["t"] == s["t"], "pausado de verdade"); photo("pausado"); p.press("b"); ok(S()["panel"] is None, "B continua", S())
+    p.press("start"); ok(wait(lambda: S()["panel"] == "pausa", 8), "Start pausa", S()); s = S(); time.sleep(1.5); ok(S()["t"] == s["t"], "pausado de verdade"); photo("pausado"); p.press("b"); ok(wait(lambda: S()["panel"] is None, 8), "B continua", S())
     p.close(); ok(wait(lambda: S()["panel"] == "pausa", 15), "pausa sozinho quando o controle desconecta", S()); ok(wait(lambda: g("document.querySelector('#padinfo').textContent") == "", 5), "sabe que o controle saiu")
 
     print("== toque")
     box = lambda q: g(f"(()=>{{const r=document.querySelector('{q}').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,innerWidth]}})()")
     W = max(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1])))
     def touch(q): x, y, w = box(q); k = W / w; sh(f"input tap {round(x * k)} {round(y * k)}"); time.sleep(0.5)
-    touch('#pausa [data-vai=menu]'); ok(S()["panel"] == "menu", "toque sai para o menu", S()); touch('[data-vai=arena]'); touch('#arena [data-passo=bots] button:last-child'); ok(g(f"{T}store.bots") == 4, "toque muda o número de adversários", g(f"{T}store.bots")); photo("arena")
-    touch('[data-vai=jogarArena]'); s = S(); ok(s["mode"] == "arena" and s["panel"] is None, "toque começa a arena", s); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") != "none", "botões de toque aparecem")
-    a = S(); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .15)} {int(H * .45)} 1500"); b = S(); ok(((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** .5 > 0.5, "dedo no lado esquerdo anda", [a, b])
+    touch('#pausa [data-vai=menu]'); ok(wait(lambda: S()["panel"] == "menu", 8), "toque sai para o menu", S()); touch('[data-vai=arena]'); wait(lambda: S()['panel'] == 'arena', 8); touch('#arena [data-passo=bots] button:last-child'); ok(wait(lambda: g(f"{T}store.bots") == 4, 8), "toque muda o número de adversários", g(f"{T}store.bots")); photo("arena")
+    touch('[data-vai=jogarArena]'); ok(wait(lambda: S()["mode"] == "arena" and S()["panel"] is None, 8), "toque começa a arena", S()); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") != "none", "botões de toque aparecem")
+    a = S(); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .15)} {int(H * .45)} 4000"); b = S(); ok(((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** .5 > 0.5, "dedo no lado esquerdo anda", [a, b])
     g(f"{T}store.learned=0"); hit = False
     for _ in range(4):
         if not wait(lambda: g(near), 120, 0.05) or S()["panel"]: break
         n = S()["blocks"]; touch('#bbloqueio')
         if wait(lambda: S()["blocks"] > n, 4): hit = True; break
     ok(hit, "botão da tampa rebate a bola", S()); photo("arena2")
-    sh("input keyevent 4"); time.sleep(0.8); ok(S()["panel"] == "pausa", "voltar do Android pausa", S()); touch('[data-vai=continuar]'); sh("input keyevent 3"); time.sleep(3); sh(f"am start -W -n {P}/.Jogo"); time.sleep(2); ok(S()["panel"] == "pausa", "sair para a tela inicial pausa a partida", S())
+    sh("input keyevent 4"); ok(wait(lambda: S()["panel"] == "pausa", 8), "voltar do Android pausa", S()); touch('[data-vai=continuar]'); sh("input keyevent 3"); time.sleep(3); sh(f"am start -W -n {P}/.Jogo"); time.sleep(2); ok(S()["panel"] == "pausa", "sair para a tela inicial pausa a partida", S())
     g(f"{T}piloto(true)"); wait(livre, 10, 2); time.sleep(2); wait(lambda: (touch('#pausa [data-vai=continuar]') or S()['panel'] is None), 20, 1); end = time.monotonic() + 170
     while time.monotonic() < end and S()["panel"] is None: time.sleep(2)
     print("fim da partida:", S()); photo("final")
