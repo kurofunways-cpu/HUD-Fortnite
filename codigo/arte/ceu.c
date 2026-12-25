@@ -24,7 +24,7 @@ static float dens(float x,float y,float z,int fine){float h=(y-LO)/(HI-LO);if(h<
  float b=tex(base,N,x/4.6f,y/4.6f,z/4.6f);float d=remap(b*g,1-cov*.82f,1,0,1);if(d<=0)return 0;
  if(fine){float e=tex(det,64,x/.82f,y/.82f,z/.82f);d=remap(d,e*.42f,1,0,1);if(d<=0)return 0;}
  return fminf(d*3.2f,1.4f);}
-int main(int c,char**v){int W=atoi(v[1]),H=atoi(v[2]);float sx=-.62f,sy=.72f,sz=.30f,l=sqrtf(sx*sx+sy*sy+sz*sz);sx/=l;sy/=l;sz/=l;
+int main(int c,char**v){int W=atoi(v[1]),H=atoi(v[2]),D=c>4;float sx=D?.36f:-.62f,sy=D?.40f:.72f,sz=D?-.84f:.30f,l=sqrtf(sx*sx+sy*sy+sz*sz);sx/=l;sy/=l;sz/=l;
 #pragma omp parallel for collapse(2)
  for(int k=0;k<N;k++)for(int j=0;j<N;j++)for(int i=0;i<N;i++){float x=i/(float)N,y=j/(float)N,z=k/(float)N,p=0,a=.55f;int f=4;for(int o=0;o<5;o++){p+=a*perlin(x*f,y*f,z*f,f,o);a*=.5f;f*=2;}p=cl(p*.75f+.5f);float w=worley(x*6,y*6,z*6,6,91)*.6f+worley(x*12,y*12,z*12,12,92)*.27f+worley(x*24,y*24,z*24,24,93)*.13f;base[(k*N+j)*N+i]=cl(remap(p,w*.55f-.35f>0?w*.55f-.35f:0,1,0,1)*.55f+w*.5f);}
 #pragma omp parallel for collapse(2)
@@ -33,12 +33,12 @@ int main(int c,char**v){int W=atoi(v[1]),H=atoi(v[2]);float sx=-.62f,sy=.72f,sz=
 #pragma omp parallel for schedule(dynamic,4)
  for(int j=0;j<H;j++)for(int i=0;i<W;i++){float el=(90-100.f*(j+.5f)/H)*M_PI/180,az=((i+.5f)/W)*2*M_PI-M_PI;float dx=sinf(az)*cosf(el),dy=sinf(el),dz=cosf(az)*cosf(el);
   float mu=dx*sx+dy*sy+dz*sz,up=fmaxf(dy,0),q=powf(1-up,4.2f);
-  float R=.105f*(1-q)+.60f*q,G=.265f*(1-q)+.82f*q,B=.72f*(1-q)+1.0f*q;float gl=powf(fmaxf(mu,0),9)*.28f+powf(fmaxf(mu,0),120)*1.1f;R+=gl;G+=gl*.93f;B+=gl*.78f;
+  float R=.105f*(1-q)+.60f*q,G=.265f*(1-q)+.82f*q,B=.72f*(1-q)+1.0f*q;float gl=powf(fmaxf(mu,0),9)*.28f+powf(fmaxf(mu,0),120)*1.1f;if(!D){R+=gl;G+=gl*.93f;B+=gl*.78f;}else{float m2=.5f+.5f*mu;m2*=m2;float hr=.40f+.62f*m2,hg=.31f+.36f*m2,hb=.26f+.13f*m2;q=powf(1-up,2.6f);R=.085f*(1-q)+hr*q;G=.125f*(1-q)+hg*q;B=.175f*(1-q)+hb*q;gl=powf(fmaxf(mu,0),7)*.55f+powf(fmaxf(mu,0),60)*1.0f+powf(fmaxf(mu,0),700)*3.0f;R+=gl;G+=gl*.68f;B+=gl*.34f;}
   if(dy>.012f){float t0=LO/dy,t1=HI/dy;if(t1>t0+14)t1=t0+14;int S=110;float dt=(t1-t0)/S,T=1,cr=0,cg=0,cb=0,far=0,wt=0,t=t0+dt*rf(i,j,0,5);
    float ph=.62f+.9f*powf(fmaxf(mu,0),6);
    for(int s=0;s<S&&T>.01f;s++,t+=dt){float x=dx*t,y=dy*t,z=dz*t,d=dens(x,y,z,1);if(d<=0)continue;float tau=0,ls=.09f,lt=0;for(int m=0;m<6;m++){lt+=ls;tau+=dens(x+sx*lt,y+sy*lt,z+sz*lt,m<3)*ls;ls*=1.6f;}
     float be=expf(-tau*5.5f)*.80f+expf(-tau*1.3f)*.24f,pw=1-.45f*expf(-d*6),h=(y-LO)/(HI-LO),am=.30f+.42f*h;float a=1-expf(-d*dt*17);
-    cr+=T*a*(be*pw*ph*2.35f+am*.78f);cg+=T*a*(be*pw*ph*2.24f+am*.90f);cb+=T*a*(be*pw*ph*2.02f+am*1.08f);wt+=T*a;far+=T*a*t;T*=1-a;}
-   if(wt>0){float hz=1-expf(-powf(far/wt/17.f,1.5f));float fade=cl((dy-.012f)/.05f);float A=(1-T)*fade;cr/=wt;cg/=wt;cb/=wt;cr=cr*(1-hz)+(.70f)*hz;cg=cg*(1-hz)+.86f*hz;cb=cb*(1-hz)+1.0f*hz;R=R*(1-A)+cr*A;G=G*(1-A)+cg*A;B=B*(1-A)+cb*A;}}
+    if(D){float p2=.55f+1.5f*powf(fmaxf(mu,0),8);cr+=T*a*(be*pw*p2*2.5f+am*.42f);cg+=T*a*(be*pw*p2*1.62f+am*.40f);cb+=T*a*(be*pw*p2*.80f+am*.46f);}else{cr+=T*a*(be*pw*ph*2.35f+am*.78f);cg+=T*a*(be*pw*ph*2.24f+am*.90f);cb+=T*a*(be*pw*ph*2.02f+am*1.08f);}wt+=T*a;far+=T*a*t;T*=1-a;}
+   if(wt>0){float hz=1-expf(-powf(far/wt/17.f,1.5f));float fade=cl((dy-.012f)/.05f);float A=(1-T)*fade;cr/=wt;cg/=wt;cb/=wt;{float m2=.5f+.5f*mu;m2*=m2;cr=cr*(1-hz)+(D?.42f+.62f*m2:.70f)*hz;cg=cg*(1-hz)+(D?.32f+.38f*m2:.86f)*hz;cb=cb*(1-hz)+(D?.27f+.14f*m2:1.0f)*hz;}R=R*(1-A)+cr*A;G=G*(1-A)+cg*A;B=B*(1-A)+cb*A;}}
   float*p=o+(j*W+i)*3;p[0]=R;p[1]=G;p[2]=B;}
  FILE*f=fopen(v[3],"wb");fwrite(o,12,W*H,f);fclose(f);return 0;}

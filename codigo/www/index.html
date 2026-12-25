@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Na Tampa!</title><link rel="stylesheet" href="app.css">
+<script>/* o estilo escolhido decide os arquivos e as cores já na abertura */
+window.ESTILO = 'selva'; try { if (/^natampa:/.test(window.name)) { localStorage.setItem('natampa', window.name.slice(8)); window.name = ''; } var g = JSON.parse(localStorage.getItem('natampa')); if (g && /^(selva|laje|ruinas)$/.test(g.estilo)) window.ESTILO = g.estilo; } catch (e) {}
+document.documentElement.className = window.ESTILO;</script>
 </head>
 <body>
 <canvas id="tela"></canvas>
@@ -17,7 +20,10 @@
   <div id="base"><i id="pino"></i></div>
   <button id="bimpulso" class="acao"><svg viewBox="0 0 24 24"><path d="m3 5 8 7-8 7zM12 5l8 7-8 7z"/></svg></button>
   <button id="bpulo" class="acao"><svg viewBox="0 0 24 24"><path d="m12 4 9 9h-5v7H8v-7H3z"/></svg></button>
-  <button id="bbloqueio" class="acao" aria-label="Bloquear"><svg viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/><path class="v" d="M24 9.500 12 13.500v9.700c0 7.700 4.800 13 12 15.900z"/></svg></button>
+  <button id="bbloqueio" class="acao" aria-label="Bloquear">
+    <svg class="escudo" viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/><path class="v" d="M24 9.500 12 13.500v9.700c0 7.700 4.800 13 12 15.900z"/></svg>
+    <svg class="espada" viewBox="0 0 48 48"><path d="M44 4 33 6.500 15.500 27l5.500 5.500L41.500 15zM9.500 25.500 7 28l5.200 5.200-7.700 7.700a2.500 2.500 0 0 0 3.600 3.600l7.700-7.700L21 42l2.500-2.500z"/></svg>
+    <svg class="fogo" viewBox="0 0 48 48"><path d="M3 13h38v3h4v7H27.500c-.6 3.600-2.600 6-6.500 6h-3l-3.600 12.500H4.500L9 24H6a3 3 0 0 1-3-3zm17 10v2.500h1.200c1.300 0 2-1 2.300-2.500z"/></svg></button>
   <div id="dica" hidden></div>
 </div>
 <div id="aviso"></div>
@@ -28,11 +34,22 @@
   <nav class="lista">
     <button data-vai="treino" class="forte">Treinar<small id="recTreino">Uma pessoa rebate para você</small></button>
     <button data-vai="arena">Arena<small id="recArena">Todos contra todos</small></button>
-    <button data-vai="visual">Escudo e camisa</button>
+    <button data-vai="visual">Armas e cores</button>
+    <button data-vai="estilo">Estilo<small id="recEstilo"></small></button>
     <button data-vai="ajustes">Ajustes</button>
   </nav>
   <div id="versao"><button id="batualizar"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 1 8.500 6H23l-4 5-4-5h2.300A6 6 0 0 0 6.700 8.700L4.400 6.600A9 9 0 0 1 12 3zM1 15l4-5 4 5H6.700a6 6 0 0 0 10.600.300l2.300 2.100A9 9 0 0 1 3.500 15z"/></svg><span>Atualizar</span></button><p id="nversao"></p></div>
   <p id="padinfo"></p>
+</section>
+
+<section id="estilo" class="painel" hidden>
+  <h2>Escolha o estilo</h2>
+  <div id="estilos">
+    <button data-estilo="selva"><img src="estilo-selva.webp" alt=""><b>Selva</b><span>Realista, com exploradores e cachoeira</span></button>
+    <button data-estilo="laje"><img src="estilo-laje.webp" alt=""><b>Laje</b><span>Colorido, o primeiro do jogo</span></button>
+    <button data-estilo="ruinas"><img src="estilo-ruinas.webp" alt=""><b>Ruínas</b><span>Fantasia sombria no fim da tarde</span></button>
+  </div>
+  <div class="fim"><p class="nota">As regras e os seus recordes são os mesmos nos três.</p><button data-vai="menu" class="liso">Voltar</button></div>
 </section>
 
 <section id="arena" class="painel cartaz" hidden>
@@ -44,9 +61,11 @@
 </section>
 
 <section id="visual" class="painel cartaz" hidden>
-  <h2>Escudo e camisa</h2>
+  <h2>Armas e cores</h2>
+  <div id="tipos" class="abas"><button data-tipo="escudo">Escudo</button><button data-tipo="espada">Espada</button><button data-tipo="fogo">Arma de fogo</button></div>
   <div id="tampas" class="grade"></div>
   <p class="nota" id="ntampa"></p>
+  <p class="rotulo" id="nroupa"></p>
   <div id="camisas" class="grade cor"></div>
   <div class="fim"><button data-vai="menu" class="f1 cheio" data-foco>Pronto</button></div>
 </section>
@@ -67,7 +86,7 @@
   <table>
     <tr><th></th><th>Controle</th><th>Tela</th></tr>
     <tr><td>Andar</td><td>Analógico esquerdo</td><td>Dedo no lado esquerdo</td></tr>
-    <tr><td>Bloquear</td><td><kbd>X</kbd> <kbd>RB</kbd> <kbd>RT</kbd></td><td>Botão grande do escudo</td></tr>
+    <tr><td>Bloquear</td><td><kbd>X</kbd> <kbd>RB</kbd> <kbd>RT</kbd></td><td>Botão grande</td></tr>
     <tr><td>Pular</td><td><kbd>A</kbd></td><td>Seta para cima</td></tr>
     <tr><td>Impulso</td><td><kbd>B</kbd> <kbd>LB</kbd> <kbd>LT</kbd></td><td>Setas para o lado</td></tr>
     <tr><td>Câmera</td><td>Analógico direito</td><td>Arraste no lado direito</td></tr>
@@ -91,7 +110,7 @@
 <script>if (!window.FinalizationRegistry) window.FinalizationRegistry = function () { this.register = this.unregister = function () {}; }; /* WebView antiga */
 if (!window.WeakRef) window.WeakRef = function (o) { this.deref = function () { return o; }; };
 window.onerror = function () { if (!window.comecou) document.getElementById('falha').hidden = false; };</script>
-<script src="dados.js"></script>
+<script>if (window.ESTILO !== 'laje') document.write('<script src="dados-' + window.ESTILO + '.js"><\/script>');</script>
 <script src="app.js"></script>
 </body>
 </html>

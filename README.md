@@ -1,6 +1,6 @@
 # Na Tampa!
 
-Jogo 3D para Android: rebata a bola com o escudo antes que ela encoste em você, numa clareira da selva. Funciona com toque e com controle, sem internet.
+Jogo 3D para Android: rebata a bola antes que ela encoste em você, com escudo, espada ou arma de fogo. Três estilos para escolher: selva realista, laje colorida e ruínas de fantasia sombria. Funciona com toque e com controle, sem internet.
 
 - `Na-Tampa.apk`: o jogo pronto para instalar (Android 8 ou mais novo).
 - `versao.json`: lido pelo botão Atualizar.

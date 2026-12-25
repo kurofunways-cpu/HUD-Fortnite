@@ -1,9 +1,7 @@
-// O cenário: clareira na selva, lagoa e cachoeira. A luz do sol e das sombras já vem calculada nos dados;
+// Os cenários realistas: a clareira na selva e as ruínas. A luz do sol e das sombras já vem calculada nos dados;
 // o celular só precisa pintar. Os arquivos chegam embutidos em window.DADOS.
 import * as T from 'three';
 
-export const SOL = new T.Vector3(-0.62, 0.72, 0.30).normalize();
-export const AR = new T.Color(0.50, 0.70, 0.86); // cor do ar ao longe (linear)
 export const tempo = { value: 0 };
 
 const bytes = k => { const s = atob(window.DADOS[k]), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; };
@@ -16,14 +14,24 @@ export function tex(n, { srgb = true, repeat = true, aniso = 4, flip = false } =
   t.anisotropy = aniso; t.flipY = flip; t.needsUpdate = true; return t;
 }
 
-// névoa do ar: o que está longe puxa para o azul claro
+// névoa do ar: o que está longe puxa para a cor do ar; nas ruínas ela é dourada do lado do sol
 const NEVOA = /* glsl */`
-uniform vec3 uAr; vec3 nevoa(vec3 c, float d, float y){ float k = 1.0 - exp(-max(d - 18.0, 0.0) * 0.0058 * exp(-max(y, 0.0) * 0.03)); return mix(c, uAr, k); }`;
+#ifdef RUINAS
+uniform vec3 uAr, uAr2, uClarao; vec3 nevoa(vec3 c, float d, float y){ float k = 1.0 - exp(-max(d - 15.0, 0.0) * 0.0128 * exp(-max(y, 0.0) * 0.022)); float m = max(dot(normalize(vP - cameraPosition), uClarao), 0.0); m *= m; return mix(c, mix(uAr, uAr2, m * m), k); }
+#else
+uniform vec3 uAr; vec3 nevoa(vec3 c, float d, float y){ float k = 1.0 - exp(-max(d - 18.0, 0.0) * 0.0058 * exp(-max(y, 0.0) * 0.03)); return mix(c, uAr, k); }
+#endif`;
 const FIM = /* glsl */`
-  { float lu = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = max(vec3(0.0), mix(vec3(lu), gl_FragColor.rgb, 1.16)) * vec3(1.045, 1.0, 0.945); }
+  #ifdef RUINAS
+  #define TOM vec3(1.0, 1.0, 0.985)
+  #else
+  #define TOM vec3(1.045, 1.0, 0.945)
+  #endif
+  { float lu = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)); gl_FragColor.rgb = max(vec3(0.0), mix(vec3(lu), gl_FragColor.rgb, 1.16)) * TOM; }
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
-const comum = () => ({ uT: tempo, uAr: { value: AR } });
+let ES; const comum = () => ({ uT: tempo, uAr: { value: ES.ar }, uAr2: { value: ES.ar2 || ES.ar }, uClarao: { value: ES.clarao || ES.sol } }), marca = () => ES.id === 'ruinas' ? { RUINAS: 1 } : {};
+const pinta = o => new T.ShaderMaterial({ defines: marca(), ...o });
 
 const VSOLIDO = /* glsl */`
 attribute float aS; attribute vec3 aL; uniform float uT; uniform float uVento; varying vec2 vU; varying vec3 vL; varying float vD; varying vec3 vP;
@@ -38,6 +46,9 @@ void main(){
   vec4 t = texture2D(map, vU); vec2 g = fwidth(vU) * 2048.0; float mip = max(0.0, 0.5 * log2(max(dot(g, g), 1e-6)));
   float a = t.a * (1.0 + mip * 0.22);           // de longe as folhas não podem sumir
   a = (a - 0.42) / max(fwidth(a), 0.06) + 0.5; if (a < 0.5) discard;
+#ifdef RUINAS
+  t.rgb = mix(t.rgb, dot(t.rgb, vec3(0.30, 0.62, 0.08)) * vec3(1.30, 0.99, 0.44), 0.82);   // outono: folha e capim puxam para o ouro
+#endif
   vec3 c = t.rgb * vL; c += vec3(0.05, 0.07, 0.0) * vL * t.g;  // o sol atravessa a folha
   gl_FragColor = vec4(nevoa(c, vD, vP.y), clamp(a, 0.0, 1.0)); ${FIM}
 }`;
@@ -54,14 +65,28 @@ const VCHAO = /* glsl */`
 varying vec3 vP; varying float vD; varying vec2 vM; varying vec3 vN; varying vec3 vL; attribute vec3 aL; uniform float uMapa;
 void main(){ vP = position; vN = normal; vL = aL * aL * 4.0; vM = position.xz / (2.0 * uMapa) + 0.5; vec4 v = viewMatrix * vec4(position, 1.0); vD = -v.z; gl_Position = projectionMatrix * v; }`;
 const FCHAO = /* glsl */`
-uniform sampler2D uMapaT, uTerra, uRelva, uParede; uniform float uT; varying vec3 vP; varying float vD; varying vec2 vM; varying vec3 vN; varying vec3 vL; ${NEVOA}
+uniform sampler2D uMapaT, uTerra, uRelva, uParede; uniform float uT;
+#ifdef RUINAS
+uniform sampler2D uArena, uLisa;
+#endif
+ varying vec3 vP; varying float vD; varying vec2 vM; varying vec3 vN; varying vec3 vL; ${NEVOA}
 void main(){
   vec4 m = texture2D(uMapaT, vM); vec3 L = m.rgb * m.rgb * 4.0; float g = clamp((m.a * 255.0 - 40.0) / 215.0, 0.0, 1.0);
   vec2 p = vP.xz; vec3 a = texture2D(uTerra, p * 0.25).rgb, a2 = texture2D(uTerra, p.yx * 0.083 + 0.37).rgb, b = texture2D(uRelva, p * 0.31).rgb;
   float va = texture2D(uTerra, p * 0.021 + 0.11).g; a = mix(a, a * (0.45 + a2 * 1.6), 0.7) * mix(vec3(0.60, 0.54, 0.50), vec3(1.0, 0.98, 0.93), smoothstep(0.42, 0.66, va)); b *= 0.72 + a2.r * 0.62;
   float k = smoothstep(0.30, 0.62, g + (dot(b, vec3(0.6, 1.1, 0.2)) - 0.30) * 0.7); vec3 c = mix(a, b, k);
+#ifdef RUINAS
+  L = mix(vec3(dot(L, vec3(0.32, 0.50, 0.18))), L, 0.66); float ra = length(p); if (ra < 23.4) { // o piso redondo de lajes; o capim nasce nas juntas
+    vec4 q = texture2D(uArena, p / 48.0 + 0.5); vec3 z = texture2D(uLisa, p * 0.41).rgb, z2 = texture2D(uLisa, p.yx * 0.13 + 0.3).rgb; vec3 l = q.rgb * (0.32 + z * 1.55) * (0.62 + z2 * 1.05);
+    l = mix(l, b * vec3(0.52, 0.56, 0.42) * (0.5 + z), smoothstep(0.55, 0.95, q.a) * 0.62); c = mix(l, c, smoothstep(22.7, 23.0, ra)); k *= smoothstep(22.7, 23.0, ra); }
+#else
   float w = smoothstep(0.02, -0.34, vP.y); c *= mix(vec3(1.0), vec3(0.42, 0.40, 0.38), w);   // areia molhada
-  L = mix(L, vL, smoothstep(41.0, 45.0, max(abs(p.x), abs(p.y)))); c *= mix(0.72, 0.9, k); float ing = 1.0 - normalize(vN).y;                               // encosta íngreme vira rocha
+#endif
+  L = mix(L, vL, smoothstep(41.0, 45.0, max(abs(p.x), abs(p.y))));
+#ifndef RUINAS
+  c *= mix(0.72, 0.9, k);
+#endif
+  float ing = 1.0 - normalize(vN).y;                               // encosta íngreme vira rocha
   if (ing > 0.12) { vec3 an = abs(vN); vec3 r = mix(texture2D(uParede, vec2(vP.x, vP.y) * 0.095).rgb, texture2D(uParede, vec2(vP.z, vP.y) * 0.095 + 0.4).rgb, smoothstep(0.35, 0.65, an.x / (an.x + an.z + 1e-4))); c = mix(c, r * 1.15, smoothstep(0.14, 0.34, ing)); L = mix(L, vL, smoothstep(0.14, 0.34, ing)); }
   c *= L; gl_FragColor = vec4(nevoa(c, vD, vP.y), 1.0); ${FIM}
 }`;
@@ -102,19 +127,21 @@ const VQUEDA = /* glsl */`varying vec2 vU; varying float vD; varying vec3 vP; vo
 const VCEU = /* glsl */`varying vec3 vN; void main(){ vN = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww; }`;
 const FCEU = /* glsl */`
 uniform sampler2D map; uniform float uAlt; varying vec3 vN;
-void main(){ vec3 d = normalize(vN); float u = atan(d.x, d.z) / 6.2831853 + 0.5, e = asin(clamp(d.y, -1.0, 1.0)) * 57.29578; vec2 g = vec2(u, (90.0 - e) / uAlt);
+void main(){ vec3 d = normalize(vN); float u = atan(d.x, d.z) / 6.2831853 + 0.5, e = asin(clamp(d.y, -1.0, 1.0)) * 57.29578; vec2 g = vec2(u, min((90.0 - e) / uAlt, 0.996));
   vec3 c = textureGrad(map, g, vec2(length(dFdx(d)) * 0.16, 0.0), vec2(0.0, length(dFdy(d)) * 0.5)).rgb; c = c * c * 3.2; gl_FragColor = vec4(c, 1.0); ${FIM} }`;
 
 export const QUEDA = new T.Vector2(1.5, -59.2);
 
-export function makeWorld(scene, gl) {
+export function makeWorld(scene, gl, E0) {
+  ES = E0; const ruinas = ES.id === 'ruinas', SOL = ES.sol;
   const man = JSON.parse(new TextDecoder().decode(bytes('mundoJson'))), bin = bytes('mundo'), E = man.escala;
   const mapaT = tex('chao', { srgb: false, repeat: false }), mat = {
-    folha: new T.ShaderMaterial({ uniforms: { ...comum(), map: { value: tex('folhas', { repeat: false, flip: true }) }, uVento: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FFOLHA, side: T.DoubleSide, alphaToCoverage: true }),
-    longe: new T.ShaderMaterial({ uniforms: { ...comum(), map: { value: tex('longe', { repeat: false, flip: true }) }, uVento: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FFOLHA, side: T.DoubleSide, alphaToCoverage: true }),
-    casca: new T.ShaderMaterial({ uniforms: { ...comum(), map: { value: tex('casca', { flip: true }) }, uVento: { value: 1 }, uMolha: { value: 0 } }, vertexShader: VSOLIDO, fragmentShader: FROCHA }),
-    rocha: new T.ShaderMaterial({ uniforms: { ...comum(), map: { value: tex('rochas', { flip: true }) }, uVento: { value: 0 }, uMolha: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FROCHA }),
+    folha: pinta({ uniforms: { ...comum(), map: { value: tex('folhas', { repeat: false, flip: true }) }, uVento: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FFOLHA, side: T.DoubleSide, alphaToCoverage: true }),
+    longe: pinta({ uniforms: { ...comum(), map: { value: tex('longe', { repeat: false, flip: true }) }, uVento: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FFOLHA, side: T.DoubleSide, alphaToCoverage: true }),
+    casca: pinta({ uniforms: { ...comum(), map: { value: tex('casca', { flip: true }) }, uVento: { value: 1 }, uMolha: { value: 0 } }, vertexShader: VSOLIDO, fragmentShader: FROCHA }),
+    rocha: pinta({ uniforms: { ...comum(), map: { value: tex('rochas', { flip: true }) }, uVento: { value: 0 }, uMolha: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FROCHA }),
   };
+  if (ruinas) for (const k of ['pedra', 'lisa']) mat[k] = pinta({ uniforms: { ...comum(), map: { value: tex(k === 'pedra' ? 'blocos' : 'lisa', { flip: true }) }, uVento: { value: 0 }, uMolha: { value: 0 } }, vertexShader: VSOLIDO.replace('vU = uv;', `vU = uv * ${k === 'pedra' ? '45.0' : '60.0'};`), fragmentShader: FROCHA });
   mat.capim = mat.menu = mat.folha; const root = new T.Group(); scene.add(root); const grama = [], frente = [];
   for (const g of man.grupos) {
     const geo = new T.BufferGeometry(), raw = new Uint8Array(bin, g.v, g.n * 16), i8 = new T.InterleavedBuffer(raw, 16), i16 = new T.InterleavedBuffer(new Int16Array(bin, g.v, g.n * 8), 8), u16 = new T.InterleavedBuffer(new Uint16Array(bin, g.v, g.n * 8), 8);
@@ -122,51 +149,69 @@ export function makeWorld(scene, gl) {
     geo.setAttribute('position', new T.InterleavedBufferAttribute(i16, 3, 0)); geo.setAttribute('aS', new T.InterleavedBufferAttribute(i8, 1, 6, true)); geo.setAttribute('uv', new T.InterleavedBufferAttribute(u16, 2, 4, true)); geo.setAttribute('aL', new T.InterleavedBufferAttribute(i8, 3, 12, true));
     geo.setIndex(new T.BufferAttribute(g.w === 2 ? new Uint16Array(bin, g.i, g.t) : new Uint32Array(bin, g.i, g.t), 1));
     const lo = new T.Vector3(...g.lo).divideScalar(E), hi = new T.Vector3(...g.hi).divideScalar(E); geo.boundingBox = new T.Box3(lo, hi); geo.boundingSphere = geo.boundingBox.getBoundingSphere(new T.Sphere());
-    const m = new T.Mesh(geo, mat[g.g]); m.scale.setScalar(E); m.matrixAutoUpdate = false; m.updateMatrix(); m.renderOrder = g.g === 'casca' || g.g === 'rocha' ? 1 : 2; root.add(m); if (g.g === 'capim') grama.push(m); if (g.g === 'menu') { frente.push(m); m.visible = false; }
+    const m = new T.Mesh(geo, mat[g.g]); m.scale.setScalar(E); m.matrixAutoUpdate = false; m.updateMatrix(); m.renderOrder = /casca|rocha|pedra|lisa/.test(g.g) ? 1 : 2; root.add(m); if (g.g === 'capim') grama.push(m); if (g.g === 'menu') { frente.push(m); m.visible = false; }
   }
   // a casca repete a textura ao longo do tronco
   mat.casca.vertexShader = mat.casca.vertexShader.replace('vU = uv;', 'vU = uv * 20.0;');
 
   const t = man.terreno, tg = new T.BufferGeometry(); tg.setAttribute('position', new T.BufferAttribute(new Float32Array(bin, t.v, t.n * 3), 3)); tg.setAttribute('aL', new T.BufferAttribute(new Uint8Array(bin, t.l, t.n * 3), 3, true)); tg.setAttribute('normal', new T.BufferAttribute(new Float32Array(bin, t.nn, t.n * 3), 3)); tg.setIndex(new T.BufferAttribute(new Uint16Array(bin, t.i, t.t), 1));
-  const chao = new T.Mesh(tg, new T.ShaderMaterial({ uniforms: { ...comum(), uMapa: { value: t.mapa }, uMapaT: { value: mapaT }, uTerra: { value: tex('terra', { aniso: 8 }) }, uRelva: { value: tex('relva', { aniso: 8 }) }, uParede: { value: tex('parede', { aniso: 4, flip: true }) } }, vertexShader: VCHAO, fragmentShader: FCHAO }));
+  const chao = new T.Mesh(tg, pinta({ uniforms: { ...comum(), uMapa: { value: t.mapa }, uMapaT: { value: mapaT }, uTerra: { value: tex('terra', { aniso: 8 }) }, uRelva: { value: tex('relva', { aniso: 8 }) }, uParede: { value: tex('parede', { aniso: 4, flip: true }) }, ...(ruinas ? { uArena: { value: tex('arena', { repeat: false, aniso: 8 }) }, uLisa: { value: tex('lisa', { aniso: 4 }) } } : {}) }, vertexShader: VCHAO, fragmentShader: FCHAO }));
   chao.frustumCulled = false; chao.renderOrder = 1; root.add(chao);
 
   const ceu = new T.Mesh(new T.SphereGeometry(1, 48, 24), new T.ShaderMaterial({ uniforms: { map: { value: tex('ceu', { srgb: false, aniso: 1 }) }, uAlt: { value: 100 } }, vertexShader: VCEU, fragmentShader: FCEU, side: T.BackSide, depthWrite: false }));
   ceu.frustumCulled = false; ceu.renderOrder = 3; root.add(ceu); // depois do que tapa, para não pintar à toa
 
+  let espuma, falls = [], agua = null; const vivos = [];
+  if (!ruinas) {
   // cachoeira: três lençóis de água que caem em curva
-  const falls = [];
   for (const [w, dx, out, sp, s] of [[9.6, 0, 0, 1, 0], [8.0, -0.4, 0.55, 1.25, 0.37], [5.6, 1.0, 1.0, 1.5, 0.71]]) {
     const g = new T.PlaneGeometry(1, 1, 10, 22), p = g.attributes.position, uv = g.attributes.uv;
     for (let i = 0; i < p.count; i++) { const u = uv.getX(i), k = 1 - uv.getY(i), lip = Math.min(1, k / 0.12), y = 11.6 - 0.5 * lip * lip - 11.9 * Math.max(0, (k - 0.08) / 0.92) ** 1.25; p.setXYZ(i, QUEDA.x + dx + (u - 0.5) * w * (1 + 0.16 * k), y, -62.6 + 2.1 * Math.min(1, k * 2.4) ** 0.8 + out * Math.min(1, k * 3) + 0.9 * k - 0.5 * (2 * u - 1) ** 2); }
-    const m = new T.Mesh(g, new T.ShaderMaterial({ uniforms: { ...comum(), uEspuma: { value: null }, uV: { value: sp }, uS: { value: s } }, vertexShader: VQUEDA, fragmentShader: FQUEDA, transparent: true, depthWrite: false, side: T.DoubleSide }));
+    const m = new T.Mesh(g, pinta({ uniforms: { ...comum(), uEspuma: { value: null }, uV: { value: sp }, uS: { value: s } }, vertexShader: VQUEDA, fragmentShader: FQUEDA, transparent: true, depthWrite: false, side: T.DoubleSide }));
     m.renderOrder = 5; root.add(m); falls.push(m);
   }
-  const espuma = tex('espuma', { srgb: false }); for (const m of falls) m.material.uniforms.uEspuma.value = espuma;
+  espuma = tex('espuma', { srgb: false }); for (const m of falls) m.material.uniforms.uEspuma.value = espuma;
 
-  // reflexo da lagoa: uma foto em volta, tirada uma vez
-  const cubo = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), olho = new T.CubeCamera(0.5, 300, cubo); olho.position.set(1, 1.2, -41);
+  }
+  // reflexo da água e dos metais: uma foto em volta, tirada uma vez
+  const cubo = new T.WebGLCubeRenderTarget(256, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), olho = new T.CubeCamera(0.5, 300, cubo); olho.position.set(...ES.olho);
   const tm = gl.toneMapping; gl.toneMapping = T.NoToneMapping; olho.update(gl, scene); gl.toneMapping = tm;
 
+  if (!ruinas) {
   const a = man.agua, wg = new T.PlaneGeometry(1, 1, a.nx - 1, a.nz - 1), wp = wg.attributes.position; for (let j = 0; j < a.nz; j++) for (let i = 0; i < a.nx; i++) wp.setXYZ(j * a.nx + i, a.x[0] + (a.x[1] - a.x[0]) * i / (a.nx - 1), a.y, a.z[0] + (a.z[1] - a.z[0]) * j / (a.nz - 1));
   wg.setAttribute('aD', new T.BufferAttribute(new Float32Array(bin, a.d, a.nx * a.nz), 1));
-  const agua = new T.Mesh(wg, new T.ShaderMaterial({ uniforms: { ...comum(), uOndas: { value: tex('ondas', { srgb: false, aniso: 8 }) }, uEspuma: { value: espuma }, uMapaT: { value: mapaT }, uCeu: { value: cubo.texture }, uMapa: { value: t.mapa }, uSol: { value: SOL }, uQueda: { value: QUEDA } }, vertexShader: VAGUA, fragmentShader: FAGUA, transparent: true, depthWrite: false, side: T.DoubleSide }));
+  agua = new T.Mesh(wg, pinta({ uniforms: { ...comum(), uOndas: { value: tex('ondas', { srgb: false, aniso: 8 }) }, uEspuma: { value: espuma }, uMapaT: { value: mapaT }, uCeu: { value: cubo.texture }, uMapa: { value: t.mapa }, uSol: { value: SOL }, uQueda: { value: QUEDA } }, vertexShader: VAGUA, fragmentShader: FAGUA, transparent: true, depthWrite: false, side: T.DoubleSide }));
   agua.frustumCulled = false; agua.renderOrder = 4; root.add(agua);
 
-  // névoa da queda e pólen no ar
+  }
   const fumo = suave(), mist = [];
-  for (let i = 0; i < 9; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: fumo, color: '#eaf6f7', transparent: true, depthWrite: false, opacity: 0, fog: false })); m.userData = { f: i / 9, x: (i * 0.618 % 1 - 0.5) * 8 }; m.renderOrder = 6; root.add(m); mist.push(m); }
+  if (!ruinas) for (let i = 0; i < 9; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: fumo, color: '#eaf6f7', transparent: true, depthWrite: false, opacity: 0, fog: false })); m.userData = { f: i / 9, x: (i * 0.618 % 1 - 0.5) * 8 }; m.renderOrder = 6; root.add(m); mist.push(m); }
+  else raios(root, fumo, vivos);
   const n = 90, pg = new T.BufferGeometry(), pp = new Float32Array(n * 3), ps = new Float32Array(n); for (let i = 0; i < n; i++) { const r = Math.sqrt(Math.random()) * 34, q = Math.random() * 6.283; pp.set([Math.sin(q) * r, 0.5 + Math.random() * 6, Math.cos(q) * r - 6], i * 3); ps[i] = Math.random(); }
   pg.setAttribute('position', new T.BufferAttribute(pp, 3)); pg.setAttribute('aF', new T.BufferAttribute(ps, 1));
   const polen = new T.Points(pg, new T.ShaderMaterial({ uniforms: { uT: tempo, uPx: { value: 1 } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: `attribute float aF; uniform float uT, uPx; varying float vA; void main(){ vec3 p = position; float f = aF * 6.283; p += vec3(sin(uT * .23 + f) * 1.7, sin(uT * .4 + f * 3.) * .5, cos(uT * .19 + f * 2.) * 1.7); vA = (.5 + .5 * sin(uT * (1. + aF) + f * 5.)) * .75; vec4 v = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = uPx * (.035 + aF * .035) / max(-v.z, .6); }`, fragmentShader: `varying float vA; void main(){ float d = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(vec3(1., .93, .66) * vA * max(0., 1. - d) * (1. - d) , 1.); }` }));
   polen.frustumCulled = false; polen.renderOrder = 7; root.add(polen);
 
   return {
-    root, cubo, polen, imagemChao: images.chao, capim(v) { for (const m of grama) m.visible = v; }, menu(v) { for (const m of frente) m.visible = v; },
+    root, cubo, polen, imagemChao: images.chao, px(v) { polen.material.uniforms.uPx.value = v * 1.6; for (const f of vivos) if (f.px) f.px(v); }, capim(v) { for (const m of grama) m.visible = v; }, menu(v) { for (const m of frente) m.visible = v; },
     update(dt) {
-      tempo.value += dt; const s = tempo.value;
+      tempo.value += dt; const s = tempo.value; for (const f of vivos) if (f.update) f.update(s);
       for (const m of mist) { const u = m.userData, k = (s * 0.11 + u.f) % 1, z = 3 + k * 6.5; m.position.set(QUEDA.x + u.x * (0.7 + k * 0.6), -0.2 + k * 4.4, QUEDA.y + 0.8 + k * 3.2); m.scale.set(z * 1.25, z, 1); m.material.opacity = 0.34 * Math.sin(Math.PI * k) ; }
     },
   };
+}
+/** Ruínas: fachos de sol que atravessam os arcos, bruma rente ao chão e folhas douradas caindo. */
+function raios(root, fumo, vivos) {
+  const g = new T.PlaneGeometry(1, 1), d = ES.clarao;
+  for (const [x, z, w, h, r, o] of [[-9, -34, 5.5, 34, 0.40, 0.17], [-1, -40, 4, 40, 0.42, 0.20], [6, -36, 7, 36, 0.40, 0.14], [15, -44, 6, 42, 0.44, 0.15]]) {
+    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending, uniforms: { uT: tempo, o: { value: o } }, vertexShader: 'varying vec2 v; varying float d; void main(){ v = uv; vec4 p = modelViewMatrix * vec4(position, 1.); d = -p.z; gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform float o, uT; varying vec2 v; varying float d; void main(){ float x = abs(v.x - .5) * 2.; float a = pow(1. - x, 1.6) * smoothstep(0., .25, v.y) * smoothstep(1., .55, v.y) * (0.8 + .2 * sin(uT * .5 + v.x * 9.)) * smoothstep(6., 16., d); gl_FragColor = vec4(vec3(1., .72, .36) * a * o, 1.); }' }));
+    m.scale.set(w, h, 1); m.position.set(x, h * 0.36, z); m.rotation.z = -r; m.renderOrder = 6; root.add(m);
+  }
+  const bruma = []; for (let i = 0; i < 7; i++) { const m = new T.Sprite(new T.SpriteMaterial({ map: fumo, color: '#d8b684', transparent: true, depthWrite: false, opacity: 0.10, fog: false })); m.userData = i; m.renderOrder = 6; m.scale.set(34, 9, 1); root.add(m); bruma.push(m); }
+  const n = 70, geo = new T.BufferGeometry(), p = new Float32Array(n * 3), f = new Float32Array(n); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 30; p.set([Math.sin(a) * r, Math.random() * 11, Math.cos(a) * r - 3], i * 3); f[i] = Math.random(); }
+  geo.setAttribute('position', new T.BufferAttribute(p, 3)); geo.setAttribute('aF', new T.BufferAttribute(f, 1)); const px = { value: 600 };
+  const folhas = new T.Points(geo, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uT: tempo, uPx: px }, vertexShader: 'attribute float aF; uniform float uT, uPx; varying vec4 v; void main(){ vec3 p = position; float t = uT * (.55 + aF * .5); p.y = mod(p.y - t, 11.); p.x += sin(t * 1.3 + aF * 40.) * .9 + mod(uT * .35 + aF * 9., 6.) - 3.; p.z += cos(t * 1.1 + aF * 70.) * .8; vec4 q = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; gl_PointSize = uPx * .17 / max(-q.z, .8); v = vec4(t * 2.6 + aF * 50., sin(t * 3.4 + aF * 90.), aF, smoothstep(0., .5, p.y) * smoothstep(1., 3., -q.z)); }', fragmentShader: 'varying vec4 v; void main(){ vec2 p = gl_PointCoord - .5; float c = cos(v.x), s = sin(v.x); p = vec2(c * p.x - s * p.y, s * p.x + c * p.y); p.y /= .25 + .75 * abs(v.y); float w = .20 * (1. - pow(abs(p.x) * 2.1, 2.)); if (abs(p.y) > w || v.w < .05) discard; vec3 q = mix(vec3(.62, .36, .06), vec3(.95, .66, .20), v.z) * (.55 + .6 * abs(v.y)); gl_FragColor = vec4(sqrt(q), v.w); }' }));
+  folhas.frustumCulled = false; folhas.renderOrder = 7; root.add(folhas);
+  vivos.push({ px(v) { px.value = v; }, update(s) { for (const m of bruma) { const i = m.userData, a = 2.2 + i * 0.32 + Math.sin(s * 0.03 + i) * 0.1; m.position.set(Math.sin(a) * (30 + i % 3 * 5) + Math.sin(s * 0.07 + i * 2) * 4, 2.2, Math.cos(a) * (32 + i % 2 * 8)); } } });
 }
 export function suave() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,.45)'); r.addColorStop(0.7, 'rgba(255,255,255,.1)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }

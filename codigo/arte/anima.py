@@ -4,7 +4,7 @@ import numpy as np
 L='/home/claude/arte/ext/tilakverse-assets/quaternius/'
 OS=['pelvis','spine_01','spine_02','spine_03','neck_01','Head','clavicle_l','upperarm_l','lowerarm_l','hand_l','clavicle_r','upperarm_r','lowerarm_r','hand_r','thigh_l','calf_l','foot_l','ball_l','thigh_r','calf_r','foot_r','ball_r']
 DEDOS=[f'{d}_0{i}_{s}' for s in 'lr' for d in('thumb','index','middle','ring','pinky') for i in(1,2,3)]
-CL=dict(parado='Idle_Loop',olha='Idle_LookAround_Loop',guarda='Idle_Shield_Loop',bracos='Idle_FoldArms_Loop',f='Jog_Fwd_Loop',fl='Jog_Fwd_L_Loop',fr='Jog_Fwd_R_Loop',l='Jog_Left_Loop',r='Jog_Right_Loop',b='Jog_Bwd_Loop',bl='Jog_Bwd_L_Loop',br='Jog_Bwd_R_Loop',corre='Sprint_Loop',pula='Jump_Start',ar='Jump_Loop',cai='Jump_Land',bate='Shield_OneShot',impulso='Shield_Dash',tomba='Hit_Knockback',morre='Death01',festa='Celebration',dor='Hit_Chest')
+CL=dict(parado='Idle_Loop',olha='Idle_LookAround_Loop',guarda='Idle_Shield_Loop',bracos='Idle_FoldArms_Loop',f='Jog_Fwd_Loop',fl='Jog_Fwd_L_Loop',fr='Jog_Fwd_R_Loop',l='Jog_Left_Loop',r='Jog_Right_Loop',b='Jog_Bwd_Loop',bl='Jog_Bwd_L_Loop',br='Jog_Bwd_R_Loop',corre='Sprint_Loop',pula='Jump_Start',ar='Jump_Loop',cai='Jump_Land',bate='Shield_OneShot',impulso='Shield_Dash',tomba='Hit_Knockback',morre='Death01',festa='Celebration',dor='Hit_Chest',eparado='Sword_Idle',eguarda='Sword_Block',ea='Sword_Regular_A',eb='Sword_Regular_B',ec='Sword_Regular_C',tparado='Pistol_Idle_Loop',tmira='Pistol_Aim_Neutral',tiro='Pistol_Shoot',reza='Sword_Exit')
 out={}; 
 for f in('universal-animation-library/Unreal-Godot/UAL1.glb','universal-animation-library-2/Unreal-Godot/UAL2.glb'):
     reset(); o=load(L+f); A=[q for q in o if q.type=='ARMATURE'][0]; s=bpy.context.scene; s.render.fps=30; W=np.array(A.matrix_world)[:3,:3]

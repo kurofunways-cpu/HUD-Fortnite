@@ -10,7 +10,7 @@ const RUN = 9.6, DASH = 30, DASH_TIME = 0.17, DASH_REST = 1.6, JUMP = 12.2, GRAV
 export const LEVELS = {
   facil: { name: 'Fácil', base: 0.13, grow: 0.012, from: 14, react: 0.24 },
   medio: { name: 'Médio', base: 0.09, grow: 0.0095, from: 17, react: 0.17 },
-  dificil: { name: 'Difícil', base: 0.03, grow: 0.005, from: 25, react: 0.1 },
+  dificil: { name: 'Difícil', base: 0.075, grow: 0.0082, from: 20, react: 0.1 },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -32,7 +32,7 @@ export class Sim {
       });
     }
     for (const p of this.people) p.lives = p.max;
-    this.ball = { x: 0, y: 5, z: -R - 5, dx: 0, dy: 0, dz: 1, speed: SPEED0, target: -1, from: -1, age: 0, y0: 5, d0: 30, side: 0, arc: 0, on: false, wait: human ? 3.4 : 0.6 };
+    this.ball = { x: 0, y: 5, z: -R - 5, dx: 0, dy: 0, dz: 1, speed: SPEED0, target: -1, from: -1, age: 0, kind: 'reta', s: 0, left: 30, near: 27, on: false, wait: human ? 3.4 : 0.6 };
     this.count = 3;
   }
 
@@ -41,8 +41,8 @@ export class Sim {
   alive() { return this.people.filter(p => p.alive); }
   /** Distância rente ao chão: é a mesma que se vê no círculo, sem truque de altura. */
   dist(p) { const b = this.ball; return Math.hypot(p.x - b.x, p.z - b.z); }
-  /** Quanto falta, em segundos, para a bola entrar no alcance. */
-  eta(p) { return (this.dist(p) - REACH) / this.ball.speed; }
+  /** Quanto falta, em segundos, para a bola entrar no alcance, contando a volta que ela ainda vai dar. */
+  eta(p) { const b = this.ball; return (b.on && b.target === p.id ? b.near : this.dist(p) - REACH) / b.speed; }
 
   /** input: {mx, mz, block, jump, dash, aim} — aim é para onde a câmera olha. */
   step(dt, input) {
@@ -121,7 +121,7 @@ export class Sim {
         // Quem erra aperta cedo demais ou tarde demais, como gente.
         p.plan = { flight: this.flight, at: fail ? (this.rnd() < 0.5 ? 1.05 : -1) : 0.1 + this.rnd() * 0.12, seen: p.partner ? 0 : L.react * (0.7 + this.rnd() * 0.6), jump: !p.partner && this.rnd() < 0.12 };
       }
-      const eta = (this.dist(p) - BODY) / b.speed;
+      const eta = (b.left - BODY) / b.speed;
       if (b.age > p.plan.seen && eta < p.plan.at && p.block <= 0) { o.block = true; p.plan.at = p.partner ? 0.3 : -1; }
       if (p.plan.jump && eta < 0.5) { o.jump = true; p.plan.jump = false; }
     }
@@ -152,45 +152,75 @@ export class Sim {
       if (b.wait <= 0) {
         b.on = true; b.age = 0; this.flight++;
         b.target = this.mode === 'treino' ? 1 : this.pick(-1);
-        this.aimAt(0, 0);
+        this.route('reta', 1);
         this.emit('saque', { target: b.target });
       }
       return;
     }
     let t = this.people[b.target];
-    if (!t || !t.alive) { b.target = this.pick(b.from); this.flight++; b.age = 0.2; t = this.people[b.target]; if (!t) return; this.aimAt(b.side, 0); this.emit('alvo', { target: b.target }); }
+    if (!t || !t.alive) { b.target = this.pick(b.from); this.flight++; b.age = 0.2; t = this.people[b.target]; if (!t) return; this.route('reta', 1); this.emit('alvo', { target: b.target }); }
     b.age += dt;
-    if (b.age > 1.5) b.speed = Math.min(SPEED_MAX, b.speed + dt * 9); // correr não adianta para sempre
-    const sub = Math.max(1, Math.ceil(b.speed * dt / 0.3));
+    const v = b.speed * (b.kind === 'tras' ? 1.18 : 1), sub = Math.max(1, Math.ceil(v * dt / 0.3)), low = b.kind === 'baixo';
     for (let i = 0; i < sub; i++) {
-      const h = dt / sub; let x = t.x - b.x, z = t.z - b.z; const d = Math.hypot(x, z) || 0.001; x /= d; z /= d;
-      // Sai aberta para um lado e vai fechando; o ângulo diminui com a distância, então ela nunca passa direto nem dá volta.
-      const f = clamp((d - BODY) / b.d0, 0, 1), a = b.side * f * Math.max(0, 1 - b.age * 0.5), c = Math.cos(a), s = Math.sin(a);
-      b.dx = x * c + z * s; b.dz = z * c - x * s;
-      b.x += b.dx * b.speed * h; b.z += b.dz * b.speed * h;
-      // Altura: sempre termina no peito; o arco é baixo e some quando a bola fica rápida.
-      const y = (t.y + 1.15) * (1 - f) + b.y0 * f + b.arc * 4 * f * (1 - f); b.dy = clamp((y - b.y) / (b.speed * h || 1), -1, 1); b.y = Math.max(BALL_R, y);
+      const h = dt / sub, q = b.s, k = 1 - q, ex = t.x + b.e2x, ez = t.z + b.e2z;
+      // o caminho é uma curva que termina sempre onde o alvo está agora: ela pode abrir, dar a volta, mas nunca erra nem fica girando
+      const gx = 3 * k * k * (b.c1x - b.sx) + 6 * k * q * (ex - b.c1x) + 3 * q * q * (t.x - ex), gz = 3 * k * k * (b.c1z - b.sz) + 6 * k * q * (ez - b.c1z) + 3 * q * q * (t.z - ez), g = Math.max(3, Math.hypot(gx, gz));
+      b.s = Math.min(1, q + v * h / g); const x0 = b.x, z0 = b.z, y0 = b.y; [b.x, b.z] = this.at(b.s, t); this.ahead(t);
+      const m = Math.hypot(b.x - x0, b.z - z0) || 1e-3; b.dx = (b.x - x0) / m; b.dz = (b.z - z0) / m;
+      // altura: sobe ou rasteja no caminho e já está no lugar certo quando entra no círculo
+      const f = clamp((b.near - 0.6) / b.n0, 0, 1), end = t.y + (low ? 0.55 : 1.15);
+      let y = low ? end + (b.y0 - end) * clamp((f - 0.72) / 0.28, 0, 1) ** 2 - 0.12 * Math.sin(Math.PI * f) : end + (b.y0 - end) * f + b.arc * 4 * f * (1 - f);
+      b.y = Math.max(BALL_R, y); b.dy = clamp((b.y - y0) / m, -1, 1);
       const e = this.dist(t);
       if (t.partner && e < REACH * 0.85) { t.block = 0.1; t.swing = 0.3; } // o parceiro do treino nunca erra
       if (t.block > 0 && e < REACH) { this.deflect(t, t.human && input ? input.aim : undefined); return; }
-      if (e < BODY) { this.hit(t); return; }
+      if ((e < BODY && b.s > 0.6) || b.s >= 1) { this.hit(t); return; } // enquanto dá a volta ela passa por cima, não acerta
     }
   }
 
-  /** Começa um voo novo a partir de onde a bola está. */
-  aimAt(side, arc) { const b = this.ball, t = this.people[b.target]; b.side = side; b.arc = arc; b.y0 = b.y; b.d0 = t ? Math.max(4, this.dist(t)) : 20; }
+  at(q, t) { const b = this.ball, k = 1 - q, A = k * k * k, B = 3 * k * k * q, C = 3 * k * q * q, D = q * q * q; return [A * b.sx + B * b.c1x + C * (t.x + b.e2x) + D * t.x, A * b.sz + B * b.c1z + C * (t.z + b.e2z) + D * t.z]; }
+  /** Mede o que falta do caminho: até o alvo (left) e até a beira do círculo (near). */
+  ahead(t) {
+    const b = this.ball, n = 14; let px = b.x, pz = b.z, len = 0, near = -1, d0 = this.dist(t); if (d0 <= REACH && b.s > 0.6) near = 0;
+    for (let i = 1; i <= n; i++) { const q = b.s + (1 - b.s) * i / n, [x, z] = this.at(q, t), m = Math.hypot(x - px, z - pz), d = Math.hypot(x - t.x, z - t.z); if (near < 0 && d <= REACH && q > 0.6) near = len + m * clamp((d0 - REACH) / Math.max(1e-3, d0 - d), 0, 1); len += m; px = x; pz = z; d0 = d; }
+    b.left = len; b.near = near < 0 ? Math.max(0, len - REACH) : near;
+  }
+
+  /** Traça um voo novo. kind: reta, esq, dir, cima, baixo ou tras. amp: quanto abre (0 a 1). */
+  route(kind, amp = 1) {
+    const b = this.ball, t = this.people[b.target]; if (!t) return; let ux = t.x - b.x, uz = t.z - b.z; const D = Math.max(3, Math.hypot(ux, uz)); ux /= D; uz /= D; const nx = -uz, nz = ux; // n: direita de quem rebate
+    Object.assign(b, { kind, s: 0, sx: b.x, sz: b.z, y0: b.y, arc: 0 });
+    const set = (f1, l1, f2, l2) => { b.c1x = b.x + ux * f1 + nx * l1; b.c1z = b.z + uz * f1 + nz * l1; b.e2x = ux * f2 + nx * l2; b.e2z = uz * f2 + nz * l2; }, calm = 1 - clamp((b.speed - 14) / 34, 0, 1);
+    const worst = () => { let m = 0; for (let i = 1; i < 10; i++) { const [x, z] = this.at(i / 10, t); m = Math.max(m, Math.hypot(x, z)); } return m; };
+    if (kind === 'tras') { // passa por fora e volta pelas costas
+      const W = 7.2 + 1.6 * amp; let best = null; for (const s of this.rnd() < 0.5 ? [1, -1] : [-1, 1]) { set(D * 0.42, s * W * 1.35, W * 1.75, s * W * 0.80); const m = worst(); if (!best || m < best[0]) best = [m, s]; } const s = best[1]; set(D * 0.42, s * W * 1.35, W * 1.75, s * W * 0.80); if (best[0] > R + 6.5) return this.route(this.rnd() < 0.5 ? 'cima' : 'baixo', amp); b.arc = 0.5 + calm * 0.8;
+    } else {
+      const s = kind === 'esq' ? -1 : kind === 'dir' ? 1 : this.rnd() < 0.5 ? -1 : 1, L = kind === 'esq' || kind === 'dir' ? clamp(D * 0.62, 3, 11.5) * (0.45 + 0.55 * amp) : clamp(D * 0.10, 0.3, 1.6) * amp;
+      set(D * 0.22, s * L, -D * 0.26, s * L * 0.92);
+      if ((kind === 'esq' || kind === 'dir') && worst() > R + 5) return this.route(kind === 'esq' ? 'dir' : 'esq', amp * 0.6);
+      b.arc = kind === 'cima' ? clamp(D * 0.30, 2.2, 6) * (0.55 + 0.45 * calm) * (0.75 + 0.25 * amp) : kind === 'baixo' ? 0 : calm * 0.7 * amp;
+    }
+    this.ahead(t); b.n0 = Math.max(1, b.near);
+  }
 
   deflect(p, aim) {
     const b = this.ball;
     this.hits++; p.blocks++; p.block = 0; p.rest = 0;
     b.from = p.id; b.target = this.pick(p.id, aim); b.age = 0; this.flight++;
     b.speed = Math.min(SPEED_MAX, b.speed * 1.025 + 0.42);
-    const t = this.people[b.target], calm = 1 - clamp((b.speed - 12) / 26, 0, 1); let side;
-    if (p.human && aim !== undefined && t) side = clamp(angle(aim - Math.atan2(t.x - p.x, t.z - p.z)), -0.95, 0.95); // olhar para o lado dá efeito
-    else side = (this.rnd() < 0.5 ? -1 : 1) * (0.15 + this.rnd() * 0.75) * (p.partner ? 0.8 : 1);
+    const t = this.people[b.target]; let kind, amp = 1;
+    if (p.human && aim !== undefined && t) { // olhar para o lado dá efeito; bloquear no ar manda por cima
+      const side = angle(aim - Math.atan2(t.x - p.x, t.z - p.z)); kind = p.y > 0.5 ? 'cima' : Math.abs(side) < 0.22 ? 'reta' : side > 0 ? 'esq' : 'dir'; amp = kind === 'cima' ? 1 : clamp(Math.abs(side) / 0.9, 0.2, 1);
+    } else { [kind, amp] = this.choose(p); }
     b.x = p.x + (b.x - p.x) * 0.5; b.z = p.z + (b.z - p.z) * 0.5; b.y = p.y + 1.25;
-    this.aimAt(side * (0.45 + calm * 0.55), calm * (0.4 + this.rnd() * 1.1));
-    this.emit('rebate', { who: p.id, target: b.target, hits: this.hits, speed: b.speed, x: b.x, y: b.y, z: b.z });
+    this.route(kind, amp); p.last = b.kind;
+    this.emit('rebate', { who: p.id, target: b.target, hits: this.hits, kind: b.kind, speed: b.speed, x: b.x, y: b.y, z: b.z });
+  }
+
+  /** Bots variam de propósito: nunca repetem a direção anterior e, depois do aquecimento, usam todas. */
+  choose(p) {
+    const w = this.hits < 3 ? { reta: 2, esq: 2, dir: 2, cima: 1 } : { reta: 0.8, esq: 2, dir: 2, cima: 1.8, baixo: 1.8, tras: 1.9 }; delete w[p.last];
+    let r = this.rnd() * Object.values(w).reduce((a, c) => a + c, 0); for (const k in w) if ((r -= w[k]) <= 0) return [k, 0.55 + this.rnd() * 0.45]; return ['reta', 1];
   }
 
   hit(p) {
