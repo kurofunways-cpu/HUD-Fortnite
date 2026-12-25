@@ -1,0 +1,19 @@
+# Dois dedos ao mesmo tempo, câmera por arrasto, e nível dos sons.
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--autoplay-policy=no-user-gesture-required'])
+    c=b.new_context(viewport={'width':915,'height':412},has_touch=True,is_mobile=True); g=c.new_page(); err=[]; g.on('pageerror',lambda e:err.append(str(e)))
+    g.add_init_script("""window.requestAnimationFrame=()=>0;const A=window.AudioContext;window.AudioContext=class extends A{constructor(o){super(o);window.__a=this}};
+      const con=AudioNode.prototype.connect;AudioNode.prototype.connect=function(d,...r){if(d===window.__a?.destination&&!window.__an){window.__an=window.__a.createAnalyser();window.__an.fftSize=32768;con.call(this,window.__an)}return con.call(this,d,...r)}""")
+    g.goto('file:///home/claude/jogo/www/index.html'); s=c.new_cdp_session(g); ok=lambda c,m:print(('PASSOU ' if c else 'FALHOU ')+m)
+    touch=lambda t,pts:s.send('Input.dispatchTouchEvent',{'type':t,'touchPoints':[{'x':x,'y':y,'id':i} for i,x,y in pts]})
+    tick=lambda n=1:g.evaluate('n=>{for(let i=0;i<n;i++)__teste.tick(1/60,false)}',n)
+    P=lambda:g.evaluate('(()=>{const p=__teste.sim.people[0];return [p.x,p.z,p.block,p.y,p.dashRest]})()')
+    tick(3); g.tap('[data-vai=treino]'); tick(20); a=P()
+    touch('touchStart',[(1,150,300)]); touch('touchMove',[(1,150,240)]); tick(20); m=P(); ok(((a[0]-m[0])**2+(a[1]-m[1])**2)**.5>1.5,'primeiro dedo anda')
+    r=g.evaluate("(()=>{const r=document.querySelector('#bbloqueio').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()"); touch('touchStart',[(1,150,240),(2,*r)]); tick(2); n=P(); ok(n[2]>0,'segundo dedo bloqueia sem soltar o primeiro'); tick(15); q=P(); ok(((q[0]-n[0])**2+(q[1]-n[1])**2)**.5>1,'continua andando enquanto bloqueia')
+    touch('touchEnd',[]); touch('touchStart',[(1,150,240)]); touch('touchStart',[(1,150,240),(3,600,150)]); print(g.evaluate('JSON.stringify([__teste.input.look,__teste.input.stick,document.elementFromPoint(600,150).id])')); y0=g.evaluate('__teste.camera'); touch('touchMove',[(1,150,240),(3,700,150)]); tick(2); y1=g.evaluate('__teste.camera'); ok(y1!=y0,f'arrastar no lado direito vira a câmera ({y0:.2f} para {y1:.2f})'); touch('touchEnd',[]); tick(40); z=P(); tick(20); w=P(); ok(abs(z[0]-w[0])+abs(z[1]-w[1])<.2,'soltar o dedo para o personagem')
+    out=g.evaluate("""async()=>{const o={},w=ms=>new Promise(r=>setTimeout(r,ms)),pk=()=>{const f=new Float32Array(32768);__an.getFloatTimeDomainData(f);let p=0,s=0;for(const x of f){p=Math.max(p,Math.abs(x));s+=x*x}return [p,Math.sqrt(s/f.length)].map(x=>+x.toFixed(3))};
+      o.estado=__a.state;__teste.store.music=false;__teste.som({music:false});await w(800);for(const k of ['tampa','armar','alerta','tomou','pulo','impulso','conta','toque','venceu','perdeu']){__teste.toca[k](5);await w(330);o[k]=pk();await w(900)}
+      __teste.som({music:true});for(let i=0;i<50;i++){__teste.tick(1/60,false);await w(33)}o.batucada=pk();return o}"""); print(out); ok(all(v[0]>.02 for k,v in out.items() if k!='estado'),'todos os sons saem'); ok(max(v[0] for k,v in out.items() if k!='estado')<1,'nenhum estoura')
+    print('erros:',err or 'nenhum'); b.close()

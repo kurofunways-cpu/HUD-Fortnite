@@ -78,6 +78,7 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
         pad.changed(-3);
         web.loadUrl("file:///android_asset/index.html");
         web.requestFocus();
+        if (Build.VERSION.SDK_INT >= 30) web.requestUnbufferedDispatch(InputDevice.SOURCE_CLASS_JOYSTICK); // analógico sem espera
     }
 
     private void measure(WindowInsets in) {

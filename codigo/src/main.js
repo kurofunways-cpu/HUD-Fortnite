@@ -34,7 +34,7 @@ function fit() {
 function view() { if (state === 'menu') cam.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.2, 0, innerWidth, innerHeight); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
 let slowSum = 0, slowN = 0;
 function watch(ms) { // se o aparelho não acompanha, baixa a nitidez sozinho
-  if (store.gfx !== 'auto' || ms > 250) return;
+  if (store.gfx !== 'auto' || ms > 250 || frames < 60) return;
   slowSum += ms; if (++slowN < 90) return;
   const avg = slowSum / slowN; slowSum = slowN = 0;
   if (avg > 21 && quality < 5) { store.q = quality + 1; save(); fit(); }
@@ -256,8 +256,8 @@ function tick(dt, draw = true) {
   if (game && !panel) {
     const p = sim.people[0], hot = sim.ball.on && sim.ball.target === 0, inside = hot && sim.dist(p) < sim.range() * 0.8;
     if (store.learned < 3 && !sim.over) { // nas primeiras bolas o jogo quase para e mostra a hora certa
-      const btn = input.usingPad ? 'X' : 'a tampa grande';
-      if (inside && p.block <= 0) sdt *= 0.06; hint(inside ? `Agora! Aperte ${btn}` : hot ? 'A bola vem em você. Espere ela entrar no círculo' : null);
+      const btn = input.usingPad ? (/sony|playstation|dual ?s|^wireless controller/i.test(input.pad.name) ? 'o quadrado' : 'X') : 'a tampa grande';
+      if (inside && p.block <= 0) sdt *= 0.06; hint(inside ? `Agora! Aperte ${btn}` : hot ? 'A bola vem até você. Espere ela entrar no círculo' : null);
     } else hint(null);
     let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: cmd.jump, dash: cmd.dash, aim: f }; }
     if (autoplay && i) { i.mx = Math.sin(clock * 0.7) * 0.6; i.mz = Math.cos(clock * 0.9) * 0.6; i.block = hot && (sim.dist(p) - 1) / sim.ball.speed < 0.18; }
@@ -276,6 +276,7 @@ function advance(dt, i) { while (dt > 1e-6 && sim) { const h = Math.min(dt, 1 / 
 
 window.bordas = v => { const [l, r] = v.split('|').map(Number), s = document.documentElement.style; s.setProperty('--ie', l + 20 + 'px'); s.setProperty('--id', r + 20 + 'px'); };
 if (N && N.bordas) window.bordas(N.bordas());
+if (store.q > 0) store.q--; // a cada abertura tenta um pouco mais de nitidez
 apply(); toMenu(); fit(); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
 // usado só pelos testes automáticos
-window.__teste = { get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && focus.textContent.trim(); }, get quality() { return quality; }, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render };
+window.__teste = { get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && focus.textContent.trim(); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render };

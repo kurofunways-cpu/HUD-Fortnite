@@ -78,6 +78,10 @@ final class Controle {
         return r != null && r.getMin() < -0.5f ? (v + 1) / 2 : v;
     }
 
+    private static int hat(float x, float y) {
+        return (y < -0.5f ? 1 << UP : 0) | (y > 0.5f ? 1 << DOWN : 0) | (x < -0.5f ? 1 << LEFT : 0) | (x > 0.5f ? 1 << RIGHT : 0);
+    }
+
     synchronized boolean motion(MotionEvent e) {
         if ((e.getSource() & InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK || e.getActionMasked() != MotionEvent.ACTION_MOVE) return false;
         InputDevice d = e.getDevice();
@@ -93,10 +97,16 @@ final class Controle {
             l = Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER), e.getAxisValue(MotionEvent.AXIS_BRAKE));
             r = Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER), e.getAxisValue(MotionEvent.AXIS_GAS));
         }
-        float hx = e.getAxisValue(MotionEvent.AXIS_HAT_X), hy = e.getAxisValue(MotionEvent.AXIS_HAT_Y);
-        int now = 0;
-        if (hy < -0.5f) now |= 1 << UP; if (hy > 0.5f) now |= 1 << DOWN;
-        if (hx < -0.5f) now |= 1 << LEFT; if (hx > 0.5f) now |= 1 << RIGHT;
+        // o Android junta vários movimentos num só: um toque rápido pode estar no meio deles
+        for (int i = 0; i < e.getHistorySize(); i++) {
+            int was = hat(e.getHistoricalAxisValue(MotionEvent.AXIS_HAT_X, i), e.getHistoricalAxisValue(MotionEvent.AXIS_HAT_Y, i));
+            float hl = zIsTrigger ? 0 : Math.max(e.getHistoricalAxisValue(MotionEvent.AXIS_LTRIGGER, i), e.getHistoricalAxisValue(MotionEvent.AXIS_BRAKE, i));
+            float hr = zIsTrigger ? 0 : Math.max(e.getHistoricalAxisValue(MotionEvent.AXIS_RTRIGGER, i), e.getHistoricalAxisValue(MotionEvent.AXIS_GAS, i));
+            if (hl > 0.4f) was |= 1 << LT; else if (hl > 0.25f) was |= axes & 1 << LT;
+            if (hr > 0.4f) was |= 1 << RT; else if (hr > 0.25f) was |= axes & 1 << RT;
+            latched |= was & ~axes & ~keys; axes = was;
+        }
+        int now = hat(e.getAxisValue(MotionEvent.AXIS_HAT_X), e.getAxisValue(MotionEvent.AXIS_HAT_Y));
         if (l > ((axes & 1 << LT) != 0 ? 0.25f : 0.4f)) now |= 1 << LT;
         if (r > ((axes & 1 << RT) != 0 ? 0.25f : 0.4f)) now |= 1 << RT;
         latched |= now & ~axes & ~keys; axes = now;

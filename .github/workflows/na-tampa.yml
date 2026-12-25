@@ -1,8 +1,8 @@
-name: Na Tampa • teste no Android
+name: Na Tampa • jogo no Android
 on:
   push:
     branches: [na-tampa]
-    paths: [Na-Tampa.apk, 'codigo/test/**', .github/workflows/testar.yml]
+    paths: [Na-Tampa.apk, 'codigo/test/**', .github/workflows/na-tampa.yml]
 permissions:
   contents: read
 jobs:

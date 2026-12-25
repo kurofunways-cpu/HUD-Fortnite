@@ -38,6 +38,12 @@ def tap(rx, t=25):
     n = wait(f, t, 0.8)
     if n is None: return False
     x, y, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds"))); sh(f"input tap {(x + x2) // 2} {(y + y2) // 2}"); return True
+def tap_button():
+    # botão claro no canto de baixo, à direita (a árvore da WebView demora a aparecer para o uiautomator)
+    im = Image.open(io.BytesIO(sp.run(["adb", "exec-out", "screencap", "-p"], stdout=sp.PIPE, timeout=60).stdout)).convert("RGB"); w, h = im.size
+    pts = [(x, y) for x in range(int(w * .5), w, 6) for y in range(int(h * .6), h, 6) if all(abs(a - b) < 4 for a, b in zip(im.getpixel((x, y)), (247, 251, 255)))]
+    if len(pts) < 100: return False
+    xs, ys = sorted(p[0] for p in pts), sorted(p[1] for p in pts); sh(f"input tap {xs[len(xs) // 2]} {ys[len(ys) // 2]}"); return True
 def fatal(): return sh("logcat -d -b crash | grep -A12 'Process: app.natampa'")
 def code(): return (re.search(r"versionCode=(\d+)", sh(f"dumpsys package {P}")) or [0, "?"])[1]
 def front(): return P in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'")
@@ -85,7 +91,7 @@ def updating():
     print("== atualização pelo próprio jogo")
     ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 0.9"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
-    ok(tap("Atualizar para a vers.o .*", 60), "o jogo avisa que há versão nova", str([n.get("text") for n in nodes()][:20])); photo("atualizar")
+    ok(wait(tap_button, 30, 2), "o jogo avisa que há versão nova"); time.sleep(4); photo("atualizar")
     ok(tap("(Update|Install|Atualizar|Instalar)", 60), "Android pede para confirmar"); ok(wait(lambda: code() == "1", 60, 1), "foi para a versão 1.0", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(12); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
@@ -96,7 +102,7 @@ def updating():
 
 def playing():
     print("== controle virtual e toque")
-    ok("Success" in adb("install", f"{D}/teste.apk"), "instala a cópia de teste"); sh("logcat -c"); sh(f"am start -W -n {P}/.Jogo"); time.sleep(8); g = Page()
+    ok("Success" in adb("install", f"{D}/teste.apk"), "instala a cópia de teste"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c"); sh(f"am start -W -n {P}/.Jogo"); time.sleep(8); g = Page()
     T = "__teste."; S = lambda: g(f"({{panel:{T}panel,focus:{T}focus,t:{T}sim.time,mode:{T}sim.mode,f:{T}frames,x:{T}sim.people[0].x,z:{T}sim.people[0].z,y:{T}sim.people[0].y,blocks:{T}sim.people[0].blocks,lives:{T}sim.people[0].lives,q:{T}quality}})")
     print("navegador:", g("navigator.userAgent")); print("placa:", g("(()=>{const x=__teste.gl.getContext(),e=x.getExtension('WEBGL_debug_renderer_info');return x.getParameter(x.VERSION)+' '+(e?x.getParameter(e.UNMASKED_RENDERER_WEBGL):'')})()"))
     ok(g("document.fonts.check('20px Chango')&&document.fonts.check('20px Rubik')"), "letras do jogo carregadas"); ok(g("document.querySelector('#falha').hidden"), "sem aviso de falha")

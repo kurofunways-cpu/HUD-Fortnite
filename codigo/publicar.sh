@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"; D=${1:-/home/claude/natampa-pub}; NEWS=$2
 mkdir -p $D/codigo $D/.github/workflows
 rsync -a --delete --exclude 'chave.jks' --exclude 'senha.txt' --exclude build --exclude node_modules --include '/test/anterior.apk' --include '/test/teste.apk' --exclude '*.apk' --exclude '*.idsig' --exclude '*.png' ./ $D/codigo/
-cp android/Na-Tampa.apk README.md $D/; cp testar.yml $D/.github/workflows/; rm -f $D/codigo/testar.yml $D/codigo/README.md
+cp android/Na-Tampa.apk README.md $D/; cp testar.yml $D/.github/workflows/na-tampa.yml; rm -f $D/.github/workflows/testar.yml; rm -f $D/codigo/testar.yml $D/codigo/README.md
 printf 'chave.jks\nsenha.txt\n*.idsig\nnode_modules/\n' > $D/.gitignore
 python3 - "$D" "$NEWS" <<'P'
 import sys,json,hashlib,re

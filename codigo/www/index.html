@@ -87,7 +87,9 @@
   <div class="fim"><button data-vai="denovo" class="f1 cheio" data-foco>Jogar de novo</button><button data-vai="menu" class="liso">Menu</button></div>
 </section>
 <div id="falha" hidden>O jogo não abriu neste aparelho. Atualize o “Android System WebView” na Play Store e abra de novo.</div>
-<script>window.onerror = function () { if (!window.comecou) document.getElementById('falha').hidden = false; };</script>
+<script>if (!window.FinalizationRegistry) window.FinalizationRegistry = function () { this.register = this.unregister = function () {}; }; /* WebView antiga */
+if (!window.WeakRef) window.WeakRef = function (o) { this.deref = function () { return o; }; };
+window.onerror = function () { if (!window.comecou) document.getElementById('falha').hidden = false; };</script>
 <script src="app.js"></script>
 </body>
 </html>
