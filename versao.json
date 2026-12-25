@@ -1,7 +1,7 @@
 {
-  "codigo": 3,
-  "versao": "2.1",
+  "codigo": 4,
+  "versao": "3.0",
   "apk": "Na-Tampa.apk",
-  "sha256": "703d8fd27b2ad645e8ec33445c5e3ab009ca978eefcd4d70bce71363af061651",
-  "novidades": "Visual novo com selva realista, bola sempre na altura certa, defesa igual ao círculo do chão e botão Atualizar no menu."
+  "sha256": "36905161cc033fa8d40b8a882c95047f769d11266088e1f84fc2e5cd444e1962",
+  "novidades": "Três estilos para escolher (Selva, Laje e o novo Ruínas), espada e arma de fogo, e bola que vem de todos os lados."
 }
