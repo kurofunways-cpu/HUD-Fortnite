@@ -1,0 +1,13 @@
+#!/bin/bash
+# Copia o APK assinado e o código (sem chaves) para a ramificação do GitHub.
+set -euo pipefail
+cd "$(dirname "$0")"; D=${1:-/home/claude/natampa-pub}; NEWS=$2
+mkdir -p $D/codigo $D/.github/workflows
+rsync -a --delete --exclude 'chave.jks' --exclude 'senha.txt' --exclude build --exclude node_modules --include '/test/anterior.apk' --include '/test/teste.apk' --exclude '*.apk' --exclude '*.idsig' --exclude '*.png' ./ $D/codigo/
+cp android/Na-Tampa.apk README.md $D/; cp testar.yml $D/.github/workflows/; rm -f $D/codigo/testar.yml $D/codigo/README.md
+printf 'chave.jks\nsenha.txt\n*.idsig\nnode_modules/\n' > $D/.gitignore
+python3 - "$D" "$NEWS" <<'P'
+import sys,json,hashlib,re
+d,n=sys.argv[1:]; m=open('android/AndroidManifest.xml').read()
+json.dump({"codigo":int(re.search(r'versionCode="(\d+)"',m)[1]),"versao":re.search(r'versionName="([^"]+)"',m)[1],"apk":"Na-Tampa.apk","sha256":hashlib.sha256(open('android/Na-Tampa.apk','rb').read()).hexdigest(),"novidades":n},open(d+'/versao.json','w'),ensure_ascii=False,indent=2)
+P

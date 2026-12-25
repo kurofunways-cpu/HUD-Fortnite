@@ -1,0 +1,4 @@
+chave.jks
+senha.txt
+*.idsig
+node_modules/

@@ -1,0 +1,32 @@
+name: Na Tampa • teste no Android
+on:
+  push:
+    branches: [na-tampa]
+    paths: [Na-Tampa.apk, 'codigo/test/**', .github/workflows/testar.yml]
+permissions:
+  contents: read
+jobs:
+  jogar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 33, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install -q pillow websocket-client
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: python3 codigo/test/emulador.py codigo/test Na-Tampa.apk

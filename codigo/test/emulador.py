@@ -1,0 +1,146 @@
+"""Joga num Android descartável com um controle virtual de verdade (uhid), com toque e com o botão de voltar.
+uso: emulador.py PASTA_DO_TESTE APK_PUBLICADO"""
+import base64, hashlib, io, json, re, subprocess as sp, sys, time, urllib.request
+import xml.etree.ElementTree as ET
+import websocket
+from PIL import Image
+
+P, D, PUB = "app.natampa", sys.argv[1], sys.argv[2]
+bad = []
+
+
+def adb(*a, t=120): return sp.run(["adb", *a], text=True, timeout=t, stdout=sp.PIPE, stderr=sp.STDOUT, errors="replace").stdout.strip()
+def sh(c, t=90): return adb("shell", c, t=t)
+def ok(c, m, extra=""):
+    print("PASSOU" if c else "FALHOU", m, "" if c else extra, flush=True)
+    if not c: bad.append(m)
+    return c
+def wait(f, t=20, gap=0.3):
+    end = time.monotonic() + t
+    while time.monotonic() < end:
+        v = f()
+        if v: return v
+        time.sleep(gap)
+    return None
+def photo(n):
+    b = sp.run(["adb", "exec-out", "screencap", "-p"], stdout=sp.PIPE, timeout=60).stdout
+    try: im = Image.open(io.BytesIO(b)).convert("RGB")
+    except Exception as e: print("sem foto", n, e); return None
+    im.thumbnail((760, 760)); o = io.BytesIO(); im.save(o, "JPEG", quality=62); print("IMAGEM", n, base64.b64encode(o.getvalue()).decode(), flush=True); return im
+def nodes():
+    if "dumped" not in sh("uiautomator dump /sdcard/k.xml"): return []
+    try: return list(ET.fromstring(sh("cat /sdcard/k.xml")).iter("node"))
+    except ET.ParseError: return []
+def tap(rx, t=25):
+    def f():
+        for n in nodes():
+            if re.fullmatch(rx, (n.get("text") or n.get("content-desc") or "").strip(), re.I): return n
+    n = wait(f, t, 0.8)
+    if n is None: return False
+    x, y, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds"))); sh(f"input tap {(x + x2) // 2} {(y + y2) // 2}"); return True
+def fatal(): return sh("logcat -d -b crash | grep -A12 'Process: app.natampa'")
+def code(): return (re.search(r"versionCode=(\d+)", sh(f"dumpsys package {P}")) or [0, "?"])[1]
+def front(): return P in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'")
+
+
+class Page:
+    """Conversa com a página do jogo (só a cópia de teste permite)."""
+    def __init__(self):
+        pid = wait(lambda: sh(f"pidof {P}"), 20); adb("forward", "tcp:9222", f"localabstract:webview_devtools_remote_{pid}")
+        def get():
+            try: return [x for x in json.load(urllib.request.urlopen("http://127.0.0.1:9222/json", timeout=5)) if x["type"] == "page"][0]["webSocketDebuggerUrl"]
+            except Exception: return None
+        self.ws = websocket.create_connection(wait(get, 60, 1), suppress_origin=True, timeout=60); self.n = 0
+    def __call__(self, js):
+        self.n += 1; self.ws.send(json.dumps({"id": self.n, "method": "Runtime.evaluate", "params": {"expression": js, "returnByValue": True}}))
+        while True:
+            r = json.loads(self.ws.recv())
+            if r.get("id") == self.n:
+                if "exceptionDetails" in r["result"]: raise RuntimeError(js + " " + json.dumps(r["result"]["exceptionDetails"])[:400])
+                return r["result"]["result"].get("value")
+
+
+class Pad:
+    DESC = "05010905A1010509190129101500250175019510810205010939150025073500463B016514750495018142" "650045007504950181030930093109320935150026FF00750895048102C0"
+    ORDER = ["a", "b", "c", "x", "y", "z", "lb", "rb", "l2", "r2", "select", "start", "mode", "l3", "r3", "extra"]
+    def __init__(self):
+        self.p = sp.Popen(["adb", "shell", "hid", "-"], stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.STDOUT, text=True); self.st = dict(b=0, hat=8, ax=[128] * 4)
+        d = bytes.fromhex(self.DESC); self.send({"id": 1, "command": "register", "name": "Controle Virtual", "vid": 0x1209, "pid": 0x7A01, "bus": "bluetooth", "descriptor": list(d)}); time.sleep(2.5); self.report()
+    def send(self, o): self.p.stdin.write(json.dumps(o) + "\n"); self.p.stdin.flush()
+    def report(self, **k): self.st.update(k); s = self.st; self.send({"id": 1, "command": "report", "report": [s["b"] & 255, s["b"] >> 8, s["hat"], *s["ax"]]})
+    def press(self, k, hold=0.12, after=0.35): self.report(b=1 << self.ORDER.index(k)); time.sleep(hold); self.report(b=0); time.sleep(after)
+    def hat(self, v): self.report(hat=v); time.sleep(0.12); self.report(hat=8); time.sleep(0.35)
+    def stick(self, x, y, i=0): a = list(self.st["ax"]); a[i], a[i + 1] = [max(0, min(255, round(128 + v * 127))) for v in (x, y)]; self.report(ax=a)
+    def close(self):
+        self.p.stdin.close()
+        try: self.p.wait(8)
+        except Exception: self.p.kill()
+
+
+def ready():
+    time.sleep(20); sh("settings put global hide_error_dialogs 1"); sh("logcat -G 8M"); sh("input keyevent 82"); sh("wm dismiss-keyguard"); sh("settings put secure immersive_mode_confirmations confirmed")
+
+
+def updating():
+    print("== atualização pelo próprio jogo")
+    ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 0.9"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
+    sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
+    ok(tap("Atualizar para a vers.o .*", 60), "o jogo avisa que há versão nova", str([n.get("text") for n in nodes()][:20])); photo("atualizar")
+    ok(tap("(Update|Install|Atualizar|Instalar)", 60), "Android pede para confirmar"); ok(wait(lambda: code() == "1", 60, 1), "foi para a versão 1.0", code())
+    sh(f"am start -W -n {P}/.Jogo"); time.sleep(12); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
+    path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
+    # também no APK publicado: controle e voltar não derrubam
+    sh("input gamepad keyevent 20"); sh("input gamepad keyevent 96"); time.sleep(6); photo("publicado"); sh("input keyevent 4"); time.sleep(2); photo("pausa"); ok(front() and not fatal(), "partida no APK publicado sem falhas", fatal())
+    adb("uninstall", P)
+
+
+def playing():
+    print("== controle virtual e toque")
+    ok("Success" in adb("install", f"{D}/teste.apk"), "instala a cópia de teste"); sh("logcat -c"); sh(f"am start -W -n {P}/.Jogo"); time.sleep(8); g = Page()
+    T = "__teste."; S = lambda: g(f"({{panel:{T}panel,focus:{T}focus,t:{T}sim.time,mode:{T}sim.mode,f:{T}frames,x:{T}sim.people[0].x,z:{T}sim.people[0].z,y:{T}sim.people[0].y,blocks:{T}sim.people[0].blocks,lives:{T}sim.people[0].lives,q:{T}quality}})")
+    print("navegador:", g("navigator.userAgent")); print("placa:", g("(()=>{const x=__teste.gl.getContext(),e=x.getExtension('WEBGL_debug_renderer_info');return x.getParameter(x.VERSION)+' '+(e?x.getParameter(e.UNMASKED_RENDERER_WEBGL):'')})()"))
+    ok(g("document.fonts.check('20px Chango')&&document.fonts.check('20px Rubik')"), "letras do jogo carregadas"); ok(g("document.querySelector('#falha').hidden"), "sem aviso de falha")
+    a = S(); time.sleep(5); b = S(); print(f"quadros por segundo no emulador: {(b['f'] - a['f']) / 5:.1f}, nível de nitidez {b['q']}"); ok(b["f"] - a["f"] > 5, "a cena está andando")
+    p = Pad(); print("aparelhos:", re.findall(r"Device \d+: (.+)", sh("dumpsys input"))[:12])
+    ok(wait(lambda: "Controle Virtual" in g("document.querySelector('#padinfo').textContent"), 15), "reconhece o controle ao conectar", g("document.querySelector('#padinfo').textContent")); photo("conectado")
+    p.hat(4); ok(S()["focus"] and S()["focus"].startswith("Treinar"), "direcional marca Treinar", S()); p.hat(4); ok(S()["focus"].startswith("Arena"), "direcional desce", S()); p.hat(0); p.press("a")
+    s = S(); ok(s["mode"] == "treino" and s["panel"] is None, "A começa o treino", s); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") == "none", "botões de toque somem")
+    a = S(); p.stick(0, -1); time.sleep(1.2); p.stick(0, 0); b = S(); ok(((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** .5 > 2, "analógico esquerdo anda", [a, b])
+    g("window.maxY=0;setInterval(()=>{maxY=Math.max(maxY,__teste.sim.people[0].y)},10)"); p.press("a"); ok(wait(lambda: g("maxY") > 0.5, 5), "A pula")
+    d = g(f"{T}sim.people[0].dashRest"); p.press("b"); ok(g(f"{T}sim.people[0].dashRest") > 0 and d <= 0, "B dá impulso")
+    near = f"(()=>{{const s={T}sim,q=s.people[0];return s.ball.on&&s.ball.target===0&&s.dist(q)<s.range()*.8}})()"
+    ok(wait(lambda: g(near), 90, 0.05), "a bola vem até o jogador"); photo("agora"); n = S()["blocks"]; p.press("x"); ok(wait(lambda: S()["blocks"] > n, 5), "X rebate a bola", S())
+    if ok(wait(lambda: g(near), 90, 0.05), "a bola volta"): n = S()["blocks"]; p.press("rb"); ok(wait(lambda: S()["blocks"] > n, 5), "RB rebate a bola", S())
+    if wait(lambda: g(near), 90, 0.05): n = S()["blocks"]; p.press("r2"); ok(wait(lambda: S()["blocks"] > n, 5), "RT rebate a bola", S())
+    time.sleep(0.5); photo("treino"); g(f"{T}piloto(true)"); time.sleep(6); photo("treino2"); g(f"{T}piloto(false)")
+    if S()["panel"] == "final": p.press("a")
+    p.press("start"); s = S(); ok(s["panel"] == "pausa", "Start pausa", s); time.sleep(1.5); ok(S()["t"] == s["t"], "pausado de verdade"); photo("pausado"); p.press("b"); ok(S()["panel"] is None, "B continua", S())
+    p.close(); ok(wait(lambda: S()["panel"] == "pausa", 15), "pausa sozinho quando o controle desconecta", S()); ok(wait(lambda: g("document.querySelector('#padinfo').textContent") == "", 5), "sabe que o controle saiu")
+
+    print("== toque")
+    box = lambda q: g(f"(()=>{{const r=document.querySelector('{q}').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,innerWidth]}})()")
+    W = max(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1])))
+    def touch(q): x, y, w = box(q); k = W / w; sh(f"input tap {round(x * k)} {round(y * k)}"); time.sleep(0.5)
+    touch('#pausa [data-vai=menu]'); ok(S()["panel"] == "menu", "toque sai para o menu", S()); touch('[data-vai=arena]'); touch('#arena [data-passo=bots] button:last-child'); ok(g(f"{T}store.bots") == 4, "toque muda o número de adversários", g(f"{T}store.bots")); photo("arena")
+    touch('[data-vai=jogarArena]'); s = S(); ok(s["mode"] == "arena" and s["panel"] is None, "toque começa a arena", s); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") != "none", "botões de toque aparecem")
+    a = S(); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .15)} {int(H * .45)} 1500"); b = S(); ok(((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** .5 > 1.5, "dedo no lado esquerdo anda", [a, b])
+    g(f"{T}store.learned=0"); hit = False
+    for _ in range(4):
+        if not wait(lambda: g(near), 60, 0.05) or S()["panel"]: break
+        n = S()["blocks"]; touch('#bbloqueio')
+        if wait(lambda: S()["blocks"] > n, 4): hit = True; break
+    ok(hit, "botão da tampa rebate a bola", S()); photo("arena2")
+    sh("input keyevent 4"); time.sleep(0.8); ok(S()["panel"] == "pausa", "voltar do Android pausa", S()); touch('[data-vai=continuar]'); sh("input keyevent 3"); time.sleep(3); sh(f"am start -W -n {P}/.Jogo"); time.sleep(2); ok(S()["panel"] == "pausa", "sair para a tela inicial pausa a partida", S())
+    g(f"{T}piloto(true)"); touch('[data-vai=continuar]'); end = time.monotonic() + 150
+    while time.monotonic() < end and S()["panel"] is None: time.sleep(2)
+    print("fim da partida:", S()); photo("final"); touch('[data-vai=ajustes]') if S()["panel"] == "pausa" else None
+    if S()["panel"] == "final": touch('#final [data-vai=menu]')
+    touch('#menu [data-vai=ajustes]'); touch('#bprocurar'); ok(wait(lambda: "mais nova" in g("document.querySelector('#nversao').textContent"), 25), "Atualizar responde que já é a mais nova", g("document.querySelector('#nversao').textContent")); photo("ajustes")
+    ok(front() and not fatal(), "nenhuma falha durante o jogo", fatal()); print(sh("logcat -d -s NaTampa:* | tail -20")); print("memória:", re.findall(r"TOTAL PSS:\s+\d+", sh(f"dumpsys meminfo {P}")))
+
+
+ready()
+for part in (updating, playing):
+    try: part()
+    except Exception as e: ok(False, f"{part.__name__}: {type(e).__name__} {e}"); photo("erro"); print(fatal(), sh("logcat -d -s NaTampa:* chromium:* AndroidRuntime:E hid:* | tail -40"))
+print("RESULTADO:", "tudo passou" if not bad else bad); sys.exit(bool(bad))

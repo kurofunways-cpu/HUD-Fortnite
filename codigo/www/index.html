@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Na Tampa!</title><link rel="stylesheet" href="app.css">
+</head>
+<body>
+<canvas id="tela"></canvas>
+<div id="perigo"></div><div id="seta"><svg viewBox="0 0 40 40"><path d="M20 3 37 35 20 27 3 35Z"/></svg></div>
+
+<div id="jogo" hidden>
+  <div id="area"></div>
+  <div id="vidas" aria-label="Vidas"></div>
+  <div id="placar"><b id="pontos">0</b><span id="legenda">rebatidas</span></div>
+  <div id="lado"><span id="kmh"></span><button id="bpausa" aria-label="Pausar"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button></div>
+  <div id="vivos"></div>
+  <div id="base"><i id="pino"></i></div>
+  <button id="bimpulso" class="acao"><svg viewBox="0 0 24 24"><path d="m3 5 8 7-8 7zM12 5l8 7-8 7z"/></svg></button>
+  <button id="bpulo" class="acao"><svg viewBox="0 0 24 24"><path d="m12 4 9 9h-5v7H8v-7H3z"/></svg></button>
+  <button id="bbloqueio" class="acao"><svg viewBox="0 0 48 48"><path d="M24 7a4.5 4.5 0 0 0-3 7.9v1.4C10.600 17.700 4.500 25.300 4 34h40c-.5-8.700-6.600-16.300-17-17.700v-1.400A4.500 4.500 0 0 0 24 7zM2 36.500h44v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></svg><span>Bloquear</span></button>
+  <div id="dica" hidden></div>
+</div>
+<div id="aviso"></div>
+
+<section id="menu" class="painel">
+  <h1>Na Tampa!</h1>
+  <nav class="faixas">
+    <button data-vai="treino" class="f1">Treinar<small id="recTreino">Uma pessoa rebate para você</small></button>
+    <button data-vai="arena" class="f2">Arena<small id="recArena">Todos contra todos</small></button>
+    <button data-vai="visual" class="f3">Tampa e camisa</button>
+    <button data-vai="ajustes" class="f4">Ajustes</button>
+  </nav>
+  <button id="batualizar" hidden></button>
+  <p id="padinfo"></p>
+</section>
+
+<section id="arena" class="painel cartaz" hidden>
+  <h2>Arena</h2>
+  <div class="linha" data-passo="bots"><span>Adversários</span><div class="passo"><button aria-label="Menos">−</button><b></b><button aria-label="Mais">+</button></div></div>
+  <div class="linha" data-passo="level"><span>Dificuldade</span><div class="passo"><button aria-label="Mais fácil">−</button><b></b><button aria-label="Mais difícil">+</button></div></div>
+  <p class="nota" id="regra"></p>
+  <div class="fim"><button data-vai="jogarArena" class="f1 cheio" data-foco>Jogar</button><button data-vai="menu" class="liso">Voltar</button></div>
+</section>
+
+<section id="visual" class="painel cartaz" hidden>
+  <h2>Tampa e camisa</h2>
+  <div id="tampas" class="grade"></div>
+  <p class="nota" id="ntampa"></p>
+  <div id="camisas" class="grade cor"></div>
+  <div class="fim"><button data-vai="menu" class="f1 cheio">Pronto</button></div>
+</section>
+
+<section id="ajustes" class="painel cartaz" hidden>
+  <h2>Ajustes</h2><p class="nota" id="nversao"></p>
+  <div class="linha" data-passo="music"><span>Batucada</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
+  <div class="linha" data-passo="sound"><span>Efeitos</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
+  <div class="linha" data-passo="shake"><span>Vibração</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
+  <div class="linha" data-passo="assist"><span>Câmera segue a bola</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
+  <div class="linha" data-passo="sens"><span>Velocidade da câmera</span><div class="passo"><button aria-label="Menos">−</button><b></b><button aria-label="Mais">+</button></div></div>
+  <div class="linha" data-passo="gfx"><span>Gráficos</span><div class="passo"><button aria-label="Anterior">−</button><b></b><button aria-label="Próximo">+</button></div></div>
+  <div class="fim"><button data-vai="voltarAjustes" class="f1 cheio" data-foco>Pronto</button><button data-vai="controles" class="liso">Controles</button><button data-vai="procurar" class="liso" id="bprocurar">Atualizar</button></div>
+</section>
+
+<section id="controles" class="painel cartaz" hidden>
+  <h2>Controles</h2>
+  <table>
+    <tr><th></th><th>Controle</th><th>Tela</th></tr>
+    <tr><td>Andar</td><td>Analógico esquerdo</td><td>Dedo no lado esquerdo</td></tr>
+    <tr><td>Bloquear</td><td><kbd>X</kbd> <kbd>RB</kbd> <kbd>RT</kbd></td><td>Botão grande da tampa</td></tr>
+    <tr><td>Pular</td><td><kbd>A</kbd></td><td>Seta para cima</td></tr>
+    <tr><td>Impulso</td><td><kbd>B</kbd> <kbd>LB</kbd> <kbd>LT</kbd></td><td>Setas para o lado</td></tr>
+    <tr><td>Câmera</td><td>Analógico direito</td><td>Arraste no lado direito</td></tr>
+    <tr><td>Pausar</td><td><kbd>Start</kbd></td><td>Botão no alto</td></tr>
+  </table>
+  <p class="nota">No PlayStation, X é o quadrado, A é o xis e B é a bolinha. A bola vai para quem estiver no centro da câmera.</p>
+  <div class="fim"><button data-vai="ajustes" class="f1 cheio">Voltar</button></div>
+</section>
+
+<section id="pausa" class="painel cartaz" hidden>
+  <h2>Pausado</h2>
+  <div class="pilha"><button data-vai="continuar" class="f1 cheio">Continuar</button><button data-vai="denovo" class="liso">Começar de novo</button><button data-vai="ajustes" class="liso">Ajustes</button><button data-vai="menu" class="liso">Sair para o menu</button></div>
+</section>
+
+<section id="final" class="painel cartaz" hidden>
+  <h2 id="ftitulo"></h2>
+  <p id="ftexto"></p>
+  <div class="fim"><button data-vai="denovo" class="f1 cheio" data-foco>Jogar de novo</button><button data-vai="menu" class="liso">Menu</button></div>
+</section>
+<div id="falha" hidden>O jogo não abriu neste aparelho. Atualize o “Android System WebView” na Play Store e abra de novo.</div>
+<script>window.onerror = function () { if (!window.comecou) document.getElementById('falha').hidden = false; };</script>
+<script src="app.js"></script>
+</body>
+</html>
