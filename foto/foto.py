@@ -17,7 +17,10 @@ for k, u in L.items():
         global n
         if isinstance(o, dict):
             if o.get("imageUrl"):
-                n += 1; open(f"{B}/foto{n}_{k}_{o.get('targetId', '')}.png", "wb").write(urllib.request.urlopen(o["imageUrl"], timeout=40).read())
+                n += 1
+                for v in range(6):
+                    try: open(f"{B}/foto{n}_{k}_{o.get('targetId', '')}.png", "wb").write(urllib.request.urlopen(urllib.request.Request(o["imageUrl"], headers={"User-Agent": "Mozilla/5.0"}), timeout=40).read()); break
+                    except Exception as e: print("imagem", k, e); time.sleep(5)
             for v in o.values(): acha(v)
         elif isinstance(o, list): [acha(v) for v in o]
     acha(r)
