@@ -45,6 +45,7 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
     private volatile String edges = "0|0";
     private boolean started;
     private final Gravador gravador = new Gravador();
+    private final Voz voz = new Voz();
     private String nova; // aviso de versão nova: repete quando o jogo reabre em outro estilo
     private static final String PAGINA = "file:///android_asset/index.html";
 
@@ -116,12 +117,12 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
         if (web != null) { web.onResume(); web.resumeTimers(); js("window.retomar&&retomar()"); }
     }
     @Override protected void onPause() {
-        js("window.pausar&&pausar()"); gravador.para();
+        js("window.pausar&&pausar()"); gravador.para(); voz.para();
         inputs.unregisterInputDeviceListener(this); pad.release();
         if (web != null) web.onPause();
         super.onPause();
     }
-    @Override protected void onDestroy() { if (web != null) { WebView w = web; web = null; w.destroy(); } super.onDestroy(); }
+    @Override protected void onDestroy() { voz.para(); if (web != null) { WebView w = web; web = null; w.destroy(); } super.onDestroy(); }
 
     @Override public void onBackPressed() {
         if (web == null) { finish(); return; }
@@ -137,7 +138,8 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
     @Override public void say(String kind, String text) { if ("nova".equals(kind)) nova = text; js("window.novidade&&novidade(" + JSONObject.quote(kind) + "," + JSONObject.quote(text) + ")"); }
 
     private void som(String kind, String data) { runOnUiThread(() -> js("window.gravacao&&gravacao(" + JSONObject.quote(kind) + "," + JSONObject.quote(data) + ")")); }
-    @Override public void onRequestPermissionsResult(int req, String[] p, int[] g) { if (req == Gravador.PEDIDO) gravador.respondeu(g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED, this::som); }
+    private void fala(String kind, String data) { runOnUiThread(() -> js("window.vozAqui&&vozAqui(" + JSONObject.quote(kind) + "," + JSONObject.quote(data) + ")")); }
+    @Override public void onRequestPermissionsResult(int req, String[] p, int[] g) { if (req == Voz.PEDIDO) voz.respondeu(this, g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED, this::fala); if (req == Gravador.PEDIDO) gravador.respondeu(g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED, this::som); }
 
     static int code(Context c) {
         try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; } catch (PackageManager.NameNotFoundException e) { return 0; }
@@ -158,6 +160,8 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
         /** Pergunta ao servidor qual é a versão publicada: sem a mais nova, o online não abre. */
         @JavascriptInterface public void conferir() { Updater.ask(Jogo.this, Jogo.this); }
         @JavascriptInterface public void gravar(int ms) { runOnUiThread(() -> gravador.gravar(Jogo.this, ms, Jogo.this::som)); }
+        /** Liga ou desliga o microfone da sala. */
+        @JavascriptInterface public void voz(boolean sim) { runOnUiThread(() -> { if (sim) voz.liga(Jogo.this, Jogo.this::fala); else voz.para(); }); }
         @JavascriptInterface public void pararGravacao() { gravador.para(); }
         /** O controle conectado diz ter motor de vibração? */
         @JavascriptInterface public boolean motor() { return motorDo(InputDevice.getDevice(pad.device())); }

@@ -1,14 +1,14 @@
 // Todos os sons são feitos na hora, sem arquivos: escudo, espada, tiro, bola, o som de cada lugar e a música.
 import { parry, salaDePedra, PARRY } from './parry.js';
-let ctx, master, music, fx, noise, agua, eco, tema = 'selva'; const batidas = {}, gravados = new Map();
+let ctx, master, music, fx, noise, agua, eco, voz, baixa, medidor, onda, topo = -90, vozVol = 1, tema = 'selva'; const batidas = {}, gravados = new Map();
 export const estilo = id => { tema = id; };
 const S = { sound: true, music: true };
 
 export function unlock() {
   if (!ctx) {
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    ctx = new C({ latencyHint: 'interactive' }); master = ctx.createDynamicsCompressor(); { const g = ctx.createGain(), w = ctx.createWaveShaper(), c = new Float32Array(513); for (let i = 0; i < 513; i++) c[i] = Math.tanh((i / 256 - 1) * 2); g.gain.value = 0.5; w.curve = c; master.connect(g); g.connect(w); w.connect(ctx.destination); } // arredonda os picos: nada estoura
-    fx = ctx.createGain(); music = ctx.createGain(); fx.connect(master); music.connect(master);
+    ctx = new C({ latencyHint: 'interactive' }); master = ctx.createDynamicsCompressor(); { const g = ctx.createGain(), w = ctx.createWaveShaper(), c = new Float32Array(513); for (let i = 0; i < 513; i++) c[i] = Math.tanh((i / 256 - 1) * 2); g.gain.value = 0.5; w.curve = c; master.connect(g); g.connect(w); w.connect(ctx.destination); medidor = ctx.createAnalyser(); medidor.fftSize = 2048; w.connect(medidor); onda = new Float32Array(2048); } // arredonda os picos: nada estoura
+    fx = ctx.createGain(); music = ctx.createGain(); fx.connect(master); baixa = ctx.createGain(); music.connect(baixa); baixa.connect(master); voz = ctx.createGain(); voz.gain.value = vozVol; voz.connect(master);
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // cachoeira: ruído contínuo, mais forte perto da água
     agua = ctx.createGain(); agua.gain.value = 0; for (const [f, q, v] of [[420, 0.5, 0.5], [1500, 0.4, 0.24]]) { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; s.playbackRate.value = f < 900 ? 0.6 : 0.93; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = v; s.connect(b).connect(g).connect(agua); s.start(); } agua.connect(fx);
@@ -19,6 +19,11 @@ export function unlock() {
   }
   if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
 }
+// ---------- voz: por onde ela sai, o quanto o jogo está alto agora e a música que abaixa quando alguém fala
+export const saidaVoz = () => ctx && ctx.state === 'running' ? { ctx, out: voz } : null;
+export function volumeVoz(v) { vozVol = v; if (voz) voz.gain.value = v; }
+export function nivel() { if (!ctx || ctx.state !== 'running') return -90; medidor.getFloatTimeDomainData(onda); let s = 0; for (let i = 0; i < 2048; i++) s += onda[i] * onda[i]; const d = 10 * Math.log10(s / 2048 + 1e-9); return topo = Math.max(d, topo - 3); }
+export function abaixa(sim) { if (baixa) baixa.gain.setTargetAtTime(sim ? 0.35 : 1, ctx.currentTime, 0.12); }
 export function setSound(o) { Object.assign(S, o); levels(); }
 export function hush(on) { if (ctx) on ? ctx.suspend() : ctx.resume(); }
 function levels() { if (ctx) { fx.gain.value = S.sound ? 0.85 : 0; music.gain.value = S.music ? 0.3 : 0; } }

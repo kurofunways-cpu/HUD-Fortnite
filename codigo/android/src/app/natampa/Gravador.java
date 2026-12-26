@@ -32,7 +32,8 @@ final class Gravador {
             AudioRecord r = null;
             try {
                 int min = AudioRecord.getMinBufferSize(TAXA, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                r = new AudioRecord(MediaRecorder.AudioSource.MIC, TAXA, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, TAXA));
+                for (int vez = 0; vez < 4 && (r == null || r.getState() != AudioRecord.STATE_INITIALIZED); vez++) { if (vez > 0) { r.release(); try { Thread.sleep(200); } catch (InterruptedException e) { return; } } // a voz da sala pode ainda estar soltando o microfone
+                    r = new AudioRecord(MediaRecorder.AudioSource.MIC, TAXA, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, TAXA)); }
                 if (r.getState() != AudioRecord.STATE_INITIALIZED) throw new IllegalStateException("microfone ocupado");
                 r.startRecording(); out.som("ouvindo", "");
                 short[] b = new short[TAXA / 50], antes = new short[TAXA / 25], tudo = new short[TAXA * ms / 1000];

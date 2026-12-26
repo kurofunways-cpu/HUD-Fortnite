@@ -7,6 +7,9 @@ import * as real from './people.js';
 import { Ball, Sparks, ring, Flash } from './ball.js';
 import { Golpes, retrato } from './efeitos.js';
 import { Input, vibrate } from './input.js';
+import { Layout, PECAS } from './tela.js';
+import { Voz } from './voz.js';
+import { mostra } from './novas.js';
 import * as snd from './sound.js';
 
 (async () => {
@@ -14,13 +17,14 @@ const $ = s => document.querySelector(s), N = window.Nativo, clamp = (v, a, b) =
 const VERSAO = N && N.versao ? N.versao() : 'web';
 
 // ---------- o que fica guardado no aparelho
-const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, assist: true, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0 }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
+const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, assist: true, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0 }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
 // quem vem das versões antigas continua com o que tinha escolhido e liberado
 if (store.lid) { store.arma.escudo = Math.max(0, ['panela', 'calota', 'pandeiro', 'bueiro', 'vinil'].indexOf(store.lid)); store.q = 0; store.learned = 0; delete store.lid; }
 if (store.shield) { store.arma.escudo = Math.max(0, ['madeira', 'bronze', 'pedra', 'jade', 'ouro'].indexOf(store.shield)); delete store.shield; }
 if (store.shirt2) { store.cor = Math.max(0, ESTILOS.selva.camisas.indexOf(store.shirt2)); delete store.shirt2; }
 if (store.shake !== undefined) { if (!store.shake) store.vibra = 'nada'; delete store.shake; } if (!ESTILOS[store.estilo]) { store.estilo = 'selva'; store.q = 0; } // o estilo Laje saiu na 4.0
  for (const t of TIPOS) if (!(FALTA[t][store.arma[t]] <= store.top)) store.arma[t] = 0;
+{ const m = /^Jogador (\d+)$/.exec(store.nome); if (m) store.nome = 'Player ' + m[1]; } // o apelido automático acompanha o idioma
 const E = ESTILOS[store.estilo], Person = real.Person, HOT = E.quente, COOL = E.frio, SOL = E.sol, minha = () => ({ tipo: store.arma.tipo, mod: store.arma[store.arma.tipo] }); snd.estilo(E.id);
 const save = () => { try { localStorage.setItem('natampa', JSON.stringify(store)); } catch { /* sem espaço: segue sem guardar */ } };
 
@@ -67,7 +71,7 @@ function watch(ms) { // se o aparelho não acompanha, baixa a nitidez sozinho
 let state = 'menu', panel = 'menu', sim, people = [], last = 0, clock = 0, slow = 0, olhado = -1, shake = 0, endAt = 0, wasHot = false, autoplay = false, frames = 0, elenco = null;
 const view3 = { yaw: 0, pitch: 0.24, x: 0, y: 1.6, z: 0, dist: 6.3 };
 const input = new Input();
-input.bind($('#area'), $('#base'), $('#pino'), { block: $('#bbloqueio'), jump: $('#bpulo'), dash: $('#bimpulso'), pause: $('#bpausa') });
+input.bind($('#area'), $('#base'), $('#pino'), { block: $('#bbloqueio'), jump: $('#bpulo'), dash: $('#bimpulso'), pause: $('#bpausa'), mic: $('#bmic') });
 
 function start(opt) {
   for (const p of people) { scene.remove(p.root); p.dispose(); } for (const d of drop.splice(0)) scene.remove(d);
@@ -85,16 +89,18 @@ let lastOpt = { mode: 'treino' };
 function playGame(opt) { lastOpt = opt; state = 'jogo'; start(opt); show(null); view(); hud(true); snd.unlock(); snd.hush(false); }
 
 // ---------- telas
-const panels = ['menu', 'estilo', 'arena', 'online', 'sala', 'visual', 'ajustes', 'som', 'controles', 'pausa', 'final', 'novidade'];
+const tela = new Layout(store, save, input, () => { if (panel === 'layout') { $('#lnome').textContent = PECAS[tela.sel][0]; steps(); } });
+const voz = new Voz({ manda: (k, d) => on.fala(k, d), saida: snd.saidaVoz, nivel: snd.nivel, mudou: e => micMudou(e), pode: () => on.temVoz && on.sala.gente.length > 1 });
+const panels = ['menu', 'novas', 'estilo', 'arena', 'online', 'sala', 'visual', 'ajustes', 'som', 'toque', 'voz', 'layout', 'controles', 'pausa', 'final', 'novidade'], ABAS = ['ajustes', 'som', 'toque', 'voz'], PASSOS = ['arena', 'online', 'sala', 'layout', ...ABAS];
 let focus = null;
 function show(name) {
-  panel = name; for (const p of panels) $('#' + p).hidden = p !== name;
-  $('#jogo').hidden = !(state === 'jogo' && !name); setFocus(null);
-  if (name && (input.usingPad || keyNav)) setFocus(first(name));
-  if (name === 'menu') menuText(); if (name === 'arena' || name === 'ajustes' || name === 'online' || name === 'som') steps(); if (name === 'online' || name === 'sala') telaOnline(); if (name === 'som') telaSom(); if (name === 'pausa') { $('#bdenovo').hidden = online(); $('#bsair').textContent = online() ? 'Sair da sala' : 'Sair para o menu'; $('#pausa h2').textContent = online() ? 'Online' : 'Pausado'; } if (state === 'menu') view(); if (name === 'visual') { aba = store.arma.tipo; looks(true); } if (name === 'estilo') styles();
+  panel = name; document.body.classList.toggle('empainel', !!name); for (const p of panels) $('#' + p).hidden = p !== name;
+  $('#jogo').hidden = !(state === 'jogo' && !name) && name !== 'layout'; setFocus(null); if (tela.aberto !== (name === 'layout')) tela.abre(name === 'layout'); if (name !== 'sala') salaDe = '';
+  if (name && (input.usingPad || keyNav) && (name !== 'sala' || salaDe)) setFocus(first(name)); // na sala de espera nada vem marcado: um A repetido não pode ligar o microfone nem sair
+  if (name === 'menu') menuText(); if (PASSOS.includes(name)) steps(); if (name === 'online' || name === 'sala') telaOnline(); if (name === 'som') telaSom(); if (name === 'pausa') { $('#bdenovo').hidden = online(); $('#bgente').hidden = !online(); $('#bsair').textContent = online() ? 'Leave room' : 'Quit to menu'; $('#pausa h2').textContent = online() ? 'Online' : 'Paused'; } if (name === 'novas') novas(); if (state === 'menu') view(); if (name === 'visual') { aba = store.arma.tipo; looks(true); } if (name === 'estilo') styles();
   if (name) input.release();
 }
-let keyNav = false;
+let keyNav = false, salaDe = '';
 const buttons = name => [...document.querySelectorAll(`#${name} button, #${name} input`)].filter(b => !b.disabled && !b.hidden && b.offsetParent !== null || b.closest('.painel') && b.getClientRects().length);
 const first = name => { const f = $(`#${name} [data-foco]`); return f && !f.disabled && !f.hidden ? f : buttons(name).find(b => b.tagName !== 'INPUT'); };
 function setFocus(b) { if (focus) focus.classList.remove('foco'); focus = b; if (b) { b.classList.add('foco'); b.scrollIntoView({ block: 'nearest' }); } }
@@ -104,7 +110,7 @@ function moveFocus(dx, dy) {
   for (const folga of panel === 'menu' ? [40] : [40, 9999]) { // primeiro quem está na mesma coluna; nas placas, vale quem estiver mais perto
     let v = 1e9; for (const b of all) if (b !== focus) {
       const r = b.getBoundingClientRect(), x = clamp(ax, r.left, r.right) - ax, y = r.y + r.height / 2 - ay, along = dx ? (r.x + r.width / 2 - ax) * dx : y * dy, side = dx ? Math.abs(y) : Math.abs(x);
-      if (along > 4 && (dx ? side < Math.max(a.height, r.height) * (panel === 'menu' ? 2.6 : 0.6) : side < folga)) { const s = along + side * 2; if (s < v) { v = s; best = b; } }
+      const linha = dy && panel !== 'menu'; if (linha ? along > 4 : along > 4 && (dx ? side < Math.max(a.height, r.height) * (panel === 'menu' ? 2.6 : 0.6) : side < folga)) { const s = linha ? along * 10 + side : along + side * 2; if (s < v) { v = s; best = b; } }
     }
     if (best) break;
   }
@@ -112,24 +118,28 @@ function moveFocus(dx, dy) {
 }
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 function menuText() {
-  $('#recTreino').textContent = store.best ? 'Recorde: ' + plural(store.best, 'rebatida', 'rebatidas') : 'Uma pessoa rebate para você';
-  $('#recEstilo').textContent = E.nome; { const o = store.on; $('#recOnline').textContent = o.v + o.d ? plural(o.v, 'vitória', 'vitórias') : 'Contra gente de verdade'; }
-  $('#recArena').textContent = store.wins ? plural(store.wins, 'vitória', 'vitórias') : 'Todos contra todos';
+  $('#recTreino').textContent = store.best ? 'Best: ' + plural(store.best, 'block', 'blocks') : 'With a partner';
+  $('#recEstilo').textContent = E.nome; { const o = store.on; $('#recOnline').textContent = o.v + o.d ? plural(o.v, 'win', 'wins') : 'Against real people'; }
+  $('#recArena').textContent = store.wins ? plural(store.wins, 'win', 'wins') : 'Everyone for themselves'; $('#bnovas').classList.toggle('pinta', store.visto !== VERSAO);
 }
-const YES = v => v ? 'Sim' : 'Não';
+const YES = v => v ? 'Yes' : 'No', LIGA = v => v ? 'On' : 'Off', cem = v => Math.round(v * 100) + '%';
 const OPT = {
   bots: { text: v => v, move: d => { store.bots = clamp(store.bots + d, 1, 5); } },
   level: { text: v => LEVELS[v].name, move: d => { const k = Object.keys(LEVELS); store.level = k[clamp(k.indexOf(store.level) + d, 0, 2)]; } },
-  music: { text: v => v ? 'Ligada' : 'Desligada', flip: 1 }, sound: { text: v => v ? 'Ligados' : 'Desligados', flip: 1 }, vibra: { text: v => ({ tudo: 'Celular e controle', celular: 'Só o celular', controle: 'Só o controle', nada: 'Desligada' })[v], move: d => { const k = ['nada', 'controle', 'celular', 'tudo']; store.vibra = k[clamp(k.indexOf(store.vibra) + d, 0, 3)]; } }, cps: { text: v => v ? 'Mostrar' : 'Esconder', flip: 1 }, mostraPlacar: { text: YES, flip: 1 }, meuSom: { text: v => v ? 'O meu' : 'Do jogo', flip: 1 }, somTodos: { text: YES, flip: 1 }, assist: { text: YES, flip: 1 },
+  music: { text: LIGA, flip: 1 }, sound: { text: LIGA, flip: 1 }, vibra: { text: v => ({ tudo: 'Phone and controller', celular: 'Phone only', controle: 'Controller only', nada: 'Off' })[v], move: d => { const k = ['nada', 'controle', 'celular', 'tudo']; store.vibra = k[clamp(k.indexOf(store.vibra) + d, 0, 3)]; } }, cps: { text: v => v ? 'Show' : 'Hide', flip: 1 }, mostraPlacar: { text: YES, flip: 1 }, botsOn: { text: YES, flip: 1 }, toca: { text: LIGA, flip: 1 }, ouve: { text: YES, flip: 1 }, micJa: { text: YES, flip: 1 }, vozvol: { text: v => v, move: d => { store.vozvol = clamp(store.vozvol + d, 1, 5); } },
+  btam: { text: () => cem(store.tela.s), move: d => { store.tela.s = clamp(Math.round((store.tela.s + d * 0.1) * 10) / 10, 0.6, 1.3); } }, btra: { text: () => cem(1 - store.tela.o), move: d => { store.tela.o = clamp(Math.round((store.tela.o - d * 0.1) * 10) / 10, 0.1, 1); } },
+  ltam: { text: () => cem(tela.peca(tela.sel).s || 1), move: d => tela.tamanho(d) }, ltra: { text: () => { const o = tela.peca(tela.sel).o; return cem(1 - (o === undefined ? 1 : o)); }, move: d => tela.transp(d) },
+  meuSom: { text: v => v ? 'Mine' : 'Game sound', flip: 1 }, somTodos: { text: YES, flip: 1 }, assist: { text: YES, flip: 1 },
   sens: { text: v => v, move: d => { store.sens = clamp(store.sens + d, 1, 5); } },
-  gfx: { text: v => ({ auto: 'Automático', baixo: 'Leve', alto: 'Bonito' })[v], move: d => { const k = ['baixo', 'auto', 'alto']; store.gfx = k[clamp(k.indexOf(store.gfx) + d, 0, 2)]; store.q = 0; fit(); } },
+  gfx: { text: v => ({ auto: 'Automatic', baixo: 'Light', alto: 'Beautiful' })[v], move: d => { const k = ['baixo', 'auto', 'alto']; store.gfx = k[clamp(k.indexOf(store.gfx) + d, 0, 2)]; store.q = 0; fit(); } },
 };
 function steps() {
   for (const el of document.querySelectorAll('[data-passo]')) el.querySelector('b').textContent = OPT[el.dataset.passo].text(store[el.dataset.passo]);
-  $('#regra').textContent = store.bots === 1 ? 'Três vidas para cada um. Quem perder todas sai.' : 'Duas vidas para cada um. O último de pé vence.';
+  $('#regra').textContent = store.bots === 1 ? 'Three lives each. Lose them all and you are out.' : 'Two lives each. Last one standing wins.';
+  $('#ntoca').textContent = store.toca ? 'Touch anywhere except the joystick side to block. The buttons still work.' : 'Turn it on to block by touching anywhere except the joystick side.';
 }
-for (const el of document.querySelectorAll('[data-passo]')) { const k = el.dataset.passo, [a, b] = el.querySelectorAll('button'), go = d => { OPT[k].flip ? store[k] = !store[k] : OPT[k].move(d); save(); steps(); apply(); if (k === 'vibra') buzz(180, 255); if (k === 'mostraPlacar') on.atualiza(); if (k === 'meuSom' || k === 'somTodos') telaSom(k); }; a.onclick = () => go(-1); b.onclick = () => go(1); }
-function apply() { snd.setSound({ music: store.music, sound: store.sound }); input.sens = 0.5 + store.sens * 0.17; }
+for (const el of document.querySelectorAll('[data-passo]')) { const k = el.dataset.passo, [a, b] = el.querySelectorAll('button'), go = d => { OPT[k].flip ? store[k] = !store[k] : OPT[k].move(d); save(); steps(); apply(); if (k === 'vibra') buzz(180, 255); if (k === 'mostraPlacar' || k === 'botsOn') on.atualiza(); if (k === 'btam' || k === 'btra') tela.aplica(); if (k === 'botsOn') telaOnline(); if (k === 'meuSom' || k === 'somTodos') telaSom(k); }; a.onclick = () => go(-1); b.onclick = () => go(1); }
+function apply() { snd.setSound({ music: store.music, sound: store.sound }); input.sens = 0.5 + store.sens * 0.17; input.toca = store.toca; voz.ouve = store.ouve; snd.volumeVoz([0.35, 0.65, 1, 1.5, 2.2][store.vozvol - 1]); if (!store.ouve) voz.limpa(); }
 
 // ---------- armas e cores
 let aba = 'escudo'; const POSE = { escudo: [0.05, -0.30, 0], espada: [0, 0, -Math.PI / 4], fogo: [-Math.PI / 2, 0, 0] };
@@ -140,13 +150,13 @@ function looks(refaz) {
   const box = $('#tampas'), box2 = $('#camisas'), L = FALTA[aba], nomes = E.armas[aba];
   if (refaz || box.dataset.tipo !== aba) {
     box.dataset.tipo = aba; box.innerHTML = '';
-    L.forEach((need, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); c.width = c.height = 160; icone(aba, i, c); b.append(c); b.setAttribute('aria-label', nomes[i]); b.dataset.falta = need; b.onclick = () => { if (store.top < need) { $('#ntampa').textContent = `${nomes[i]}: faça ${need} rebatidas numa partida para liberar.`; return; } store.arma[aba] = i; store.arma.tipo = aba; save(); people[0].setArma(minha()); botao(); snd.unlock(); snd.play.golpe(aba, i * 3, 0.8, 'loja'); looks(); }; box.append(b); });
+    L.forEach((need, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); c.width = c.height = 160; icone(aba, i, c); b.append(c); b.setAttribute('aria-label', nomes[i]); b.dataset.falta = need; b.onclick = () => { if (store.top < need) { $('#ntampa').textContent = `${nomes[i]}: block ${need} times in one match to unlock it.`; return; } store.arma[aba] = i; store.arma.tipo = aba; save(); people[0].setArma(minha()); botao(); snd.unlock(); snd.play.golpe(aba, i * 3, 0.8, 'loja'); looks(); }; box.append(b); });
   }
   if (!box2.children.length) E.camisas.forEach((s, i) => { const b = document.createElement('button'); b.style.background = s; b.setAttribute('aria-label', E.roupa); b.onclick = () => { store.cor = i; save(); people[0].setShirt(s); looks(); }; box2.append(b); });
   for (const b of $('#tipos').children) b.classList.toggle('atual', b.dataset.tipo === aba);
   L.forEach((need, i) => { const b = box.children[i]; b.classList.toggle('preso', store.top < need); b.classList.toggle('atual', store.arma.tipo === aba && store.arma[aba] === i); });
   [...box2.children].forEach((b, i) => b.classList.toggle('atual', store.cor === i)); $('#nroupa').textContent = E.roupa;
-  const seu = store.arma.tipo === aba; $('#ntampa').textContent = seu ? nomes[store.arma[aba]] : aba === 'fogo' ? 'Dispara quando você rebate a bola.' : aba === 'espada' ? 'Corta a bola de volta.' : 'Toque num escudo para usar.';
+  const seu = store.arma.tipo === aba; $('#ntampa').textContent = seu ? nomes[store.arma[aba]] : aba === 'fogo' ? 'It fires when you block the ball.' : aba === 'espada' ? 'It cuts the ball back.' : 'Tap a shield to use it.';
 }
 for (const b of document.querySelectorAll('#tipos button')) b.onclick = () => { snd.unlock(); snd.play.toque(); aba = b.dataset.tipo; const livre = FALTA[aba][store.arma[aba]] <= store.top ? store.arma[aba] : 0; store.arma.tipo = aba; store.arma[aba] = livre; save(); people[0].setArma(minha()); botao(); looks(); };
 /** O botão grande mostra a arma que está na mão. */
@@ -160,23 +170,30 @@ for (const b of document.querySelectorAll('#estilos button')) b.onclick = () => 
 let updating = false, newText = '';
 
 const GO = {
-  treino: () => playGame({ mode: 'treino' }), arena: () => show('arena'), jogarArena: () => playGame({ mode: 'arena', bots: store.bots, level: store.level }), visual: () => show('visual'), estilo: () => show('estilo'), ajustes: () => show('ajustes'), controles: () => show('controles'),
-  voltarAjustes: () => show(state === 'jogo' ? 'pausa' : 'menu'), menu: () => { if (!store.viu) { store.viu = 1; save(); } toMenu(); }, continuar: () => { show(null); snd.hush(false); last = 0; }, sairJogo: () => { if (online() || on.dentro) { on.sai(); avisoTela(''); } toMenu(); }, online: () => { show('online'); on.abre(); }, entrar: () => { gravaApelido(); on.entra(); }, tentar: () => on.abre(), sairSala: () => { on.sai(); toMenu(); }, fechaOnline: () => { gravaApelido(); if (!on.dentro) on.sai(); show('menu'); }, som: () => show('som'), depois: () => show(novaDe === 'online' ? 'menu' : 'menu'), atualizarJa: () => { show('menu'); $('#batualizar').onclick(); }, denovo: () => { snd.hush(false); playGame(lastOpt); },
+  treino: () => playGame({ mode: 'treino' }), arena: () => show('arena'), jogarArena: () => playGame({ mode: 'arena', bots: store.bots, level: store.level }), visual: () => show('visual'), estilo: () => show('estilo'), ajustes: () => show('ajustes'), controles: () => show('controles'), novas: () => show('novas'), toque: () => show('toque'), voz: () => show('voz'), layout: () => abreLayout(), fechaLayout: () => { save(); show('toque'); }, proximo: () => tela.proximo(), zeraUm: () => tela.zera(false), zeraLayout: () => { tela.zera(true); steps(); say('Layout reset'); }, mic: () => micro(), gente: () => { salaDe = 'pausa'; show('sala'); }, voltaSala: () => show('pausa'),
+  voltarAjustes: () => show(state === 'jogo' ? 'pausa' : 'menu'), menu: () => { if (!store.viu) { store.viu = 1; save(); } toMenu(); }, continuar: () => { show(null); snd.hush(false); last = 0; }, sairJogo: () => { if (online() || on.dentro) saiSala(); toMenu(); }, online: () => { show('online'); on.abre(); }, entrar: () => { gravaApelido(); on.entra(); }, tentar: () => on.abre(), sairSala: () => { saiSala(); toMenu(); }, fechaOnline: () => { gravaApelido(); if (!on.dentro) saiSala(); show('menu'); }, som: () => show('som'), depois: () => show('menu'), atualizarJa: () => { show('menu'); $('#batualizar').onclick(); }, denovo: () => { snd.hush(false); playGame(lastOpt); },
 };
-const BACK = { estilo: 'menu', arena: 'menu', visual: 'menu', online: 'fechaOnline', sala: 'sairSala', som: 'ajustes', novidade: 'depois', ajustes: 'voltarAjustes', controles: 'ajustes', pausa: 'continuar', final: 'menu' };
+const BACK = { novas: 'menu', toque: 'voltarAjustes', voz: 'voltarAjustes', layout: 'fechaLayout', estilo: 'menu', arena: 'menu', visual: 'menu', online: 'fechaOnline', sala: 'sairSala', som: 'voltarAjustes', novidade: 'depois', ajustes: 'voltarAjustes', controles: 'ajustes', pausa: 'continuar', final: 'menu' };
 for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => { snd.unlock(); snd.play.toque(); GO[b.dataset.vai](); };
 function toMenu() { snd.hush(false); if (state !== 'menu' || !sim) { state = 'menu'; start({ mode: 'treino', cena: true }); } else posar(); show('menu'); view(); }
 function pause() { if (state === 'jogo' && !panel) { show('pausa'); if (!online()) snd.hush(true); } }
 // chamadas pelo Android
-let saiu = 0; window.pausar = () => { if (online() || on.dentro) { input.release(); if (!saiu) saiu = Date.now(); } else pause(); snd.hush(true); };
-window.retomar = () => { last = 0; if (saiu && !document.hidden) { const f = Date.now() - saiu; saiu = 0; if (f > 6000) on.volta(); } if (!updating) aviso(newText ? 'nova' : 'parado', newText); if (panel !== 'pausa') snd.hush(false); };
-window.voltar = () => { if (state === 'jogo' && !panel) { pause(); return true; } if (BACK[panel]) { GO[BACK[panel]](); return true; } return false; };
+let saiu = 0; window.pausar = () => { voz.pausa(); if (online() || on.dentro) { input.release(); if (!saiu) saiu = Date.now(); } else pause(); snd.hush(true); };
+window.retomar = () => { last = 0; if (saiu && !document.hidden) { const f = Date.now() - saiu; saiu = 0; if (f > 6000) on.volta(); } if (!document.hidden) voz.retoma(); if (!updating) aviso(newText ? 'nova' : 'parado', newText); if (panel !== 'pausa') snd.hush(false); };
+window.voltar = () => { if (state === 'jogo' && !panel) { pause(); return true; } if (panel === 'sala' && salaDe) { show('pausa'); return true; } if (BACK[panel]) { GO[BACK[panel]](); return true; } return false; };
 // botão de atualizar: sempre à vista no menu
-let novaDe = '', viuNova = false, novoTexto = '';
-function telaNova(versao, texto, de) { novaDe = de; $('#ntitulo').textContent = 'Atualização disponível'; $('#ntexto').textContent = (de === 'online' ? `Para jogar online você precisa da versão ${versao}. O resto do jogo continua funcionando sem atualizar.` : `A versão ${versao} já pode ser baixada.`) + (texto ? `\n\n${texto}` : ''); show('novidade'); }
-function aviso(kind, text) { if (kind === 'conferida') { if (on.espera) on.espera(text); return; } if (kind === 'nova' && text.includes('\n')) { [text, novoTexto] = text.split('\n'); if (!viuNova && state === 'menu' && (panel === 'menu')) { viuNova = true; telaNova(text.replace(/^.*vers\S+ /, ''), novoTexto, 'menu'); } } const b = $('#batualizar'), v = VERSAO === 'web' ? '' : 'Versão ' + VERSAO; updating = kind === 'baixando'; if (kind === 'nova') newText = text; b.classList.toggle('nova', kind === 'nova'); b.classList.toggle('gira', updating); b.querySelector('span').textContent = kind === 'nova' ? text : 'Atualizar'; $('#nversao').textContent = kind === 'nova' || kind === 'parado' ? v : text; }
+let viuNova = false, publicada = null;
+function telaNova(v, texto, de) { $('#ntitulo').textContent = 'Update available'; $('#ntexto').textContent = (de === 'online' ? `You need version ${v} to play online. Everything else keeps working without updating.` : `Version ${v} is ready to download.`) + (texto ? `\n\n${texto}` : ''); show('novidade'); }
+/** Avisos do Android. nova: texto de versao.json; conferida: resposta para o online; baixando, fim: andamento. */
+function aviso(kind, text) {
+  if (kind === 'conferida') { if (on.espera) on.espera(text); return; }
+  if (kind === 'nova' && text[0] === '{') { try { publicada = JSON.parse(text); } catch { return; } text = 'Update to ' + publicada.versao; if (!viuNova && state === 'menu' && panel === 'menu') { viuNova = true; telaNova(publicada.versao, resumo(publicada), 'menu'); } }
+  const b = $('#batualizar'), v = VERSAO === 'web' ? '' : 'Version ' + VERSAO; updating = kind === 'baixando'; if (kind === 'nova') newText = text; b.classList.toggle('nova', kind === 'nova'); b.classList.toggle('gira', updating); b.querySelector('span').textContent = kind === 'nova' ? text : 'Update'; $('#nversao').textContent = kind === 'nova' || kind === 'parado' ? v : text;
+}
+const resumo = p => { const n = p.notas || {}, L = [...(n.add || []), ...(n.fix || [])].slice(0, 4); return L.length ? L.map(x => '• ' + x).join('\n') : p.novidades || ''; };
+function novas() { store.visto = VERSAO; save(); $('#bnovasat').hidden = !publicada; mostra($('#notas'), VERSAO, publicada); }
 window.novidade = aviso;
-$('#batualizar').onclick = () => { snd.unlock(); snd.play.toque(); if (updating) return; if (N && N.atualizar) N.atualizar(); else $('#nversao').textContent = 'Funciona no aplicativo instalado.'; };
+$('#batualizar').onclick = () => { snd.unlock(); snd.play.toque(); if (updating) return; if (N && N.atualizar) N.atualizar(); else $('#nversao').textContent = 'Works in the installed app.'; };
 document.addEventListener('visibilitychange', () => { document.hidden ? window.pausar() : window.retomar(); });
 addEventListener('pointerdown', () => { keyNav = false; input.usingPad = false; setFocus(null); snd.unlock(); }, true);
 addEventListener('contextmenu', e => e.preventDefault()); addEventListener('resize', fit);
@@ -191,7 +208,7 @@ function hud(reset) {
     if (arena) for (const q of sim.people.slice(1).filter(q => !q.fora)) { const s = document.createElement('span'); s.style.setProperty('--c', people[q.id].color); $('#vivos').append(s); }
   }
   if (put('n', $('#pontos'), String(arena ? sim.hits : p.blocks)) && !reset) { const b = $('#pontos'); b.classList.remove('bate'); void b.offsetWidth; b.classList.add('bate'); }
-  put('l', $('#legenda'), (arena ? sim.hits : p.blocks) === 1 ? 'rebatida' : 'rebatidas'); put('k', $('#kmh'), Math.round(sim.ball.speed * 3.6) + ' km/h');
+  put('l', $('#legenda'), (arena ? sim.hits : p.blocks) === 1 ? 'block' : 'blocks'); put('k', $('#kmh'), Math.round(sim.ball.speed * 3.6) + ' km/h');
   if (shown.v !== p.lives) { shown.v = p.lives;[...$('#vidas').children].forEach((e, i) => e.classList.toggle('foi', i >= p.lives)); }
   if (arena) sim.people.slice(1).filter(q => !q.fora).forEach((q, i) => { const e = $('#vivos').children[i]; if (put('b' + i, e, nomeDe(q.id) + (q.lives > 0 ? ' ' + q.lives : ''))) e.classList.toggle('foi', !q.alive); });
   const pad = input.usingPad; if (shown.pad !== pad) { shown.pad = pad; $('#jogo').classList.toggle('compad', pad); }
@@ -214,11 +231,11 @@ function events() {
       if (mine) { shake = Math.max(shake, tipo === 'fogo' ? 0.26 : 0.13); buzz(tipo === 'fogo' ? 75 : 55, tipo === 'fogo' ? 255 : 220); if (e.type === 'lance') continue; if (store.learned < 3) { store.learned++; save(); } best(w.blocks); }
     } else if (e.type === 'acerto') {
       sparks.burst(e.x, e.y, e.z, '#ff5a3c', 40, 10); flash.at(e.x, e.y, e.z, '#ff4a2a', 2.8); people[e.who].hurt(); dust.burst(sim.people[e.who].x, 0.2, sim.people[e.who].z, E.poeira, 14, 3.4, 0.25, 0.5);
-      if (game) { snd.play.tomou(); if (e.who === me) { shake = 0.55; slow = 0.5; buzz(320, 255); if (e.lives > 0) say(e.lives === 1 ? 'Última vida!' : 'Ai!'); } else if (e.lives <= 0) say(nomeDe(e.who) + ' saiu!'); }
+      if (game) { snd.play.tomou(); if (e.who === me) { shake = 0.55; slow = 0.5; buzz(320, 255); if (e.lives > 0) say(e.lives === 1 ? 'Last life!' : 'Ouch!'); } else if (e.lives <= 0) say(nomeDe(e.who) + ' is out!'); }
     } else if (!game) continue;
-    else if (e.type === 'posse') { ball.reset(sim.ball); if (e.who === me) { say('A bola é sua!'); snd.play.conta(true); buzz(60, 180); } else snd.play.conta(false); }
+    else if (e.type === 'posse') { ball.reset(sim.ball); if (e.who === me) { say('Your ball!'); snd.play.conta(true); buzz(60, 180); } else snd.play.conta(false); }
     else if (e.type === 'saque') { ball.impacto(); snd.play.impulso(); }
-    else if (e.type === 'saiu') say(nomeDe(e.who) + ' deixou a sala');
+    else if (e.type === 'saiu') say(nomeDe(e.who) + ' left the room');
     else if (e.type === 'bloqueio') { const q = people[e.who]; q.vazio = q.arma.tipo === 'fogo'; if (e.who === me) snd.play.prepara(q.arma.tipo); }
     else if (e.type === 'pulo' && e.who === me) snd.play.pulo();
     else if (e.type === 'impulso' && e.who === me) { snd.play.impulso(); const p = sim.people[0]; dust.burst(p.x, 0.15, p.z, E.poeira, 9, 3, 0.2, 0.3); }
@@ -233,17 +250,17 @@ function disparos(game) {
   sim.people.forEach((p, i) => { const q = people[i]; if (q.vazio && p.alive && p.block <= 0) { q.vazio = false; q.acerta(); tiros.push({ who: i, seco: 1, mine: game && !i }); if (game && !i) snd.play.tiro(0.45); } });
   for (const t of tiros.splice(0)) { const p = sim.people[t.who], q = people[t.who]; q.ponta(boca); if (t.seco) rumo.set(Math.sin(p.yaw), 0.05, Math.cos(p.yaw)); else rumo.set(t.x, t.y, t.z).sub(boca).normalize(); golpes.tiro(boca, t.seco ? null : alvo.set(t.x, t.y, t.z), rumo, t.mine && !t.seco); }
 }
-function best(n) { if (n > store.top) { for (const t of TIPOS) FALTA[t].forEach((need, i) => { if (need > store.top && need <= n) { news.push(E.armas[t][i]); say('Arma nova!'); } }); store.top = n; save(); } }
+function best(n) { if (n > store.top) { for (const t of TIPOS) FALTA[t].forEach((need, i) => { if (need > store.top && need <= n) { news.push(E.armas[t][i]); say('New weapon!'); } }); store.top = n; save(); } }
 function finish() {
   const o = sim.over, arena = sim.mode === 'arena'; endAt = 0; let title, text;
   if (arena) {
     if (o.win) store.wins++; store.bestArena = Math.max(store.bestArena, o.hits);
-    title = o.win ? 'Você venceu!' : `Você ficou em ${o.place}º lugar`; text = o.win ? `Você foi o último de pé, depois de ${plural(o.hits, 'rebatida', 'rebatidas')}.` : `Você rebateu ${plural(o.blocks, 'vez', 'vezes')}. ${o.place === 2 ? 'Faltou só um.' : ''}`;
+    title = o.win ? 'You won!' : `You came ${['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth'][o.place] || 'last'}`; text = o.win ? `You were the last one standing, after ${plural(o.hits, 'block', 'blocks')}.` : `You blocked ${plural(o.blocks, 'time', 'times')}. ${o.place === 2 ? 'Just one more to beat.' : ''}`;
   } else {
     const rec = o.blocks > store.best; if (rec) store.best = o.blocks;
-    title = rec ? 'Recorde novo!' : 'Fim do treino'; text = `Você rebateu ${plural(o.blocks, 'vez', 'vezes')}.${rec ? '' : ` Seu recorde é ${store.best}.`}`;
+    title = rec ? 'New record!' : 'Practice over'; text = `You blocked ${plural(o.blocks, 'time', 'times')}.${rec ? '' : ` Your best is ${store.best}.`}`;
   }
-  if (news.length) text += `\nVocê liberou: ${news.join(', ')}. Troque em Armas e cores.`; news = [];
+  if (news.length) text += `\nYou unlocked: ${news.join(', ')}. Switch in Weapons and colors.`; news = [];
   save(); $('#ftitulo').textContent = title; $('#ftexto').textContent = text; o.win ? snd.play.venceu() : snd.play.perdeu(); show('final');
 }
 
@@ -261,41 +278,61 @@ function etiqueta(dt) {
 
 // ---------- online
 const on = new Online(store, save, {
-  mudou: () => { if (panel === 'online' || panel === 'sala') telaOnline(); if (on.estado === 'caiu') avisoTela('Sem conexão. Tentando voltar…'); else avisoTela(''); if (on.estado === 'entrando' && panel !== 'sala') { if (state === 'jogo') return; show('sala'); } else if (on.estado === 'cheia' || on.estado === 'fechado' || on.estado === 'semrede') { if (panel === 'sala') show('online'); } },
-  comeca: opt => { if (panel === 'pausa' || panel === 'ajustes' || panel === 'controles') { const p = panel; playGame(opt); show(p); } else playGame(opt); for (const L of opt.lista) if (!L.bot && !L.fora && L.net !== store.eu && !store.somTodos) snd.usa(L.net, ''); return sim; },
-  fim: r => { resultado = r; if (r.nova) say('Nova rodada!'); else if (r.venci) { say('Você venceu!'); snd.play.venceu(); buzz(400, 255); } else say(r.nome ? r.nome + ' venceu!' : 'Fim da rodada'); setTimeout(() => { if (on.dentro && on.sala && on.sala.fase === 'intervalo' && !panel) show('sala'); }, r.nova ? 700 : 2300); },
-  aviso: t => say(t), velha: (v, t) => { if (panel === 'online') telaNova(v, t, 'online'); }, som: (id, d) => snd.usa(id, d), foi: q => { if (state === 'menu' || !sim || !online()) return; },
+  mudou: () => { if (panel === 'online' || panel === 'sala') telaOnline(); if (on.estado === 'caiu') avisoTela('No connection. Trying to get back…'); else avisoTela(''); if (on.estado === 'entrando' && panel !== 'sala') { if (state === 'jogo') return; show('sala'); } else if (on.estado === 'cheia' || on.estado === 'fechado' || on.estado === 'semrede') { if (panel === 'sala') show('online'); } },
+  comeca: opt => { const de = salaDe, p = panel && panel !== 'online' && (panel !== 'sala' || de) ? panel : ''; if (p !== 'layout') playGame(opt); else { lastOpt = opt; state = 'jogo'; start(opt); hud(true); $('#jogo').hidden = false; } if (p && p !== 'layout') { salaDe = de; show(p); } for (const L of opt.lista) if (!L.bot && !L.fora && L.net !== store.eu && !store.somTodos) snd.usa(L.net, ''); return sim; },
+  fim: r => { resultado = r; if (r.nova) say(on.sala && on.sala.esperando ? 'Waiting for players' : 'New round!'); else if (r.venci) { say('You won!'); snd.play.venceu(); buzz(400, 255); } else say(r.nome ? r.nome + ' won!' : 'Round over'); setTimeout(() => { if (on.dentro && on.sala && on.sala.fase === 'intervalo' && !panel) show('sala'); }, r.nova ? 700 : 2300); },
+  aviso: t => say(t), velha: v => { publicada = v; if (panel === 'online') telaNova(v.versao, resumo(v), 'online'); }, som: (id, d) => snd.usa(id, d), voz: (id, k, d) => voz.recebe(id, k, d), foi: q => voz.esquece(q.id),
 });
 let resultado = null, contagem = -1;
 function avisoTela(t) { const e = $('#ligacao'); e.hidden = !t; e.textContent = t; }
 function gravaApelido() { const i = $('#apelido'); i.value = on.apelido(i.value); i.blur(); }
 $('#apelido').addEventListener('change', gravaApelido); $('#apelido').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { gravaApelido(); } });
-const linhaP = (m, eu) => { const tr = document.createElement('tr'), td = t => { const d = document.createElement('td'); d.textContent = t; tr.append(d); }; td(m.nome + (eu ? ' (você)' : '')); for (let i = 0; i < 3; i++) td(m.v ? m.v[i] : '–'); if (eu) tr.className = 'eu'; return tr; };
+const linhaP = (m, eu) => { const tr = document.createElement('tr'), td = t => { const d = document.createElement('td'); d.textContent = t; tr.append(d); }; td(m.nome + (eu ? ' (you)' : '')); for (let i = 0; i < 3; i++) td(m.v ? m.v[i] : '–'); const d = document.createElement('td'), b = document.createElement('button'); tr.append(d); if (eu) tr.className = 'eu'; else { const calado = voz.mudos.has(m.id); b.textContent = calado ? 'Unmute' : 'Mute'; b.setAttribute('aria-label', (calado ? 'Unmute ' : 'Mute ') + m.nome); b.className = 'mudo' + (calado ? ' sim' : ''); b.dataset.id = m.id; b.onclick = () => { voz.cala(m.id, !voz.mudos.has(m.id)); telaOnline(); }; d.append(b); } return tr; };
 /** Tela de fora (antes de entrar) e sala de espera entre as rodadas. */
 function telaOnline() {
-  const S = on.sala, e = on.estado, o = store.on; if (document.activeElement !== $('#apelido')) $('#apelido').value = store.nome; for (const [id, n, um] of [['#ov', o.v, 'vitória'], ['#od', o.d, 'derrota'], ['#om', o.m, 'morte']]) { $(id).textContent = n; $(id).nextElementSibling.textContent = n === 1 ? um : um + 's'; }
-  const T0 = { conferindo: 'Conferindo a versão…', ligando: 'Procurando o servidor…', semrede: 'Sem internet ou o servidor não respondeu. O resto do jogo funciona sem ela.', velha: 'Atualize o jogo para entrar.', cheia: 'O servidor está cheio agora. Tente daqui a pouco.', fechado: on.recado, fora: '' }, porta = e === 'porta', n = S ? S.dentro : 0;
-  $('#snome').textContent = on.nomeServidor || 'Servidor 1'; $('#sgente').textContent = porta ? n ? `${n} de 8 jogando` : 'Ninguém agora: você começa com bots até alguém chegar' : T0[e] || ''; $('#bentrar').disabled = !porta; $('#bentrar').hidden = e === 'velha' || e === 'semrede' || e === 'cheia' || e === 'fechado'; $('#btentar').hidden = !(e === 'semrede' || e === 'cheia' || e === 'fechado'); $('#bverat').hidden = e !== 'velha'; if (panel === 'online' && porta && (input.usingPad || keyNav) && (!focus || focus.dataset.vai === 'fechaOnline')) setFocus($('#bentrar'));
-  if (panel !== 'sala') return; const box = $('#quem'); box.innerHTML = ''; if (S) for (const m of S.gente.filter(m => m.lugar > 0 || m === S.eu).sort((a, b) => (a.lugar || 1e9) - (b.lugar || 1e9))) box.append(linhaP(m, m === S.eu)); $('#stitulo').textContent = resultado && !resultado.nova ? resultado.venci ? 'Você venceu!' : resultado.nome ? resultado.nome + ' venceu' : 'Fim da rodada' : on.nomeServidor || 'Servidor 1'; salaTempo(true);
+  const S = on.sala, e = on.estado, o = store.on; if (document.activeElement !== $('#apelido')) $('#apelido').value = store.nome; for (const [id, n, um] of [['#ov', o.v, 'win'], ['#od', o.d, 'loss'], ['#om', o.m, 'death']]) { $(id).textContent = n; $(id).nextElementSibling.textContent = n === 1 ? um : um === 'loss' ? 'losses' : um + 's'; }
+  const T0 = { conferindo: 'Checking the version…', ligando: 'Looking for the server…', semrede: 'No internet, or the server did not answer. Everything else works offline.', velha: 'Update the game to join.', cheia: 'The server is full right now. Try again soon.', fechado: on.recado, fora: '' }, porta = e === 'porta', n = S ? S.dentro : 0;
+  $('#snome').textContent = on.nomeServidor || 'Server 1'; $('#sgente').textContent = porta ? n ? `${n} of 8 playing` : store.botsOn ? 'Nobody right now. You start with bots until someone joins' : 'Nobody right now. Without bots, you wait for someone to join' : T0[e] || ''; $('#bentrar').disabled = !porta; $('#bentrar').hidden = e === 'velha' || e === 'semrede' || e === 'cheia' || e === 'fechado'; $('#btentar').hidden = !(e === 'semrede' || e === 'cheia' || e === 'fechado'); $('#bverat').hidden = e !== 'velha'; if (panel === 'online' && porta && (input.usingPad || keyNav) && (!focus || focus.dataset.vai === 'fechaOnline')) setFocus($('#bentrar'));
+  if (panel !== 'sala') return; $('#bvoltasala').hidden = !salaDe; textoMic(); const box = $('#quem'), tinha = focus && focus.dataset.id; box.innerHTML = ''; if (S) for (const m of S.gente.filter(m => m.lugar > 0 || m === S.eu).sort((a, b) => (a.lugar || 1e9) - (b.lugar || 1e9))) box.append(linhaP(m, m === S.eu)); $('#stitulo').textContent = resultado && !resultado.nova ? resultado.venci ? 'You won!' : resultado.nome ? resultado.nome + ' won' : 'Round over' : on.nomeServidor || 'Server 1'; if (tinha) setFocus(box.querySelector(`[data-id="${tinha}"]`) || first('sala')); salaTempo(true);
 }
-function salaTempo(ja) { const S = on.sala; if (!S) return; const f = Math.ceil(S.falta), entrando = on.estado === 'entrando' && !S.eu.lugar, k = entrando ? -2 : S.fase === 'jogo' ? -3 : f; if (k === contagem && !ja) return; contagem = k; $('#squando').textContent = entrando ? 'Entrando…' : S.fase === 'jogo' ? 'Rodada em andamento' : f > 0 ? `Próxima rodada em ${f}` : 'Começando…'; }
+function salaTempo(ja) { const S = on.sala; if (!S) return; const f = Math.ceil(S.falta), entrando = on.estado === 'entrando' && !S.eu.lugar, espera = S.esperando, k = entrando ? -2 : S.fase === 'jogo' ? -3 : espera ? -4 : f; if (k === contagem && !ja) return; contagem = k; $('#squando').textContent = entrando ? 'Joining…' : S.fase === 'jogo' ? 'Round in progress' : espera ? store.botsOn ? 'Waiting for another player. Someone here turned the bots off.' : 'Waiting for another player. Turn on bots to start now.' : f > 0 ? `Next round in ${f}` : 'Starting…'; }
 
 // ---------- som do parry gravado por você
-const SOM = 'natampa-som'; let gravando = 0, gravou = 0; const lido = () => { try { return localStorage.getItem(SOM) || ''; } catch { return ''; } };
+const SOM = 'natampa-som', SEMMIC = 'No permission to use the mic. You can allow it in Android settings, under Na Tampa!, Permissions.'; let gravando = 0, gravou = 0; const lido = () => { try { return localStorage.getItem(SOM) || ''; } catch { return ''; } };
 on.som = lido(); if (store.meuSom && !on.som) store.meuSom = false;
 function telaSom(k) {
-  const tem = !!on.som; if (k === 'meuSom' && store.meuSom && !tem) { store.meuSom = false; save(); steps(); $('#somaviso').textContent = 'Grave um som primeiro.'; return; } snd.usa('eu', store.meuSom ? on.som : ''); snd.usa('prova', on.som); if (k === 'meuSom') { snd.unlock(); snd.pendentes(); snd.play.golpe(store.arma.tipo, 0, 1); } if (k === 'somTodos') { if (store.somTodos) on.compartilha(); else for (const p of elenco || []) if (p.net !== store.eu) snd.usa(p.net, ''); }
-  $('#bouvir').hidden = $('#bapagar').hidden = !tem; if (!gravando && !k) $('#somaviso').textContent = tem ? 'Seu som está guardado neste celular.' : `O som tem ${String(snd.PARRY).replace('.', ',')} segundo, o mesmo tempo do parry do jogo.`; $('#bgravar').textContent = gravando ? 'Parar' : tem ? 'Gravar outro' : 'Gravar';
+  const tem = !!on.som; if (k === 'meuSom' && store.meuSom && !tem) { store.meuSom = false; save(); steps(); $('#somaviso').textContent = 'Record a sound first.'; return; } snd.usa('eu', store.meuSom ? on.som : ''); snd.usa('prova', on.som); if (k === 'meuSom') { snd.unlock(); snd.pendentes(); snd.play.golpe(store.arma.tipo, 0, 1); } if (k === 'somTodos') { if (store.somTodos) on.compartilha(); else for (const p of elenco || []) if (p.net !== store.eu) snd.usa(p.net, ''); }
+  $('#bouvir').hidden = $('#bapagar').hidden = !tem; if (!gravando && !k) $('#somaviso').textContent = tem ? 'Your sound is saved on this phone. With Swap on, the room hears it.' : `Record your own: it lasts ${snd.PARRY} seconds, like the game's parry.`; $('#bgravar').textContent = gravando ? 'Stop' : tem ? 'Record again' : 'Record';
 }
-$('#bgravar').onclick = () => { snd.unlock(); if (gravando) { gravando = 0; N && N.pararGravacao && N.pararGravacao(); telaSom(); return; } if (!N || !N.gravar) { $('#somaviso').textContent = 'A gravação funciona no aplicativo instalado.'; return; } gravando = 1; $('#somaviso').textContent = 'Preparando o microfone…'; snd.hush(true); N.gravar(Math.round(snd.PARRY * 1000)); telaSom('g'); };
+$('#bgravar').onclick = () => { snd.unlock(); if (gravando) { gravando = 0; N && N.pararGravacao && N.pararGravacao(); telaSom(); return; } if (!N || !N.gravar) { $('#somaviso').textContent = 'Recording works in the installed app.'; return; } gravando = 1; $('#somaviso').textContent = 'Getting the mic ready…'; voz.pausa(); snd.hush(true); N.gravar(Math.round(snd.PARRY * 1000)); telaSom('g'); };
 $('#bouvir').onclick = () => { snd.unlock(); snd.hush(false); snd.pendentes(); snd.usa('prova', on.som); snd.play.golpe('escudo', 0, 1, 'prova'); };
 $('#bapagar').onclick = () => { on.som = ''; try { localStorage.removeItem(SOM); } catch { /* segue */ } store.meuSom = false; save(); steps(); telaSom(); setFocus($('#bgravar')); };
 window.gravacao = (kind, data) => {
-  const bar = $('#sombarra'), diz = t => { $('#somaviso').textContent = t; }; bar.classList.remove('corre'); if (kind === 'ouvindo') { diz('Pode fazer o som agora!'); return; } if (kind === 'gravando') { void bar.offsetWidth; bar.style.setProperty('--t', snd.PARRY + 's'); bar.classList.add('corre'); diz('Gravando…'); return; }
-  gravando = 0; snd.hush(false); telaSom('g'); if (kind === 'negado') return diz('Sem permissão para o microfone. Dá para liberar nas configurações do Android, em Na Tampa! → Permissões.'); if (kind === 'silencio') return diz('Não ouvi nada. Tente de novo, mais perto do microfone.'); if (kind !== 'fim') return diz('O microfone não abriu. Feche outros aplicativos que usam ele e tente de novo.');
-  const s = atob(data), f = new Float32Array(s.length >> 1); for (let i = 0; i < f.length; i++) { let v = s.charCodeAt(i * 2) | s.charCodeAt(i * 2 + 1) << 8; if (v > 32767) v -= 65536; f[i] = v / 32768; } on.som = snd.guarda(snd.prepara(f)); try { localStorage.setItem(SOM, on.som); } catch { return diz('Sem espaço para guardar.'); } store.meuSom = true; save(); steps(); telaSom(); diz('Pronto! Agora este é o seu parry.'); snd.unlock(); snd.pendentes(); setTimeout(() => $('#bouvir').onclick(), 250); if (store.somTodos) on.compartilha();
+  const bar = $('#sombarra'), diz = t => { $('#somaviso').textContent = t; }; bar.classList.remove('corre'); if (kind === 'ouvindo') { diz('Make your sound now!'); return; } if (kind === 'gravando') { void bar.offsetWidth; bar.style.setProperty('--t', snd.PARRY + 's'); bar.classList.add('corre'); diz('Recording…'); return; }
+  gravando = 0; snd.hush(false); voz.retoma(); telaSom('g'); if (kind === 'negado') return diz(SEMMIC); if (kind === 'silencio') return diz('Nothing heard. Try again, closer to the mic.'); if (kind !== 'fim') return diz('The mic did not open. Close other apps that use it and try again.');
+  const s = atob(data), f = new Float32Array(s.length >> 1); for (let i = 0; i < f.length; i++) { let v = s.charCodeAt(i * 2) | s.charCodeAt(i * 2 + 1) << 8; if (v > 32767) v -= 65536; f[i] = v / 32768; } on.som = snd.guarda(snd.prepara(f)); try { localStorage.setItem(SOM, on.som); } catch { return diz('No space left to save it.'); } store.meuSom = true; save(); steps(); telaSom(); diz('Done! This is your parry now.'); snd.unlock(); snd.pendentes(); setTimeout(() => $('#bouvir').onclick(), 250); if (store.somTodos) on.compartilha();
 };
 addEventListener('pointerup', () => snd.pendentes());
+
+// ---------- voz: o microfone, quem está falando e a tela do layout
+/** Aviso no alto por alguns segundos, sem cobrir o de falta de conexão. */
+let recadoT = 0; function recado(t, s = 4) { if (on.estado === 'caiu') return; avisoTela(t); clearTimeout(recadoT); recadoT = setTimeout(() => { if (on.estado !== 'caiu') avisoTela(''); }, s * 1000); }
+function textoMic() { const e = voz.estado; $('#bmicsala').textContent = e === 'ligado' ? 'Mic is on' : e === 'abrindo' ? 'Opening mic…' : 'Mic is off'; $('#bmicsala').classList.toggle('vivo', e === 'ligado'); const b = $('#bmic'); b.classList.toggle('mudo', e !== 'ligado'); b.setAttribute('aria-label', e === 'ligado' ? 'Turn mic off' : 'Turn mic on'); }
+function micMudou(e) { textoMic(); if (e === 'ligado' && on.dentro) recado(on.temVoz ? 'Mic on. Everyone in the room can hear you.' : 'Mic on, but voice is down on this server right now.'); else if (e === 'negado') recado(SEMMIC, 7); else if (e === 'erro') recado(N && N.voz ? 'The mic did not open. Close other apps that use it and try again.' : 'Voice works in the installed app.', 6); }
+function micro() { snd.unlock(); if (!on.dentro) return; voz.liga(!voz.quer); buzz(30, 120); }
+function saiSala() { on.sai(); voz.liga(false); voz.limpa(); voz.mudos.clear(); avisoTela(''); entrei = false; }
+let entrei = false, falam = '';
+function quemFala() {
+  const dentro = on.dentro && on.sala && on.sala.eu.lugar > 0; if (dentro && !entrei) { entrei = true; if (store.micJa && !voz.quer) voz.liga(true); } const editando = panel === 'layout', L = dentro ? voz.quem() : [], t = editando ? 'x' : L.join(); if (shown.mic !== (on.dentro || editando)) { shown.mic = on.dentro || editando; $('#bmic').hidden = !shown.mic; }
+  if (t === falam) return; falam = t; const box = $('#falantes'); box.innerHTML = ''; for (const id of editando ? ['eu', 'x'] : L.slice(0, 5)) { const p = document.createElement('p'), q = id !== 'eu' && on.sala && on.sala.membros.get(id); p.textContent = id === 'eu' ? store.nome + ' (you)' : q ? q.nome : 'Player 2'; if (id === 'eu') p.className = 'eu'; box.append(p); }
+  $('#bmic').classList.toggle('fala', L.includes('eu')); snd.abaixa(L.some(i => i !== 'eu')); etiq.forEach((q, i) => { if (i && online()) q.e.classList.toggle('fala', L.includes(idDe(i))); });
+}
+function abreLayout() {
+  if (state !== 'jogo') { $('#vidas').innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/></svg>'.repeat(3); $('#vivos').innerHTML = '<span>Player 2 2</span><span>Player 3 1</span>'; $('#pontos').textContent = '12'; $('#legenda').textContent = 'blocks'; $('#kmh').textContent = '64 km/h'; for (const k in shown) delete shown[k]; $('#dica').hidden = $('#etiquetas').hidden = true; }
+  show('layout');
+}
+const dedoLayout = (t, f) => addEventListener(t, e => { if (panel !== 'layout') return; if (f(e) !== false) { e.preventDefault(); e.stopPropagation(); } }, true);
+dedoLayout('pointerdown', e => tela.desce(e)); dedoLayout('pointermove', e => tela.arrasta ? tela.anda(e) : false); for (const n of ['pointerup', 'pointercancel']) dedoLayout(n, e => tela.arrasta ? tela.sobe(e) : false);
 
 // ---------- câmera
 const tmp = new T.Vector3();
@@ -343,18 +380,20 @@ function danger(t) {
 }
 
 // ---------- laço principal
-let stickNav = 0;
-function nav(pad) {
+let stickNav = 0, movendo = false;
+function nav(pad, dt) {
   const h = pad.hit, k = input.keyHit; let dx = 0, dy = 0;
+  if (ABAS.includes(panel) && (h.lb || h.rb)) { snd.play.toque(); show(ABAS[(ABAS.indexOf(panel) + (h.rb ? 1 : 3)) % 4]); }
+  if (panel === 'layout') { if (h.lb || h.rb) tela.proximo(h.rb ? 1 : -1); if (pad.rx || pad.ry) { tela.move(pad.rx * innerWidth * 0.5 * dt, pad.ry * innerHeight * 0.7 * dt); movendo = true; } else if (movendo) { movendo = false; save(); } }
   if (h.up || k.ArrowUp) dy = -1; else if (h.down || k.ArrowDown) dy = 1; else if (h.left || k.ArrowLeft) dx = -1; else if (h.right || k.ArrowRight || k.Tab) dx = 1;
   else if (Math.hypot(pad.lx, pad.ly) > 0.6) { if (performance.now() > stickNav) { Math.abs(pad.lx) > Math.abs(pad.ly) ? dx = Math.sign(pad.lx) : dy = Math.sign(pad.ly); stickNav = performance.now() + 230; } } else stickNav = 0;
   if (k.ArrowUp || k.ArrowDown || k.Tab || k.ArrowLeft || k.ArrowRight) keyNav = true;
-  if (dx || dy) { snd.unlock(); moveFocus(dx, dy); }
+  if (h.select && on.dentro) micro(); if (dx || dy) { snd.unlock(); if (panel === 'novas' && dy) $('#notas').scrollTop += dy * innerHeight * 0.3; else moveFocus(dx, dy); }
   if (h.a || (k.Enter && keyNav)) { snd.unlock(); if (focus && focus.isConnected) { focus.tagName === 'INPUT' ? focus.focus() : focus.click(); } else setFocus(first(panel)); } else if (h.b || k.Escape) window.voltar(); else if (h.start && panel === 'pausa') GO.continuar();
   input.keyHit = {};
 }
 let padText = null;
-function padInfo(p) { const s = p.on ? `Controle conectado${/^[\w ().+-]{2,40}$/.test(p.name) ? ': ' + p.name : ''}` : ''; if (s !== padText) { padText = s; $('#padinfo').textContent = s; } }
+function padInfo(p) { const s = p.on ? `Controller connected${/^[\w ().+-]{2,40}$/.test(p.name) ? ': ' + p.name : ''}` : ''; if (s !== padText) { padText = s; $('#padinfo').textContent = s; } }
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -363,20 +402,20 @@ function frame(now) {
 function tick(dt, draw = true) {
   if (!frames++) window.comecou = true; clock += dt; const pad = input.poll(); padInfo(pad);
   let sdt = dt, cmd = null; const game = state === 'jogo';
-  const rede = online(); if (panel) { nav(pad); if (!rede && game && panel !== 'final') sdt = 0; if (!game) sdt = 0; }
-  else { cmd = input.read(dt); if (cmd.pause) { pause(); if (!rede) sdt = 0; } }
+  const rede = online(); if (panel) { nav(pad, dt); if (!rede && game && panel !== 'final') sdt = 0; if (!game) sdt = 0; }
+  else { cmd = input.read(dt); if (cmd.mic) micro(); if (cmd.pause) { pause(); if (!rede) sdt = 0; } }
   if (slow > 0) { slow -= dt; if (!rede) sdt *= 0.35; }
   if (game && (!panel || rede)) {
     const p = sim.people[0], hot = sim.ball.on && sim.ball.target === 0, inside = hot && sim.eta(p) < 0.10;
     const minha0 = sim.ball.posse === 0; if (store.learned < 3 && !sim.over && !rede) { // nas primeiras bolas o jogo quase para e mostra a hora certa
-      const btn = input.usingPad ? (/sony|playstation|dual ?s|^wireless controller/i.test(input.pad.name) ? 'o quadrado' : 'X') : 'o botão grande';
-      if (inside && p.block <= 0) sdt *= 0.06; hint(minha0 ? `A bola é sua. Mire com a câmera e aperte ${btn}` : inside ? `Agora! Aperte ${btn}` : hot ? 'A bola vem até você. Espere o círculo vermelho fechar' : null);
-    } else hint(minha0 && !sim.over ? 'Mire e rebata para lançar' : rede && !p.alive && !sim.over ? p.fora ? 'Você entra na próxima rodada' : 'Você saiu. A próxima rodada já vem' : null);
+      const btn = input.usingPad ? (/sony|playstation|dual ?s|^wireless controller/i.test(input.pad.name) ? 'Square' : 'X') : store.toca ? 'the screen' : 'the big button', aperta = input.usingPad ? 'press' : 'tap';
+      if (inside && p.block <= 0) sdt *= 0.06; hint(minha0 ? `The ball is yours. Aim with the camera and ${aperta} ${btn}` : inside ? `Now! ${aperta[0].toUpperCase() + aperta.slice(1)} ${btn}` : hot ? 'The ball is coming. Wait for the red circle to close' : null);
+    } else hint(minha0 && !sim.over ? 'Aim and block to launch' : rede && !p.alive && !sim.over ? p.fora ? 'You join in the next round' : 'You are out. The next round is coming' : null);
     let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: cmd.jump, dash: cmd.dash, aim: f }; } else if (rede) i = { mx: 0, mz: 0, aim: view3.yaw };
     if (autoplay && i) { i.mx = Math.sin(clock * 0.7) * 0.6; i.mz = Math.cos(clock * 0.9) * 0.6; i.block = minha0 || (hot && sim.eta(p) < 0.15); }
     advance(sdt, i);
   } else if (sdt) advance(sdt, null);
-  on.passo(dt); events(); if (game) { hud(false); if (endAt && clock > endAt) finish(); }
+  on.passo(dt); events(); quemFala(); if (game) { hud(false); if (endAt && clock > endAt) finish(); }
   const vis = game ? sdt : dt, win = game && sim.over && sim.over.win; people.forEach((q, i) => {
     const p = sim.people[i], L = panel === 'visual' ? 1 : luz(p.x, p.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, vis, clock, !game ? (panel === 'visual' && !i ? 'mostra' : 'calmo') : win && !i || (sim.over && rede && sim.over.who === i) ? 'festa' : '');
     q.setShade(q.shade); q.fisica(p, vis > 0 ? vis : dt * 0.0001, clock, Math.hypot(p.x - cam.position.x, p.z - cam.position.z)); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.scale.setScalar(Math.max(0.01, 1 - p.y * 0.16) * (p.alive ? 1 : 0.01));
@@ -395,5 +434,5 @@ if (N && N.bordas) window.bordas(N.bordas());
 if (store.q > 0) store.q--; // a cada abertura tenta um pouco mais de nitidez
 apply(); botao(); toMenu(); if (!store.viu) show('estilo'); fit(); aviso('parado', ''); tick(1 / 60); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
 // usado só pelos testes automáticos
-window.__teste = { get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
+window.__teste = { voz, tela, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
 })().catch(e => { console.error(e); if (window.onerror) window.onerror(String(e)); });

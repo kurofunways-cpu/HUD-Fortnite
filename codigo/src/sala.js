@@ -1,15 +1,15 @@
 // A sala do online. Cada aparelho simula a partida inteira e só decide o que é seu: onde está, se defendeu, se levou a bola.
 // Quem está na sala há mais tempo é o anfitrião: sorteia o saque, move os bots e começa as rodadas. Se ele sai, o próximo assume na hora.
 // Nada aqui desenha nem usa a rede direto: o "fio" entrega e recebe textos, então dá para testar com uma rede de mentira.
-export const PROTO = 1, LOTACAO = 8, MINIMO = 4; // MINIMO: bots completam a partida até este número
-const SUMIU = 7, INTERVALO = 6, NOMES_BOT = ['Bot Âmbar', 'Bot Brasa', 'Bot Cinza', 'Bot Duna'];
+export const PROTO = 2, LOTACAO = 8, MINIMO = 4; // MINIMO: bots completam a partida até este número, a não ser que alguém da sala tenha desligado os bots
+const SUMIU = 7, INTERVALO = 6, NOMES_BOT = ['Bot Amber', 'Bot Ember', 'Bot Ash', 'Bot Dune'];
 export const limpaNome = s => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14);
 const num = (v, a, b, d = 0) => typeof v === 'number' && Number.isFinite(v) ? Math.max(a, Math.min(b, v)) : d, r2 = v => Math.round(v * 100) / 100, int = (v, a, b, d) => Math.round(num(v, a, b, d));
 const ARMAS = ['escudo', 'espada', 'fogo'];
 
 export class Sala {
   constructor({ eu, fio, on, rnd = Math.random }) {
-    this.fio = fio; this.on = on; this.rnd = rnd; this.t = 0; this.seq = 0; this.eu = { ...eu, nome: limpaNome(eu.nome) || 'Jogador', lugar: 0, visto: 0, rtt: 0.12 }; this.membros = new Map(); this.sim = null; this.rod = null; this.fase = 'entrando'; this.falta = 0; this.entrou = -1; this.eco = new Map();
+    this.fio = fio; this.on = on; this.rnd = rnd; this.t = 0; this.seq = 0; this.eu = { bots: true, ...eu, nome: limpaNome(eu.nome) || 'Player', lugar: 0, visto: 0, rtt: 0.12 }; this.membros = new Map(); this.sim = null; this.rod = null; this.fase = 'entrando'; this.falta = 0; this.entrou = -1; this.eco = new Map();
     this.tb = this.tp = this.te = 0; this.pediu = -9; this.ultimo = null; this.erro = 0; this.fora = false; this.vistos = new Map();
   }
   // ---------------------------------------------------------------- quem está aqui
@@ -18,13 +18,16 @@ export class Sala {
   get gente() { return [this.eu, ...this.membros.values()]; }
   get chefe() { let c = null; for (const m of this.gente) if (m.lugar > 0 && (!c || m.lugar < c.lugar || (m.lugar === c.lugar && m.id < c.id))) c = m; return c; }
   get mando() { return this.chefe === this.eu; }
-  cartao() { const e = this.eu; return { nm: e.nome, c: e.cor, a: e.arma, v: e.v || null, g: e.lugar, r: r2(e.rtt) }; }
-  mostra(v) { this.eu.v = v; }
+  cartao() { const e = this.eu; return { nm: e.nome, c: e.cor, a: e.arma, v: e.v || null, b: e.bots === false ? 0 : 1, g: e.lugar, r: r2(e.rtt) }; }
+  /** Alguém na sala desligou os bots? Então ninguém joga com eles. */
+  get semBots() { return this.gente.some(m => m.lugar > 0 && m.bots === false); }
+  /** Sem bots e sem mais ninguém: a sala espera outra pessoa chegar. */
+  get esperando() { return this.fase === 'intervalo' && this.semBots && this.gente.filter(m => m.lugar > 0).length < 2; }
   manda(t, d = {}, leve = false) { const m = { i: this.eu.id, n: ++this.seq, t, ...d }; if (!leve) { this.eco.set(this.seq, this.t); if (this.eco.size > 40) this.eco.delete(this.eco.keys().next().value); } this.fio.publica(JSON.stringify(m), leve); return m; }
   /** Rede ligada (ou religada): se apresenta de novo. */
   abriu() { if (this.entrou >= 0) this.manda('oi', this.cartao()); }
   entra() { if (this.entrou < 0) this.entrou = this.t; this.manda('oi', this.cartao()); }
-  muda(o) { Object.assign(this.eu, o); if (o.nome !== undefined) this.eu.nome = limpaNome(o.nome) || 'Jogador'; if (this.entrou >= 0) this.manda('ola', this.cartao()); }
+  muda(o) { Object.assign(this.eu, o); if (o.nome !== undefined) this.eu.nome = limpaNome(o.nome) || 'Player'; if (this.entrou >= 0) this.manda('ola', this.cartao()); }
   sai() { this.fora = true; this.manda('tchau'); }
 
   recebe(texto) {
@@ -37,12 +40,13 @@ export class Sala {
     if (q) { if (n > q.n) { q.velhos.add(q.n); q.n = n; } else if (n === q.n || q.velhos.has(n) || n < q.n - 60 || m.t === 'p' || m.t === 'q') { if (!(m.t === 'oi' && n < q.n - 60)) return; q.n = n; q.velhos.clear(); } else q.velhos.add(n); if (q.velhos.size > 90) q.velhos = new Set([...q.velhos].sort((a, b) => b - a).slice(0, 50)); q.visto = this.t; }
     if (m.t === 'oi' || m.t === 'ola') {
       const novo = !q; if (!q) { if (this.membros.size >= LOTACAO * 2) return; q = { id: m.i, n, velhos: new Set(), visto: this.t, lugar: 0, rtt: 0.15 }; this.membros.set(m.i, q); }
-      q.nome = limpaNome(m.nm) || 'Jogador'; q.cor = int(m.c, 0, 7, 0); q.arma = Array.isArray(m.a) ? [ARMAS.includes(m.a[0]) ? m.a[0] : 'escudo', int(m.a[1], 0, m.a[0] === 'escudo' ? 4 : 2, 0)] : ['escudo', 0]; q.v = Array.isArray(m.v) ? [0, 1, 2].map(i => int(m.v[i], 0, 1e6, 0)) : null; q.rtt = num(m.r, 0.005, 1, 0.15); if (m.g) q.lugar = int(m.g, 0, 1e6, 0);
+      q.nome = limpaNome(m.nm) || 'Player'; q.bots = m.b !== 0; q.cor = int(m.c, 0, 7, 0); q.arma = Array.isArray(m.a) ? [ARMAS.includes(m.a[0]) ? m.a[0] : 'escudo', int(m.a[1], 0, m.a[0] === 'escudo' ? 4 : 2, 0)] : ['escudo', 0]; q.v = Array.isArray(m.v) ? [0, 1, 2].map(i => int(m.v[i], 0, 1e6, 0)) : null; q.rtt = num(m.r, 0.005, 1, 0.15); if (m.g) q.lugar = int(m.g, 0, 1e6, 0);
       if (m.t === 'oi') { this.manda('ola', this.cartao()); this.on.chegou && this.on.chegou(q); if (this.mando && this.rod) this.conta(this.fase === 'jogo' ? 'i' : 'e'); if (this.mando && this.fase === 'jogo' && novo && this.humanos(this.rod.L) < 2) this.apressa = this.t + 2.2; }
       this.on.gente && this.on.gente(); return;
     }
     if (!q) { if (this.t - this.pediu > 1.5 && this.entrou >= 0) { this.pediu = this.t; this.manda('oi', this.cartao()); } return; } // alguém que ainda não conheço
     if (m.t === 'b') { const g = int(m.g, 0, 1e6, 0); if (g !== q.lugar) { q.lugar = g; this.on.gente && this.on.gente(); } q.rtt = num(m.r, 0.005, 1, 0.15); return; }
+    if (m.t === 'z') { if (typeof m.d === 'string' && m.d.length < 3000 && this.on.voz && q.lugar > 0) this.on.voz(q.id, int(m.k, 0, 1e9, 0), m.d); return; } // um pedacinho de voz
     if (m.t === 'som') { if (typeof m.d === 'string' && m.d.length < 50000 && this.on.som) this.on.som(q.id, m.d); return; }
     if (this.jogada[m.t]) try { this.jogada[m.t].call(this, m, q); } catch { this.erro++; } // mensagem torta de outra pessoa não derruba o jogo
   }
@@ -56,7 +60,7 @@ export class Sala {
   idDe(k) { return this.rod.ordem[k]; }
   lista() { // quem joga a próxima rodada: todos da sala e bots até completar
     const H = this.gente.filter(m => m.lugar > 0).sort((a, b) => a.lugar - b.lugar || (a.id < b.id ? -1 : 1)).slice(0, LOTACAO), L = H.map(m => [m.id, 0, m.nome, m.cor, ...m.arma]);
-    for (let k = 0; L.length < MINIMO; k++) L.push(['bot' + k, 1, NOMES_BOT[k], int(this.rnd() * 7, 0, 7, 0), ARMAS[int(this.rnd() * 2, 0, 2, 0)], int(this.rnd() * 2, 0, 2, 0)]); return L;
+    if (!this.semBots) for (let k = 0; L.length < MINIMO; k++) L.push(['bot' + k, 1, NOMES_BOT[k], int(this.rnd() * 7, 0, 7, 0), ARMAS[int(this.rnd() * 2, 0, 2, 0)], int(this.rnd() * 2, 0, 2, 0)]); return L;
   }
   /** Monta a rodada neste aparelho, com você sempre na posição 0. */
   monta(r, L, meio) {
@@ -83,11 +87,15 @@ export class Sala {
     if (this.eu.lugar && this.t - this.tb > 1) { this.tb = this.t; this.manda('b', { g: this.eu.lugar, r: r2(this.eu.rtt) }); }
     if (!this.eu.lugar) return; const s = this.sim, jogo = this.fase === 'jogo', mando = this.mando;
     if (jogo && s && s.manda !== mando) { s.manda = mando; for (const p of s.people) if (p.bot) { p.remoto = !mando; if (!mando) p.alvo = null; } } // assumiu (ou devolveu) o comando no meio da partida
+    if (jogo && s && mando && !s.over) { // o anfitrião saiu na hora decisiva: quem assume termina a rodada ou põe a bola em jogo de novo
+      const V = s.alive(), b = s.ball, k = b.posse >= 0 ? b.posse : b.on ? b.target : -1; if (V.length <= 1) s.fim(V[0] || null); else if (k >= 0 && !s.people[k].alive) s.serve(0.6);
+    }
     if (mando) {
-      if (!jogo) { this.falta -= dt; if (this.falta <= 0) this.nova(); }
+      if (!jogo) { if (this.esperando) this.falta = 3; else { this.falta -= dt; if (this.falta <= 0) this.nova(); } }
+      else if (this.semBots && this.humanos(this.rod.L) < 2 && !this.apressa) this.apressa = this.t + 1; // sozinho com bots e alguém não quer bots: acaba esta rodada
       else if (this.apressa && this.t > this.apressa && this.humanos(this.rod.L) < 2) { this.apressa = 0; this.acabou(null, 3); this.manda('f', { r: this.rod.r, w: '', nova: 1 }); }
       if (this.t - this.te > 1) { this.te = this.t; this.conta('e'); }
-    } else if (!jogo) this.falta = Math.max(0, this.falta - dt);
+    } else if (!jogo && !this.esperando) this.falta = Math.max(0, this.falta - dt);
     if (this.fase === 'jogo' && s && !s.over) {
       if (this.t - this.tp > (this.fio.ritmo ? this.fio.ritmo() : 0.1)) { this.tp = this.t; const e = s.people[0]; if (e.alive) this.manda('p', { p: this.corpo(e) }, true); if (mando) { const B = s.people.filter(p => p.bot && p.alive); if (B.length) this.manda('q', { q: B.map(p => [p.net, ...this.corpo(p)]) }, true); } }
     }

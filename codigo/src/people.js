@@ -82,21 +82,21 @@ const QUEM = {
   selva: [
     { k: 'm', skin: [0.92, 0.80, 0.70], hair: '#2a1a10', wear: ['partido', 'chapeu', 'mochila'], arma: ['escudo', 0] },
     { k: 'm', shirt: '#3f7f6c', skin: [1.12, 1.0, 0.92], hair: '#5a2f16', wear: ['raspado', 'barba', 'mochila'], arma: ['escudo', 1], name: 'Tico' },
-    { k: 'f', shirt: '#c26a2e', skin: [0.50, 0.38, 0.32], hair: '#120c0a', wear: ['coques', 'mochila'], arma: ['espada', 1], name: 'Dona Bia' },
+    { k: 'f', shirt: '#c26a2e', skin: [0.50, 0.38, 0.32], hair: '#120c0a', wear: ['coques', 'mochila'], arma: ['espada', 1], name: 'Bia' },
     { k: 'f', shirt: '#6d5a8c', skin: [1.0, 0.88, 0.80], hair: '#33190c', wear: ['longo', 'chapeuf'], arma: ['fogo', 0], name: 'Nina' },
     { k: 'm', shirt: '#d9a441', skin: [0.55, 0.42, 0.35], hair: '#140e0b', wear: ['raspado', 'mochila'], arma: ['escudo', 3], name: 'Zeca' },
     { k: 'm', shirt: '#cfc6ae', skin: [1.15, 1.05, 1.0], hair: '#7a4a20', wear: ['partido', 'barba', 'chapeu'], arma: ['fogo', 2], name: 'Juca' },
   ],
   ruinas: [
     { k: 'm', skin: [0.92, 0.80, 0.70], hair: '#2a1a10', wear: [], arma: ['espada', 0] },
-    { k: 'e', shirt: '#46566e', skin: [0.9, 0.8, 0.7], hair: '#2a1a10', wear: ['elmo1'], arma: ['escudo', 1], name: 'Sentinela' },
-    { k: 'f', shirt: '#8a6c2c', skin: [0.62, 0.50, 0.42], hair: '#120c0a', wear: [], arma: ['espada', 2], name: 'Cinza' },
-    { k: 'm', shirt: '#262426', skin: [1.05, 0.95, 0.90], hair: '#33190c', wear: [], arma: ['fogo', 1], name: 'Corvo' },
-    { k: 'e', shirt: '#b7aa8e', skin: [0.9, 0.8, 0.7], hair: '#140e0b', wear: ['elmo2'], arma: ['espada', 1], name: 'Ferrugem' },
-    { k: 'f', shirt: '#3f5138', skin: [1.1, 1.0, 0.95], hair: '#7a4a20', wear: [], arma: ['escudo', 3], name: 'Névoa' },
+    { k: 'e', shirt: '#46566e', skin: [0.9, 0.8, 0.7], hair: '#2a1a10', wear: ['elmo1'], arma: ['escudo', 1], name: 'Sentinel' },
+    { k: 'f', shirt: '#8a6c2c', skin: [0.62, 0.50, 0.42], hair: '#120c0a', wear: [], arma: ['espada', 2], name: 'Ash' },
+    { k: 'm', shirt: '#262426', skin: [1.05, 0.95, 0.90], hair: '#33190c', wear: [], arma: ['fogo', 1], name: 'Raven' },
+    { k: 'e', shirt: '#b7aa8e', skin: [0.9, 0.8, 0.7], hair: '#140e0b', wear: ['elmo2'], arma: ['espada', 1], name: 'Rust' },
+    { k: 'f', shirt: '#3f5138', skin: [1.1, 1.0, 0.95], hair: '#7a4a20', wear: [], arma: ['escudo', 3], name: 'Mist' },
   ],
 };
-export const botName = i => LOOKS[i % LOOKS.length].name || 'Você';
+export const botName = i => LOOKS[i % LOOKS.length].name || 'You';
 
 // ---------- mistura de movimentos
 function sample(c, t, out) { // t em segundos

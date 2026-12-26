@@ -11,9 +11,9 @@ const RUN = 9.6, DASH = 30, DASH_TIME = 0.17, DASH_REST = 1.6, JUMP = 12.2, GRAV
 const ARRANQUE = 0.16;              // depois da rebatida a bola ganha velocidade neste tempo, sem tranco
 
 export const LEVELS = {
-  facil: { name: 'Fácil', base: 0.15, grow: 0.0142, from: 13, react: 0.24 },
-  medio: { name: 'Médio', base: 0.10, grow: 0.0106, from: 16, react: 0.17 },
-  dificil: { name: 'Difícil', base: 0.065, grow: 0.0078, from: 20, react: 0.1 },
+  facil: { name: 'Easy', base: 0.15, grow: 0.0142, from: 13, react: 0.24 },
+  medio: { name: 'Medium', base: 0.10, grow: 0.0106, from: 16, react: 0.17 },
+  dificil: { name: 'Hard', base: 0.065, grow: 0.0078, from: 20, react: 0.1 },
 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

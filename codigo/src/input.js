@@ -8,7 +8,7 @@ const WEB = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, select: 8, sta
 export class Input {
   constructor() {
     this.pad = { on: false, name: '', lx: 0, ly: 0, rx: 0, ry: 0, held: {}, hit: {} }; this.prev = {}; this.keys = {}; this.keyHit = {};
-    this.stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }; this.look = { id: null, x: 0, y: 0 }; this.turn = 0; this.tilt = 0; this.tap = {}; this.usingPad = false; this.lastLook = -9; this.sens = 1;
+    this.stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }; this.look = { id: null, x: 0, y: 0 }; this.turn = 0; this.tilt = 0; this.tap = {}; this.usingPad = false; this.lastLook = -9; this.sens = 1; this.escala = 1; this.lado = 0; this.casa = ''; this.toca = false; // toca: encostar na tela também rebate
     addEventListener('keydown', e => { if (e.target && e.target.tagName === 'INPUT') return; if (!e.repeat) this.keyHit[e.code] = true; this.keys[e.code] = true; if (/Arrow|Space|Tab/.test(e.code)) e.preventDefault(); });
     addEventListener('keyup', e => { this.keys[e.code] = false; }); addEventListener('blur', () => { this.keys = {}; });
   }
@@ -17,8 +17,8 @@ export class Input {
   bind(area, base, knob, buttons) {
     this.base = base; this.knob = knob; this.home = null;
     const start = e => {
-      this.usingPad = false;
-      if (e.clientX < innerWidth * 0.45 && this.stick.id === null) {
+      this.usingPad = false; const meu = this.lado ? e.clientX > innerWidth * 0.55 : e.clientX < innerWidth * 0.45; if (this.toca && (!meu || this.stick.id !== null)) this.tap.block = true;
+      if (meu && this.stick.id === null) {
         Object.assign(this.stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }); this.drawStick(); base.classList.add('ativo');
       } else if (this.look.id === null) Object.assign(this.look, { id: e.pointerId, x: e.clientX, y: e.clientY });
       try { area.setPointerCapture(e.pointerId); } catch { /* ponteiro de teste */ }
@@ -31,13 +31,13 @@ export class Input {
         s.x = x / r; s.y = y / r; this.drawStick();
       } else if (e.pointerId === l.id) { this.turn -= (e.clientX - l.x) * 0.0062 * this.sens; this.tilt += (e.clientY - l.y) * 0.0035 * this.sens; l.x = e.clientX; l.y = e.clientY; this.lastLook = performance.now(); }
     };
-    const end = e => { if (e.pointerId === this.stick.id) { Object.assign(this.stick, { id: null, x: 0, y: 0 }); base.classList.remove('ativo'); base.style.cssText = ''; knob.style.transform = ''; } if (e.pointerId === this.look.id) this.look.id = null; };
+    const end = e => { if (e.pointerId === this.stick.id) { Object.assign(this.stick, { id: null, x: 0, y: 0 }); base.classList.remove('ativo'); base.style.cssText = this.casa; knob.style.transform = ''; } if (e.pointerId === this.look.id) this.look.id = null; };
     area.addEventListener('pointerdown', start); area.addEventListener('pointermove', move); for (const n of ['pointerup', 'pointercancel']) area.addEventListener(n, end);
     for (const [name, el] of Object.entries(buttons)) el.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.usingPad = false; this.tap[name] = true; el.classList.add('aperto'); const up = () => { el.classList.remove('aperto'); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); }; addEventListener('pointerup', up); addEventListener('pointercancel', up); });
   }
-  radius() { return Math.min(innerHeight * 0.15, 72); }
-  drawStick() { const s = this.stick, r = this.radius(); this.base.style.cssText = `left:${s.ox}px;top:${s.oy}px;bottom:auto;transform:translate(-50%,-50%)`; this.knob.style.transform = `translate(${s.x * r}px,${s.y * r}px)`; }
-  release() { Object.assign(this.stick, { id: null, x: 0, y: 0 }); this.look.id = null; this.tap = {}; this.turn = this.tilt = 0; if (this.base) { this.base.classList.remove('ativo'); this.base.style.cssText = ''; this.knob.style.transform = ''; } }
+  radius() { return Math.min(innerHeight * 0.15, 72) * this.escala; }
+  drawStick() { const s = this.stick, r = this.radius(); this.base.style.cssText = this.casa + `;left:${s.ox}px;top:${s.oy}px;right:auto;bottom:auto;--tx:-50%;--ty:-50%;transform-origin:50% 50%`; const k = r / (this.base.offsetWidth / 2.3 || r); this.knob.style.transform = `translate(${s.x * r / k}px,${s.y * r / k}px)`; }
+  release() { Object.assign(this.stick, { id: null, x: 0, y: 0 }); this.look.id = null; this.tap = {}; this.turn = this.tilt = 0; if (this.base) { this.base.classList.remove('ativo'); this.base.style.cssText = this.casa; this.knob.style.transform = ''; } }
 
   poll() {
     const p = this.pad; let held = {}, on = false, name = '', a = [0, 0, 0, 0], latched = 0;
@@ -61,7 +61,7 @@ export class Input {
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (p.rx || p.ry || k.KeyQ || k.KeyE) this.lastLook = performance.now();
     const turn = this.turn - (p.rx * 3.4 + (k.KeyE ? 2 : 0) - (k.KeyQ ? 2 : 0)) * dt * this.sens, tilt = this.tilt + p.ry * 1.5 * dt * this.sens; this.turn = this.tilt = 0;
-    return { x, y, turn, tilt, block: !!(t.block || p.hit.x || p.hit.rt || p.hit.rb || h.KeyF || h.KeyJ || h.Enter), jump: !!(t.jump || p.hit.a || h.Space), dash: !!(t.dash || p.hit.b || p.hit.lb || p.hit.lt || h.ShiftLeft || h.KeyK), pause: !!(t.pause || p.hit.start || h.Escape || h.KeyP) };
+    return { x, y, turn, tilt, block: !!(t.block || p.hit.x || p.hit.rt || p.hit.rb || h.KeyF || h.KeyJ || h.Enter), jump: !!(t.jump || p.hit.a || h.Space), dash: !!(t.dash || p.hit.b || p.hit.lb || p.hit.lt || h.ShiftLeft || h.KeyK), pause: !!(t.pause || p.hit.start || h.Escape || h.KeyP), mic: !!(t.mic || p.hit.select || h.KeyM) };
   }
 }
 /** onde: 1 celular, 2 controle, 3 os dois */

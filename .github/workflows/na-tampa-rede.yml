@@ -2,7 +2,7 @@ name: Na Tampa • rede do online
 on:
   push:
     branches: [na-tampa]
-    paths: ['codigo/test/rede/**', .github/workflows/na-tampa-rede.yml]
+    paths: [codigo/test/rede/sonda.mjs, codigo/test/rede/carga.mjs]
 permissions:
   contents: read
 jobs:

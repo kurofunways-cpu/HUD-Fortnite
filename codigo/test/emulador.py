@@ -93,9 +93,9 @@ def ready():
 
 def updating():
     print("== atualização pelo próprio jogo"); sh("am force-stop com.android.launcher3")
-    print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 3.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
+    print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 4.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); livre(); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
-    sh("input gamepad keyevent 20"); time.sleep(1); sh("input gamepad keyevent 96"); time.sleep(6); photo("menu30")   # a 3.0 abre na escolha de estilo: fica com o atual
+    sh("input gamepad keyevent 20"); time.sleep(1); sh("input gamepad keyevent 96"); time.sleep(6); photo("menu40")   # a 4.0 abre na escolha de estilo: fica com o atual
     ok(wait(tap_button, 60, 4), "o jogo avisa que há versão nova"); pediu = lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower()
     for vez in range(4):   # emulador lento às vezes perde o toque: se o botão continua aceso, toca de novo
         asked = wait(pediu, 25, 2)
@@ -105,8 +105,8 @@ def updating():
     ok(asked, "Android pede para confirmar")
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
-        return code() == "5"
-    ok(wait(confirm, 60, 2), "foi para a versão 4.0", code())
+        return code() == "6"
+    ok(wait(confirm, 60, 2), "foi para a versão 5.0", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(25); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam
@@ -133,7 +133,7 @@ def playing():
     a = S(); time.sleep(5); b = S(); print(f"quadros por segundo no emulador: {(b['f'] - a['f']) / 5:.1f}, nível de nitidez {b['q']}"); ok(b["f"] - a["f"] > 5, "a cena está andando")
     wait(livre, 20, 2); p = Pad(); print("aparelhos:", re.findall(r"Device \d+: (.+)", sh("dumpsys input"))[:12])
     ok(wait(lambda: "Controle Virtual" in g("document.querySelector('#padinfo').textContent"), 15), "reconhece o controle ao conectar", g("document.querySelector('#padinfo').textContent")); photo("conectado")
-    p.hat(4); wait(lambda: S()["focus"], 5); ok(S()["focus"] and S()["focus"].startswith("Treinar"), "direcional marca Treinar", S()); p.hat(4); ok(wait(lambda: S()["focus"].startswith("Arena"), 5), "direcional desce", S()); p.hat(0); p.press("a")
+    p.hat(4); wait(lambda: S()["focus"], 5); ok(S()["focus"] and S()["focus"].startswith("Practice"), "direcional marca Practice", S()); p.hat(4); ok(wait(lambda: S()["focus"].startswith("Arena"), 5), "direcional desce", S()); p.hat(0); p.press("a")
     ok(wait(lambda: S()["mode"] == "treino" and S()["panel"] is None, 8), "A começa o treino", S()); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") == "none", "botões de toque somem")
     a = S(); p.stick(0, -1); ok(wait(lambda: ((a["x"] - S()["x"]) ** 2 + (a["z"] - S()["z"]) ** 2) ** .5 > 2, 10), "analógico esquerdo anda", [a, S()]); p.stick(0, 0)
     g("window.maxY=0;setInterval(()=>{maxY=Math.max(maxY,__teste.sim.people[0].y)},10)"); p.press("a"); ok(wait(lambda: g("maxY") > 0.5, 5), "A pula")
@@ -165,10 +165,10 @@ def playing():
     print("fim da partida:", S()); photo("final")
     if S()["panel"] is None: sh("input keyevent 4"); time.sleep(1)
     wait(lambda: S()["panel"] == "menu" or touch('#final [data-vai=menu]' if S()["panel"] == "final" else '#pausa [data-vai=sairJogo]'), 20, 1)
-    touch('#batualizar'); ok(wait(lambda: "mais nova" in g("document.querySelector('#nversao').textContent"), 25), "Atualizar responde que já é a mais nova", g("document.querySelector('#nversao').textContent")); photo("ajustes")
+    touch('#batualizar'); ok(wait(lambda: "latest version" in g("document.querySelector('#nversao').textContent"), 25), "Atualizar responde que já é a mais nova", g("document.querySelector('#nversao').textContent")); photo("ajustes")
     for e, a in (("selva", "espada"),):
         touch('[data-vai=estilo]'); wait(lambda: S()["panel"] == "estilo", 10); estilo(e); g(f"{T}store.arma.tipo='{a}';{T}store.learned=3;{T}comecar({{mode:'treino'}});{T}piloto(true)"); n = wait(lambda: S()["blocks"] >= 3 or S()["panel"] == "final", 150, 0.2); ok(n and S()["blocks"] > 0, f"joga em {e} com {a}", S()); photo("jogo-" + e); sh("input keyevent 4"); wait(lambda: S()["panel"], 8); touch('#pausa [data-vai=sairJogo]' if S()["panel"] == "pausa" else '#final [data-vai=menu]'); wait(lambda: S()["panel"] == "menu", 10)
-    saque(g, S); vibra(g); grava(g, touch, S); online(g, touch, S)
+    saque(g, S); vibra(g); grava(g, touch, S); layout(g, touch, S); online(g, touch, S)
     ok(front() and not fatal(), "nenhuma falha durante o jogo", fatal()); print(sh("logcat -d -s NaTampa:* | tail -20")); print("memória:", re.findall(r"TOTAL PSS:\s+\d+", sh(f"dumpsys meminfo {P}")))
 
 
@@ -193,9 +193,32 @@ def grava(g, touch, S):
     g("(()=>{const n=19845;let s='';for(let i=0;i<n;i++){const v=Math.round(11000*Math.sin(i*.2)*Math.exp(-i/4000))&65535;s+=String.fromCharCode(v&255,v>>8)}gravacao('gravando','');gravacao('fim',btoa(s))})()"); ok(wait(lambda: g("__teste.store.meuSom"), 8), "o som gravado vira o parry"); time.sleep(1); photo("som2"); touch('#som [data-vai=ajustes]'); wait(lambda: S()["panel"] == "ajustes", 8); touch('[data-vai=voltarAjustes]'); wait(lambda: S()["panel"] == "menu", 8)
 
 
+FALAR = "window.falar=(n)=>{for(let k=0;k<n;k++){let s='';for(let i=0;i<960;i++){const t=(window.ft=(window.ft||0)+1)/16000,v=Math.round(6000*(Math.sin(t*1131)+.5*Math.sin(t*3500))*(.6+.4*Math.sin(t*25)))&65535;s+=String.fromCharCode(v&255,v>>8)}vozAqui('som',btoa(s))}};window.nq=0;const v0=window.vozAqui;window.vozAqui=(k,d)=>{if(k==='som')nq++;v0(k,d)}"
+
+
+def fala(g, touch, S, visita):
+    print("== voz na sala"); T = "__teste."; F = lambda: g("document.querySelector('#falantes').textContent"); g(FALAR)
+    if S()["panel"] == "sala": wait(lambda: S()["panel"] is None, 30, 1)
+    ok(wait(lambda: "Visita" in F(), 25, 0.3), "aparece no alto quem está falando", F()); photo("falando"); ok(wait(lambda: g(f"{T}voz.tocou") or 0, 10), "a voz do outro jogador toca", g(f"[{T}voz.tocou,{T}voz.gente.size]")); ok(g(f"{T}voz.estado") == "desligado", "o microfone começa desligado")
+    if S()["panel"] == "sala": touch("#bmicsala")
+    else: touch("#bmic")
+    ok(wait(lambda: g(f"{T}voz.estado") == "ligado", 25, 0.5), "o botão liga o microfone de verdade", g(f"{T}voz.estado")); g("window.nq=0"); time.sleep(4); n = g("nq"); ok(35 < n < 100, f"o Android entrega o som em pedaços ({n} em 4 s)", n); print("microfone:", g(f"[{T}voz.db,{T}voz.lim,{T}voz.eco,{T}voz.fone]"))
+    n0 = visita()[-1].get("voz", 0)
+    for _ in range(16): g("falar(2)"); time.sleep(.1)
+    photo("falando2"); ok("Kuro" in F(), "quando você fala, seu nome aparece", F()); ok(wait(lambda: visita()[-1].get("voz", 0) > n0 + 3, 12, 1), "a voz chega no outro jogador", [n0, visita()[-1:]])
+    g(f"{T}input.tap.mic=true"); ok(wait(lambda: g(f"{T}voz.estado") == "desligado", 8), "desligar funciona"); time.sleep(1); ok("app.natampa" not in sh("dumpsys media.audio_flinger | grep -A3 -i 'input thread' | grep -i natampa"), "o microfone fica solto")
+
+
+def layout(g, touch, S):
+    print("== layout do toque"); T = "__teste."; g(f"{T}comecar({{mode:'treino'}})"); time.sleep(.6); sh("input keyevent 4"); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=ajustes]'); wait(lambda: S()["panel"] == "ajustes", 8); touch('#ajustes [data-vai=toque]'); wait(lambda: S()["panel"] == "toque", 8); photo("toque5"); ok(g(f"{T}store.toca") is False, "tocar na tela para rebater vem desligado")
+    touch('#toque [data-passo=toca] button:last-child'); ok(wait(lambda: g(f"{T}store.toca"), 5), "liga com um toque"); touch('[data-vai=layout]'); ok(wait(lambda: S()["panel"] == "layout", 8), "abre o editor"); W = max(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); k = W / g("innerWidth"); c = lambda q: g(f"(()=>{{const r=document.querySelector('{q}').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
+    a = c("#bpulo"); alvo = [g("innerWidth") * .62, g("innerHeight") * .8]; sh(f"input swipe {round(a[0]*k)} {round(a[1]*k)} {round(alvo[0]*k)} {round(alvo[1]*k)} 1200"); time.sleep(.8); b = c("#bpulo"); ok(abs(b[0] - alvo[0]) < 12 and abs(b[1] - alvo[1]) < 12, "arrastar com o dedo leva o botão", [a, alvo, b]); touch('#ferramentas [data-passo=ltra] button:last-child'); touch('#ferramentas [data-passo=ltam] button:last-child'); time.sleep(.5); photo("layout"); q = g(f"{T}store.tela.p.bpulo"); ok(q and q.get("o") == .9 and q.get("s") == 1.1, "tamanho e transparência mudam", q)
+    touch('[data-vai=fechaLayout]'); wait(lambda: S()["panel"] == "toque", 8); touch('#toque [data-vai=voltarAjustes]'); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=continuar]'); wait(lambda: S()["panel"] is None, 8); n = g(f"window.cpsM=0,setInterval(()=>{{cpsM=Math.max(cpsM,{T}sim.cps({T}sim.people[0]))}},30),0"); touch('#area'); ok(wait(lambda: g("cpsM") > 0, 6), "tocar no meio da tela rebate"); photo("layout2"); sh("input keyevent 4"); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=ajustes]'); wait(lambda: S()["panel"] == "ajustes", 8); touch('#ajustes [data-vai=toque]'); wait(lambda: S()["panel"] == "toque", 8); touch('[data-vai=zeraLayout]'); touch('#toque [data-passo=toca] button'); touch('#toque [data-vai=voltarAjustes]'); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=sairJogo]'); wait(lambda: S()["panel"] == "menu", 8); ok(g(f"{T}store.toca") is False and not g(f"Object.keys({T}store.tela.p).length"), "volta ao padrão"); touch('#bnovas'); ok(wait(lambda: S()["panel"] == "novas", 8), "abre as novidades"); time.sleep(1); photo("novas"); touch('#novas [data-foco]'); wait(lambda: S()["panel"] == "menu", 8)
+
+
 def online(g, touch, S):
     print("== online pelos servidores públicos, com um segundo jogador fora do emulador"); sala = f"natampa/teste/{int(time.time())}{sh('getprop ro.build.version.sdk')}"; T = "__teste."
-    info = {"codigo": 5, "versao": "4.0", "novidades": "", "online": {"nome": "Servidor 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
+    info = {"codigo": 6, "versao": "5.0", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
     g("window.nov=[];const n0=window.novidade;window.novidade=(k,t)=>{if(k==='conferida'){nov.push(t);t=window.INFO||t}n0(k,t)}"); g("window.INFO=" + json.dumps(json.dumps(info))); g(f"{T}piloto(false);{T}store.nome='Kuro';{T}store.cps=true;{T}store.mostraPlacar=true")
     V = sp.Popen(["node", "test/rede/visita.mjs", sala, "400", "Visita"], cwd="codigo", stdout=open("/tmp/visita.txt", "w"), stderr=sp.STDOUT); visita = lambda: [json.loads(l) for l in open("/tmp/visita.txt") if l.startswith("{") and l.endswith("}\n")]
     touch('[data-vai=online]'); ok(wait(lambda: g("nov.length"), 40, 1), "o jogo confere a versão publicada antes de abrir o online"); print("publicado:", (g("nov[0]") or "vazio")[:120]); E = lambda: g(f"{T}online.estado")
@@ -206,15 +229,16 @@ def online(g, touch, S):
     for _ in range(25):
         a = g(f"(()=>{{const o={T}online.sala;return o&&o.rod?[o.fase,o.rod.r,{T}sim.flight]:null}})()"); d.append(a); time.sleep(1)
     print("rodadas e jogadas vistas no emulador:", d[::6]); ok(any(x and y and x[1:] != y[1:] for x, y in zip(d, d[1:])), "a partida anda"); photo("online3"); print("atraso medido:", g(f"{T}online.sala&&{T}online.sala.eu.rtt"))
+    fala(g, touch, S, visita)
     sh("input keyevent 3"); time.sleep(9); sh(f"am start -W -n {P}/.Jogo"); ok(wait(lambda: E() in ("dentro", "entrando"), 60, 1), "volta para a sala depois de ficar em segundo plano", E()); time.sleep(4); photo("online4")
     if S()["panel"] is None: sh("input keyevent 4")
     wait(lambda: S()["panel"] in ("pausa", "sala"), 10); p = S()["panel"]; touch('#pausa [data-vai=sairJogo]' if p == "pausa" else '#sala [data-vai=sairSala]'); ok(wait(lambda: E() == "fora" and S()["panel"] == "menu", 12), "sai da sala", [E(), S()])
     print("sem internet"); sh("cmd connectivity airplane-mode enable"); sh("svc wifi disable"); sh("svc data disable"); time.sleep(4); g("window.INFO=''"); touch('[data-vai=online]'); ok(wait(lambda: E() == "semrede", 60, 1), "sem internet o online avisa", E()); photo("semrede"); touch('[data-vai=fechaOnline]'); g(f"{T}comecar({{mode:'arena',bots:3,level:'facil'}})"); n = S()["t"]; time.sleep(3); ok(S()["t"] > n and S()["mode"] == "arena", "sem internet a arena continua funcionando", S()); sh("cmd connectivity airplane-mode disable"); sh("svc wifi enable"); sh("svc data enable"); sh("input keyevent 4"); time.sleep(6); touch('#pausa [data-vai=sairJogo]')
-    print("versão antiga"); g("window.INFO=" + json.dumps(json.dumps({**info, "codigo": 9, "versao": "9.0", "novidades": "Teste do aviso"}))); touch('[data-vai=online]'); ok(wait(lambda: E() == "velha", 60, 1), "com versão nova publicada, a antiga não entra", E()); time.sleep(2); photo("velha"); V.kill(); print("visita:", *open("/tmp/visita.txt").read().splitlines()[-3:], sep="\n")
+    print("versão antiga"); g("window.INFO=" + json.dumps(json.dumps({**info, "codigo": 9, "versao": "9.0", "novidades": "", "notas": {"add": ["A test"], "fix": []}}))); touch('[data-vai=online]'); ok(wait(lambda: E() == "velha", 60, 1), "com versão nova publicada, a antiga não entra", E()); time.sleep(2); photo("velha"); V.kill(); print("visita:", *open("/tmp/visita.txt").read().splitlines()[-3:], sep="\n")
 
 
 ready()
-novo = json.load(open('versao.json'))['codigo'] >= 5; print('versão publicada:', open('versao.json').read()[:60].split())
+novo = json.load(open('versao.json'))['codigo'] >= 6; print('versão publicada:', open('versao.json').read()[:60].split())
 for part in ((updating, playing) if novo else (playing,)):   # sem o aviso no ar, testa só o jogo
     try: part()
     except Exception as e: ok(False, f"{part.__name__}: {type(e).__name__} {e}"); photo("erro"); print(fatal(), sh("logcat -d -s NaTampa:* chromium:* AndroidRuntime:E hid:* | tail -40"))

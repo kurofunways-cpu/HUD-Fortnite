@@ -18,6 +18,8 @@ export class Fio {
   }
   /** Posições vão só pelo servidor principal que estiver aberto; o resto vai por todos. */
   publica(texto, leve) { if (leve) { const s = this.L.find(q => q.m && q.m.aberto); if (s) s.m.publica(this.topico, texto); } else for (const s of this.L) if (s.m) s.m.publica(this.topico, texto); }
+  /** Voz só pelo servidor principal que aguenta o ritmo; o de reserva corta mensagens. */
+  get temVoz() { const s = this.L.find(q => q.m && q.m.aberto); return !!s && (s.ritmo || 0) >= 8; }
   ritmo() { const s = this.L.find(q => q.m && q.m.aberto); return 1 / Math.max(2, Math.min(12, s && s.ritmo || 8)); }
   fecha() { this.fim = true; for (const s of this.L) { clearTimeout(s.volta); if (s.m) s.m.fecha(); } }
 }

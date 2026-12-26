@@ -48,7 +48,7 @@ final class Updater {
             for (int go = 0; go < 4; go++) try {
                 if (go > 0) Thread.sleep(20000L * go);
                 JSONObject r = latest();
-                if (r.getInt("codigo") > Jogo.code(a)) tell(a, out, "nova", "Atualizar para a versão " + r.getString("versao") + "\n" + r.optString("novidades"));
+                if (r.getInt("codigo") > Jogo.code(a)) tell(a, out, "nova", r.toString());
                 return;
             } catch (Exception ignored) { } // sem internet: tenta mais um pouco
         }, "procurar").start();
@@ -66,7 +66,7 @@ final class Updater {
     static void update(Activity a, Out out) {
         run(a, out, () -> {
             JSONObject r = latest();
-            if (r.getInt("codigo") <= Jogo.code(a)) return "Você já está na versão mais nova.";
+            if (r.getInt("codigo") <= Jogo.code(a)) return "You already have the latest version.";
             String apk = r.getString("apk");
             if (!apk.matches("[A-Za-z0-9._-]+\\.apk")) throw new IOException("nome do APK");
             return install(a, BASE + apk + "?v=" + r.getString("sha256"), r.getString("sha256"), a.getPackageName(), out);
@@ -77,18 +77,18 @@ final class Updater {
 
     private static void run(Activity a, Out out, Job job) {
         if (!a.getPackageManager().canRequestPackageInstalls()) {
-            out.say("fim", "Permita que o jogo instale aplicativos, volte e toque de novo.");
+            out.say("fim", "Allow the game to install apps, come back and tap again.");
             try { a.startActivity(new Intent("android.settings.MANAGE_UNKNOWN_APP_SOURCES", Uri.parse("package:" + a.getPackageName()))); }
             catch (RuntimeException ignored) { }
             return;
         }
-        out.say("baixando", "Procurando…");
+        out.say("baixando", "Checking…");
         new Thread(() -> {
             String end;
             try { end = job.run(); }
             catch (Exception e) {
                 Log.w(Jogo.TAG, "atualizar", e);
-                end = "Não deu para baixar agora. Confira a internet e tente de novo.";
+                end = "Could not download it now. Check your internet and try again.";
             }
             tell(a, out, "fim", end);
         }, "atualizar").start();
@@ -120,7 +120,7 @@ final class Updater {
                     md.update(b, 0, n);
                     done += n;
                     int pct = total > 0 ? (int) (done * 100 / total) : 0;
-                    if (pct / 5 != last) { last = pct / 5; tell(a, out, "baixando", "Baixando… " + pct + "%"); }
+                    if (pct / 5 != last) { last = pct / 5; tell(a, out, "baixando", "Downloading… " + pct + "%"); }
                 }
                 s.fsync(o);
             }
@@ -132,7 +132,7 @@ final class Updater {
             s.commit(p.getIntentSender());
             sent = true;
         } finally { if (!sent) try { pi.abandonSession(id); } catch (RuntimeException ignored) { } }
-        return "Confirme a instalação na janela do Android.";
+        return "Confirm the install in the Android window.";
     }
 
     private Updater() { }
