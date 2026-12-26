@@ -1,0 +1,25 @@
+name: Na Tampa • envia para o Roblox
+on:
+  push:
+    branches: [roblox]
+    paths: ['roblox/**', .github/workflows/roblox.yml]
+permissions:
+  contents: write
+concurrency: roblox
+jobs:
+  envia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: publica na conta do dono
+        env:
+          ROBLOX_KEY: ${{ secrets.ROBLOX_KEY }}
+        run: python3 roblox/envia.py
+      - name: guarda os números do jogo, para atualizar sempre o mesmo
+        if: always()
+        run: |
+          if [ -n "$(git status --porcelain roblox/jogo.json)" ]; then
+            git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+            git add roblox/jogo.json; git commit -m "Números do jogo no Roblox"; git push
+          fi
