@@ -4,7 +4,7 @@ name: Na Tampa • APK assinado
 on:
   push:
     branches: [na-tampa-melhorias]
-    paths: [.github/workflows/na-tampa-apk.yml, codigo/android/AndroidManifest.xml, codigo/test/emulador_rapido.py]
+    paths: [.github/workflows/na-tampa-apk.yml, codigo/android/AndroidManifest.xml, codigo/test/emulador_rapido.py, 'codigo/src/**', 'codigo/android/src/**']
 permissions:
   contents: read
 concurrency: na-tampa-apk
