@@ -34,8 +34,8 @@ document.documentElement.className = window.ESTILO;</script>
   <button id="bolho" class="acao" aria-label="Follow the ball"><svg viewBox="0 0 48 48"><path d="M24 11C13 11 5 19 2 24c3 5 11 13 22 13s19-8 22-13c-3-5-11-13-22-13zm0 21.500a8.500 8.500 0 1 1 0-17 8.500 8.500 0 0 1 0 17zm0-4.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg></button>
   <div id="caca" hidden><div id="coracoes"></div><span id="contagem"></span></div>
   <div id="escolha" hidden><h2>You have fallen</h2><div class="cartas">
-    <button id="bvida"><svg viewBox="0 0 64 64"><path d="M19 1h25v7H19zM18 11h27v16.500a4.500 4.500 0 0 1-8 2.800 4.800 4.800 0 0 1-8.500 1.200V46a5.200 5.200 0 0 1-10.500 0zM48 12c5.500 2.500 8.500 7 8.500 12.500a4 4 0 0 1-7.800 1.300L48 24z"/><path d="M23.200 56v7M12.500 52l-4.500 5M34 52l4.500 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><b>Come back to life</b><span>A hand from the sky lifts you up. Run from the undead: two hits and you turn.</span></button>
-    <button id="bzumbi"><svg viewBox="0 0 64 64"><path d="M26 46V34l-7.500-5.500a3.200 3.200 0 0 1 3.600-5.200l4.900 3.200-3.800-13.300a3.200 3.200 0 0 1 6.100-1.800l3.300 11L33 9.500a3.200 3.200 0 0 1 6.400 0l.6 13.900 3-10.600a3.200 3.200 0 0 1 6.200 1.700L46 28l3.200-3.600a3 3 0 0 1 4.600 3.800L46 40v6z"/><path d="M4 57c5-9 12-11 19-9 4-2 20-2 25 0 6-1 9 3 12 9z"/></svg><b>Rise as a zombie</b><span>Claw out of your grave and hunt the living. Two hits make them one of you.</span></button></div><i class="tempo"><u id="tempoe"></u></i></div>
+    <button id="bvida"><svg viewBox="0 0 64 64"><path d="M19 1h25v7H19zM18 11h27v16.500a4.500 4.500 0 0 1-8 2.800 4.800 4.800 0 0 1-8.500 1.200V46a5.200 5.200 0 0 1-10.500 0zM48 12c5.500 2.500 8.500 7 8.500 12.500a4 4 0 0 1-7.800 1.300L48 24z"/><path d="M23.200 56v7M12.500 52l-4.500 5M34 52l4.500 5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><b>Come back to life</b><span>Something brings you back. Run from the undead: two hits and you turn.</span></button>
+    <button id="bzumbi"><svg viewBox="0 0 64 64"><path d="M26 46V34l-7.500-5.500a3.200 3.200 0 0 1 3.600-5.200l4.900 3.200-3.800-13.300a3.200 3.200 0 0 1 6.100-1.800l3.300 11L33 9.500a3.200 3.200 0 0 1 6.400 0l.6 13.900 3-10.600a3.200 3.200 0 0 1 6.200 1.700L46 28l3.200-3.600a3 3 0 0 1 4.600 3.800L46 40v6z"/><path d="M4 57c5-9 12-11 19-9 4-2 20-2 25 0 6-1 9 3 12 9z"/></svg><b>Rise as a zombie</b><span>Rise from the dead and hunt the living. Two hits make them one of you.</span></button></div><i class="tempo"><u id="tempoe"></u></i></div>
   <div id="dica" hidden></div>
   <div id="etiquetas" hidden></div>
 </div>
@@ -117,8 +117,9 @@ document.documentElement.className = window.ESTILO;</script>
 <section id="dono" class="painel cartaz" hidden>
   <h2>Owner panel</h2>
   <div class="linha" data-passo="votoOn"><span>Vote to kick, 90% must agree</span><div class="passo curto"><button aria-label="Off">−</button><b></b><button aria-label="On">+</button></div></div>
-  <div class="linha" data-passo="vidasOn"><span>Lives of each player</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
+  <div class="linha" data-passo="vidasOn"><span>Lives for everyone</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
   <div class="linha" data-passo="voltaOn"><span>Come back after falling</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
+  <div class="linha" data-passo="ritmoOn"><span>Ball speed</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
   <p class="nota" id="dregra"></p>
   <label class="linha"><span>Find a player</span><input id="dbusca" maxlength="14" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
   <div id="dlista" class="rola"></div>
@@ -242,7 +243,12 @@ document.documentElement.className = window.ESTILO;</script>
 <section id="pausa" class="painel cartaz" hidden>
   <h2>Paused</h2>
   <div class="pilha"><button data-vai="continuar" class="f1 cheio">Continue</button><button data-vai="visual" class="liso">Clothes and weapons</button><button data-vai="gente" id="bgente" class="liso">Players</button><button data-vai="torneioVer" id="bchave" class="liso">Tournament</button><button data-vai="denovo" id="bdenovo" class="liso">Start over</button><button data-vai="ajustes" class="liso">Settings</button><button data-vai="sairJogo" id="bsair" class="liso">Quit to menu</button></div>
-  <div id="psons" hidden><h3>Weapon sounds</h3><div class="linha" data-passo="somTodos"><span>Hear and share</span><div class="passo curto"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div><div id="lsons" class="rola"></div><p class="nota" id="nsons"></p></div>
+  <div id="plado"><div id="psons" class="caixa" hidden><h3>Weapon sounds</h3><div class="linha" data-passo="somTodos"><span>Hear and share</span><div class="passo curto"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div><div id="lsons" class="rola"></div><p class="nota" id="nsons"></p></div>
+  <div id="pdono" class="caixa" hidden><h3>Owner powers</h3><div id="pvidas"></div>
+    <div class="linha" data-passo="vidasOn"><span>Lives for everyone</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
+    <div class="linha" data-passo="voltaOn"><span>Come back after falling</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
+    <div class="linha" data-passo="ritmoOn"><span>Ball speed</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
+    <p class="nota" id="pregra"></p><button data-vai="novaRodada" id="bnovar" class="baixo">End this round</button></div></div>
 </section>
 
 <section id="final" class="painel cartaz" hidden>

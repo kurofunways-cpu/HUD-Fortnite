@@ -23,11 +23,11 @@ export class Ceu {
   malhas() {
     if (this.G) return this.G; const [D, bin] = abrePacote(this.dados); this.dados = null; this.olhosF = D.olhos; const geo = q => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(bin, q.p, q.n * 3), 3)); g.setAttribute('normal', new T.BufferAttribute(new Int8Array(bin, q.nn, q.n * 4), 4, true)); g.setIndex(new T.BufferAttribute(new Uint16Array(bin, q.i, q.t), 1)); return g; };
     const a = geo(D.mao_aponta), b = geo(D.mao_aberta), c = geo(D.mao_fecha); for (const [n, g] of [['B', b], ['C', c]]) { a.setAttribute('p' + n, g.attributes.position); a.setAttribute('n' + n, g.attributes.normal); }
-    this.uMao = { uPose: { value: new T.Vector3(1, 0, 0) }, uBrilho: { value: 1 }, uSol: { value: this.sol }, uSome: { value: 1 } };
+    this.uMao = { uPose: { value: new T.Vector3(1, 0, 0) }, uBrilho: { value: 1 }, uSol: { value: this.sol }, uSome: { value: 1 }, uTrevas: { value: 0 }, uVeio: { value: new T.Color(this.ruinas ? '#e8340c' : '#4fae1c') } };
     // mármore aceso por dentro: luz na beira, ouro nos vãos, e o antebraço se desfaz na nuvem
     this.mao = new T.Mesh(a, kit.pinta({ uniforms: { ...kit.comum(), uNoite: { value: 0 }, ...this.uMao }, transparent: true, vertexShader: `attribute vec3 pB, pC; attribute vec4 nB, nC; uniform vec3 uPose; ${COMUM} void main(){ vec3 p = position * uPose.x + pB * uPose.y + pC * uPose.z; vec4 n = vec4(normal, 0.0) * uPose.x; vec3 nn = normal * uPose.x + nB.xyz * uPose.y + nC.xyz * uPose.z; vA = nB.w * (uPose.x + uPose.y) + nC.w * uPose.z; vO = p; vN = normalize(mat3(modelMatrix) * nn); vec4 w = modelMatrix * vec4(p, 1.0); vP = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v; }`,
-      fragmentShader: `uniform vec3 uSol; uniform float uBrilho, uSome, uT; ${COMUM} ${kit.NEVOA}
-void main(){ vec3 n = normalize(vN), e = normalize(vP - cameraPosition); float fr = pow(1.0 - max(dot(-e, n), 0.0), 2.2), l = dot(n, uSol) * 0.5 + 0.5; vec3 c = mix(vec3(0.10, 0.075, 0.075), vec3(0.62, 0.53, 0.43), l * l) * mix(0.18, 1.0, vA * vA); c += vec3(1.0, 0.46, 0.10) * (1.0 - vA) * 0.42 * uBrilho; c += vec3(1.0, 0.74, 0.38) * fr * 0.85 * uBrilho; float veio = sin(vO.x * 41.0 + 3.0 * sin(vO.y * 17.0)) * sin(vO.y * 33.0 + 2.0 * sin(vO.z * 23.0 + vO.x * 11.0)); c += vec3(1.0, 0.62, 0.2) * smoothstep(0.90, 1.0, veio) * uBrilho * (0.7 + 0.3 * sin(uT * 3.0)); float a = smoothstep(-0.60, -0.16, vO.y + 0.05 * sin(vO.x * 20.0 + uT)) * uSome; if (a < 0.01) discard; gl_FragColor = vec4(mix(c, vec3(1.0, 0.86, 0.62), 1.0 - smoothstep(-0.5, 0.1, vO.y)), a); ${kit.FIM} }` }));
+      fragmentShader: `uniform vec3 uSol; uniform float uBrilho, uSome, uT, uTrevas; uniform vec3 uVeio; ${COMUM} ${kit.NEVOA}
+void main(){ vec3 n = normalize(vN), e = normalize(vP - cameraPosition); float fr = pow(1.0 - max(dot(-e, n), 0.0), 2.2), l = dot(n, uSol) * 0.5 + 0.5; vec3 c = mix(vec3(0.10, 0.075, 0.075), vec3(0.62, 0.53, 0.43), l * l) * mix(0.18, 1.0, vA * vA); c += vec3(1.0, 0.46, 0.10) * (1.0 - vA) * 0.42 * uBrilho; c += vec3(1.0, 0.74, 0.38) * fr * 0.85 * uBrilho; float veio = sin(vO.x * 41.0 + 3.0 * sin(vO.y * 17.0)) * sin(vO.y * 33.0 + 2.0 * sin(vO.z * 23.0 + vO.x * 11.0)); c += vec3(1.0, 0.62, 0.2) * smoothstep(0.90, 1.0, veio) * uBrilho * (0.7 + 0.3 * sin(uT * 3.0)); if (uTrevas > 0.5) { float r = smoothstep(0.86, 1.0, veio) * (0.7 + 0.3 * sin(uT * 5.0)); c = vec3(0.020, 0.016, 0.022) + vec3(0.075, 0.062, 0.075) * l * l * vA + uVeio * (r * 0.8 + fr * fr * 0.5 + (1.0 - vA) * 0.05); } float a = smoothstep(-0.60, -0.16, vO.y + 0.05 * sin(vO.x * 20.0 + uT)) * uSome; if (a < 0.01) discard; gl_FragColor = vec4(mix(c, uTrevas > 0.5 ? vec3(0.03, 0.02, 0.035) : vec3(1.0, 0.86, 0.62), 1.0 - smoothstep(-0.5, 0.1, vO.y)), a); ${kit.FIM} }` }));
     // o bicho: couro molhado e escuro, dentes cor de osso, garganta em brasa
     const uF = this.uFera = { uSol: { value: this.sol }, uCor: { value: this.ruinas ? new T.Color(0.105, 0.075, 0.07) : new T.Color(0.045, 0.10, 0.105) }, uLuz: { value: this.ruinas ? new T.Color(1.0, 0.62, 0.32) : new T.Color(0.75, 0.95, 1.0) } }; const fera = (g, baixo) => new T.Mesh(g, kit.pinta({ defines: { ...(this.ruinas ? { RUINAS: 1 } : {}), ...(baixo ? { BAIXO: 1 } : {}) }, uniforms: { ...kit.comum(), ...uF }, vertexShader: `${COMUM} void main(){ vO = position; vA = nW.w; vN = normalize(mat3(modelMatrix) * nW.xyz); vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v; }`.replace(COMUM, 'attribute vec4 nW; ' + COMUM),
       fragmentShader: `uniform vec3 uSol, uCor, uLuz; uniform float uT; ${COMUM} ${kit.NEVOA}
@@ -71,6 +71,9 @@ float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } f
     g.traverse(o => { o.frustumCulled = false; }); g.visible = false; this.scene.add(g); return g;
   }
 
+  /** O mar de nuvens, a mão e o bicho já ficam prontos na placa de vídeo, com a tela ainda preta. */
+  prepara(gl, cam) { if (this.feito) return; this.feito = true; this.malhas(); for (const o of [this.fora(), ...this.tudo]) { const v = o.visible; o.visible = true; gl.compile(o, cam, this.scene); o.visible = v; } }
+
   // ---------- cenas
   /** w: quem volta à vida (modo nasce, papel vivo). */
   vida(w, n, cam) {
@@ -81,7 +84,7 @@ float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } f
     this.halo.visible = n > TOQUE && n < 6.4; this.halo.position.set(w.x, w.y + 2.3 - 0.9 * S(5.3, 6.1, n), w.z); this.halo.scale.setScalar(5.2); this.halo.material.opacity = 0.8 * Math.exp(-(n - TOQUE) * 1.6); const k = (n - TOQUE) / 1.1; this.anel.visible = k > 0 && k < 1; if (this.anel.visible) { this.anel.position.set(w.x, w.y + 0.35, w.z); this.anel.scale.setScalar(0.5 + 15 * (1 - (1 - k) ** 3)); this.anel.material.uniforms.k.value = k; } }
   /** w: quem está caindo do fim do mundo. A mão ou o bicho aparecem no lugar e na hora certos. */
   queda(w) {
-    const f = w.fim, { k, t } = f; if (k === 0) return; this.malhas(); const L = TEMPO[k], r = Math.hypot(w.x, w.z) || 1, dx = f.longe ? w.x / r : f.dx, dz = f.longe ? w.z / r : f.dz, x0 = f.longe ? dx * 79 : f.x0, z0 = f.longe ? dz * 79 : f.z0, y0 = f.longe ? this.alto + 9 : f.y0, nu = this.alto, a = this.t1 || (this.t1 = new T.Vector3()), b = this.t2 || (this.t2 = new T.Vector3()), p = this.t3 || (this.t3 = new T.Vector3());
+    const f = w.fim, { k, t } = f; if (k !== MAO && k !== FERA) return; this.malhas(); const L = TEMPO[k], r = Math.hypot(w.x, w.z) || 1, dx = f.longe ? w.x / r : f.dx, dz = f.longe ? w.z / r : f.dz, x0 = f.longe ? dx * 79 : f.x0, z0 = f.longe ? dz * 79 : f.z0, y0 = f.longe ? this.alto + 9 : f.y0, nu = this.alto, a = this.t1 || (this.t1 = new T.Vector3()), b = this.t2 || (this.t2 = new T.Vector3()), p = this.t3 || (this.t3 = new T.Vector3());
     if (k === MAO) { // a palma vem de baixo, apanha, sobe, joga como uma moeda e depois faz que não com o dedo
       const s = 11, sobe = S(0.55, L.pega, t), foi = t > L.solta, u = t - L.solta, prep = S(L.solta - 0.42, L.solta - 0.16, t) * (1 - S(L.solta - 0.14, L.solta, t)), joga = S(L.solta - 0.14, L.solta + 0.05, t) * (1 - S(L.solta + 0.3, L.solta + 0.9, t)), nega = S(L.solta + 0.75, L.solta + 1.15, t), some = S(L.solta + 2.5, L.solta + 3.1, t); this.mao.visible = t > 0.5 && some < 1;
       const px = foi ? x0 + dx * 4.6 : w.x, pz = foi ? z0 + dz * 4.6 : w.z, py = (t < L.pega ? mix(nu - 9, nu + 1.2, sobe) : foi ? y0 + 4.2 - 1.5 * nega : w.y) - 1.5 * prep + 2.6 * joga - 22 * some; const ap = nega, fe = 0.22 * prep; this.pose(ap, 1 - ap - fe, fe);
@@ -93,7 +96,7 @@ float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } f
     const c = Math.cos(ang), q = Math.sin(ang); a.set(dx * q, c, dz * q); b.set(-dx * c, q, -dz * c); p.set(x0 + dx * fora, py, z0 + dz * fora); this.poe(this.fera, p, a, b, s); this.queixo.rotation.x = abre; this.brasa.opacity = 0.75 + 0.25 * Math.sin(t * 9);
   }
   /** Antes das cenas, a cada quadro: tudo apagado até alguém usar. */
-  apaga() { if (this.G) for (const o of this.tudo) o.visible = false; }
+  apaga() { if (this.G) this.uMao.uTrevas.value = 0; if (this.G) for (const o of this.tudo) o.visible = false; }
   /** Depois das cenas: o mar de nuvens, para quem chega perto da beira, e o retrato no céu. */
   passo(dt, cam, perto) {
     if (perto || this.mar) { const v = !!perto; if (v) this.fora(); if (this.mar.visible !== v) this.mar.visible = v; } this.retratos(dt, cam);

@@ -1,7 +1,7 @@
 // Quem está fora da rodada (perdeu, chegou no meio ou espera a vez no torneio) sai da cova e explora o mapa em volta da arena.
 // Nada aqui mexe na partida: a bola ignora quem passeia, e ninguém entra na arena. A colisão é com o cenário de verdade (src/solido.js).
 const CORRE = 8.0, PULO = 12.0, GRAV = 34, RAIO = 22.7, CORPO = 0.38, DEGRAU = 0.55; // RAIO: a beira da arena, por fora
-import { caminho, DURA, TEMPO, tira } from './fim.js';
+import { caminho, DE_QUEM, DURA, TEMPO, tira, enche } from './fim.js';
 export const NASCE = 7.4, RENASCE = 7.8, VIRA = 2.1; // segundos: sair inteiro da cova, voltar à vida, ser transformado
 export const ZUMBI = 0, VIVO = 1; // o papel de quem saiu da rodada
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), suave = t => t * t * (3 - 2 * t);
@@ -11,18 +11,20 @@ const FOLEGO = 2.4; // descanso entre uma arrancada e outra
 
 export class Passeio {
   /** mundo: () => { solido, terreno, agua (altura ou null), raio } — montado só quando precisa. */
-  constructor(mundo) { this.mundo = mundo; this.gente = new Map(); this.meu = id => id === 'eu'; this.saco = {}; this.aviso = null; } // meu: quem este aparelho move; saco: as quedas que ainda não apareceram
+  constructor(mundo) { this.mundo = mundo; this.gente = new Map(); this.meu = id => id === 'eu'; this.saco = {}; this.sacoBots = {}; this.forca = {}; this.aviso = null; } // meu: quem este aparelho move; saco: as cenas que ainda não apareceram; forca: { volta, queda } escolhe a cena, só nos testes
   get eu() { return this.gente.get('eu') || null; }
   de(id) { return this.gente.get(id) || null; }
   /** Um lugar aberto e plano para a cova, do lado de fora, na direção de onde a pessoa estava. */
-  perto(x, z, papel = ZUMBI) {
+  /** Qual vai ser a próxima queda de quem tem este papel. */
+  proxima(papel) { return this.forca.queda !== undefined ? this.forca.queda : enche(this.saco, 'q' + papel, DE_QUEM[papel]).f[0]; }
+  perto(x, z, papel = ZUMBI, cena = 0) {
     const M = this.mundo(), a0 = Math.hypot(x, z) < 0.5 ? Math.PI : Math.atan2(x, z); let bom = null, nota = 1e9;
-    for (let k = 0; k < (papel === VIVO ? 130 : 90); k++) { const a = a0 + (k & 1 ? 1 : -1) * (k >> 1) * 0.05, r = 27.5 + k % 6 * (papel === VIVO ? 2.1 : 1.3), px = Math.sin(a) * r, pz = Math.cos(a) * r, y = M.terreno.altura(px, pz); if (M.agua !== null && y < M.agua + 0.25) continue; const p = { x: px, y, z: pz }, e = M.solido.empurra(p, 1.1, 0.35, 1.5), fx = -px / r, fz = -pz / r, f1 = M.solido.empurra({ x: px + fx * 1.7, y, z: pz + fz * 1.7 }, 1.0, 0.35, 1.5), f2 = M.solido.empurra({ x: px + fx * 2.9, y, z: pz + fz * 2.9 }, 0.8, 0.35, 1.5), n = e * 30 + f1 * 14 + f2 * 8 + (M.aperto ? M.aperto(px, pz) * 2.5 : 0) + M.terreno.inclina(px, pz) * 8 + k * 0.05 + (papel === VIVO && M.copa ? M.copa(px, pz) * 4 : 0) + ([...this.gente.values()].some(q => q.modo === MODO.nasce && Math.hypot(q.x - px, q.z - pz) < 4.5) ? 9 : 0); if (n < nota) { nota = n; bom = [px, pz]; } if (n < 1.2) break; }
+    for (let k = 0; k < (cena ? 170 : papel === VIVO ? 130 : 90); k++) { const a = a0 + (k & 1 ? 1 : -1) * (k >> 1) * 0.05, r = 27.5 + k % 6 * (papel === VIVO || cena ? 2.1 : 1.3), px = Math.sin(a) * r, pz = Math.cos(a) * r, y = M.terreno.altura(px, pz); if (M.agua !== null && y < M.agua + 0.25) continue; const p = { x: px, y, z: pz }, e = M.solido.empurra(p, 1.1, 0.35, 1.5), fx = -px / r, fz = -pz / r, f1 = M.solido.empurra({ x: px + fx * 1.7, y, z: pz + fz * 1.7 }, 1.0, 0.35, 1.5), f2 = M.solido.empurra({ x: px + fx * 2.9, y, z: pz + fz * 2.9 }, 0.8, 0.35, 1.5), n = (cena ? M.solido.empurra({ x: px, y, z: pz }, 3.4, 0.35, 1.6) * 9 : 0) + e * 30 + f1 * 14 + f2 * 8 + (M.aperto ? M.aperto(px, pz) * 2.5 : 0) + M.terreno.inclina(px, pz) * 8 + k * 0.05 + (papel === VIVO && M.copa ? M.copa(px, pz) * 4 : 0) + ([...this.gente.values()].some(q => q.modo === MODO.nasce && Math.hypot(q.x - px, q.z - pz) < 4.5) ? 9 : 0); if (n < nota) { nota = n; bom = [px, pz]; } if (n < 1.2) break; }
     return bom || [Math.sin(a0) * 27, Math.cos(a0) * 27];
   }
-  novo(id, x, y, z, yaw) { const w = { x, y, z, vx: 0, vy: 0, vz: 0, yaw, ground: true, alive: true, block: 0, swing: 0, dash: 0, gone: 0, piso: y, passeia: true, modo: 0, visto: 0, alvo: null, parado: 0, nasce: 0, sobe: null, agua: 0, preso: 0, id, papel: ZUMBI, cor: 2, inv: 0, atq: 0, tAtq: 9, emp: 0, tEmp: 9, tonto: 0, toque: false, folego: 0, vira: 0, levou: new Map(), infecta: 0 }; this.gente.set(id, w); return w; }
+  novo(id, x, y, z, yaw) { const w = { x, y, z, vx: 0, vy: 0, vz: 0, yaw, ground: true, alive: true, block: 0, swing: 0, dash: 0, gone: 0, piso: y, passeia: true, modo: 0, visto: 0, alvo: null, parado: 0, nasce: 0, sobe: null, agua: 0, preso: 0, id, papel: ZUMBI, cor: 2, cena: 0, inv: 0, atq: 0, tAtq: 9, emp: 0, tEmp: 9, tonto: 0, toque: false, folego: 0, vira: 0, levou: new Map(), infecta: 0 }; this.gente.set(id, w); return w; }
   /** Você saiu da rodada: a terra se abre do lado de fora. */
-  comeca(x, z, papel = ZUMBI, id = 'eu') { const [a, b] = this.perto(x, z, papel), w = this.novo(id, a, this.mundo().terreno.altura(a, b), b, Math.atan2(-a, -b)); w.modo = MODO.nasce; w.papel = papel; return w; }
+  comeca(x, z, papel = ZUMBI, id = 'eu') { const cena = this.forca.volta !== undefined ? this.forca.volta : tira(id === 'eu' ? this.saco : this.sacoBots, 'v' + papel, [0, 1, 2, 3, 4]), [a, b] = this.perto(x, z, papel, cena), w = this.novo(id, a, this.mundo().terreno.altura(a, b), b, Math.atan2(-a, -b)); w.modo = MODO.nasce; w.papel = papel; w.cena = cena; return w; }
   static dura(w) { return w.papel === VIVO ? RENASCE : NASCE; }
   sai(id) { this.gente.delete(id); }
   limpa() { this.gente.clear(); }
@@ -61,10 +63,10 @@ export class Passeio {
     }
     return bateu;
   }
-  /** Passou da beira do mundo: começa uma das três quedas. */
+  /** Passou da beira do mundo: começa uma das cinco quedas do papel dela. */
   passou(w, M) {
     const r = Math.hypot(w.x, w.z), dx = w.x / r, dz = w.z / r, a = Math.atan2(w.x, w.z); let x1 = dx * 60, z1 = dz * 60, bom = 1e9; for (let k = 0; k < 40; k++) { const b = a + (k & 1 ? 1 : -1) * (k >> 1) * 0.06, q = 62 - k % 5 * 3.2, x = Math.sin(b) * q, z = Math.cos(b) * q, y = M.terreno.altura(x, z), n = (M.agua !== null && y < M.agua + 0.4 ? 9 : 0) + (M.solido.chao(x, y + 30, z).pedra ? 6 : 0) + M.solido.empurra({ x, y, z }, 1.1, 0.4, 1.5) * 4 + M.terreno.inclina(x, z) * 3 + k * 0.05; if (n < bom) { bom = n; x1 = x; z1 = z; } if (n < 1) break; }
-    w.fim = { k: tira(this.saco), t: 0, x0: dx * M.raio, y0: w.y, z0: dz * M.raio, dx, dz, nuvem: M.nuvem, x1, y1: M.terreno.altura(x1, z1), z1 }; w.modo = MODO.fim; w.vx = w.vy = w.vz = 0; w.yaw = a; w.ground = false; this.aviso && this.aviso('beira', w);
+    w.fim = { k: this.forca.queda !== undefined ? this.forca.queda : tira(this.saco, 'q' + w.papel, DE_QUEM[w.papel]), t: 0, x0: dx * M.raio, y0: w.y, z0: dz * M.raio, dx, dz, nuvem: M.nuvem, x1, y1: M.terreno.altura(x1, z1), z1 }; w.modo = MODO.fim; w.vx = w.vy = w.vz = 0; w.yaw = a; w.ground = false; this.aviso && this.aviso('beira', w);
   }
   despenca(w, dt, M) {
     const f = w.fim, a = f.t; f.t += dt; const p = caminho(f, this.cc || (this.cc = {})); w.vx = clamp((p.x - w.x) / Math.max(dt, 1e-3), -14, 14); w.vz = clamp((p.z - w.z) / Math.max(dt, 1e-3), -14, 14); w.x = p.x; w.y = p.y; w.z = p.z; w.piso = w.y; w.ground = false; for (const n of ['pega', 'solta', 'chao']) if (a < TEMPO[f.k][n] && f.t >= TEMPO[f.k][n]) this.aviso && this.aviso(n, w);
@@ -122,12 +124,12 @@ export class Passeio {
 
   /** O papel, os corações e os golpes num número só. */
   static marca(w) { return w.papel | clamp(w.cor, 0, 3) << 1 | (w.toque ? 8 : 0) | (w.atq & 15) << 4 | (w.emp & 15) << 8 | (w.tonto > 0 ? 4096 : 0) | (w.inv > 0 ? 8192 : 0); }
-  corpo(w = this.eu) { const r = v => Math.round(v * 100) / 100; return [r(w.x), r(w.z), r(w.vx), r(w.vz), r(w.yaw), w.modo, r(w.y), w.modo === MODO.nasce ? r(w.nasce) : w.modo === MODO.vira ? r(w.vira) : w.modo === MODO.fim ? r(w.fim.k * 10 + w.fim.t) : w.modo === MODO.mergulho ? r(w.voo) : w.modo === MODO.sobe ? w.sobe.baixo ? 1 : 2 : 0, Passeio.marca(w)]; }
+  corpo(w = this.eu) { const r = v => Math.round(v * 100) / 100; return [r(w.x), r(w.z), r(w.vx), r(w.vz), r(w.yaw), w.modo, r(w.y), w.modo === MODO.nasce ? r(w.cena * 10 + w.nasce) : w.modo === MODO.vira ? r(w.vira) : w.modo === MODO.fim ? r(w.fim.k * 10 + w.fim.t) : w.modo === MODO.mergulho ? r(w.voo) : w.modo === MODO.sobe ? w.sobe.baixo ? 1 : 2 : 0, Passeio.marca(w)]; }
   /** Outra pessoa que passeia, vinda da rede. */
   recebe(id, a) {
     const n = (v, m) => typeof v === 'number' && Number.isFinite(v) ? clamp(v, -m, m) : 0; if (!Array.isArray(a)) return null; const x = n(a[0], 100), z = n(a[1], 100), y = n(a[6], 130); if (Math.hypot(x, z) < RAIO - 1) return null; let w = this.gente.get(id), nova = false; if (!w) { w = this.novo(id, x, y, z, n(a[4], 4)); nova = true; }
     { const q = Math.round(n(a[8], 65535)) & 16383, at = q >> 4 & 15, em = q >> 8 & 15; if (!nova) { if (at !== (w.atq & 15)) w.tAtq = 0; if (em !== (w.emp & 15)) w.tEmp = 0; } w.atq = at; w.emp = em; const pa = q & 1, co = q >> 1 & 3; if (!nova && this.aviso) { if (co < w.cor && w.papel === VIVO) this.aviso('ferido', w); if (pa === ZUMBI && w.papel === VIVO) this.aviso('virou', w); } w.papel = pa; w.cor = co; w.toque = !!(q & 8); w.tonto = q & 4096 ? Math.max(w.tonto, 0.3) : 0; w.inv = q & 8192 ? 0.3 : 0; }
-    const m = clamp(Math.round(n(a[5], 8)), 0, 8), e = n(a[7], 40); if (m === MODO.nasce && (nova || w.modo !== m || Math.abs(w.nasce - e) > 0.5)) w.nasce = Math.max(0, e); if (m === MODO.vira && w.modo !== m) w.vira = Math.max(0, e); if (m === MODO.mergulho && w.modo !== m) w.voo = Math.max(0, e); if (m === MODO.fim) { const k = clamp(Math.floor(e / 10), 0, 2), t = clamp(e - k * 10, 0, 9); if (!w.fim || w.fim.k !== k || Math.abs(w.fim.t - t) > 0.5) w.fim = { k, t, longe: true }; } else w.fim = null; if (m === MODO.sobe && w.modo !== m) w.sobe = { t: 0, dur: e === 1 ? 0.5 : 0.95, baixo: e === 1 }; w.modo = m; w.alvo = { x, y, z, vx: n(a[2], 14), vz: n(a[3], 14), yaw: n(a[4], 4), t: 0 }; w.visto = 0; return w;
+    const m = clamp(Math.round(n(a[5], 8)), 0, 8), v7 = n(a[7], 100), ce = m === MODO.nasce ? clamp(Math.floor(v7 / 10), 0, 4) : 0, e = v7 - ce * 10; if (m === MODO.nasce && (nova || w.modo !== m || w.cena !== ce || Math.abs(w.nasce - e) > 0.5)) { w.nasce = Math.max(0, e); w.cena = ce; } if (m === MODO.vira && w.modo !== m) w.vira = Math.max(0, e); if (m === MODO.mergulho && w.modo !== m) w.voo = Math.max(0, e); if (m === MODO.fim) { const k = clamp(Math.floor(e / 10), 0, 9), t = clamp(e - k * 10, 0, 9.9); if (!w.fim || w.fim.k !== k || Math.abs(w.fim.t - t) > 0.5) w.fim = { k, t, longe: true }; } else w.fim = null; if (m === MODO.sobe && w.modo !== m) w.sobe = { t: 0, dur: e === 1 ? 0.5 : 0.95, baixo: e === 1 }; w.modo = m; w.alvo = { x, y, z, vx: n(a[2], 14), vz: n(a[3], 14), yaw: n(a[4], 4), t: 0 }; w.visto = 0; return w;
   }
   passo(dt) {
     for (const [id, w] of this.gente) {

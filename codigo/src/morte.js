@@ -166,10 +166,10 @@ export class Morte {
   }
   /** Um quadro do corpo de quem caiu (chamado por Person.update). Devolve false se não há pancada para mostrar: aí vale a queda antiga. */
   corpo(q, p, dt) {
-    if (q.vai) { const d = q.vai; q.vai = null; q.boneco = new Boneco(q, d, 1.3); q.rast = 0; this.larga(q, d, this.bon.get(q) || 0); } const B = q.boneco; if (!B) return false; const vol = this.bon.get(q) || 0; if (q.raro && (q.assenta || B.bateu && (B.t > B.bateu + 0.45 || B.rapidez < 1.2) || B.t > 1.1)) { if (!q.assenta) { q.assenta = true; this.abre(B.X[0], B.X[2], vol); for (let k = 0; k < 2; k++) this.dust.burst(B.X[0], 0.1, B.X[2], this.E.poeira, 10, 3, 0.15, 0.6); } B.acomoda(dt); } else B.passo(dt); const X = B.X, po = this.E.poeira;
+    if (q.vai) { const d = q.vai; q.vai = null; q.boneco = new Boneco(q, d, 1.3); q.rast = 0; this.larga(q, d, this.bon.get(q) || 0); } const B = q.boneco; if (!B) return false; const vol = this.bon.get(q) || 0; if (q.raro && (q.assenta || B.bateu && (B.t > B.bateu + 0.45 || B.rapidez < 1.2) || B.t > 1.1)) { if (!q.assenta) { q.assenta = true; this.abre(B.X[0], B.X[2], vol); for (let k = 0; k < 2; k++) this.dust.burst(B.X[0], 0.1, B.X[2], this.E.poeira, 10, 3, 0.15, 0.6); } B.acomoda(dt); } else if (B.t < 5) B.passo(dt); /* depois disso já está parado */ const X = B.X, po = this.E.poeira;
     if (B.caiu) { B.caiu = false; if (vol > 0.03) this.snd.play.queda(vol); for (let k = 0; k < 3; k++) this.dust.burst(X[0], 0.12, X[2], po, 9, 3.6, 0.3, 0.5); for (let k = 0; k < 6; k++) this.marca(X[0] + (R() - 0.5) * 0.9, X[2] + (R() - 0.5) * 0.9, 0.22 + R() * 0.4); }
     if (B.bateu) { const v = B.rapidez; q.rast += v * dt; if (v > 1 && q.rast > 0.24) { q.rast = 0; this.dust.burst(X[3], 0.08, X[5], po, 2, 1.6, 0.2, 0.3); this.marca(X[3] + (R() - 0.5) * 0.25, X[5] + (R() - 0.5) * 0.25, 0.16 + R() * 0.26); } }
-    { const d = p.gone - (q.raro ? 6 : 1.05); B.veste(q, d > 0 ? d ** 1.4 * 0.85 : 0); } p.x = X[0]; p.z = X[2]; p.vx = p.vz = 0; return true; // a câmera e a cova acompanham onde ele parou
+    B.veste(q, 0); p.x = X[0]; p.z = X[2]; p.vx = p.vz = 0; return true; // a câmera e a cova acompanham onde ele parou
   }
   /** dt: tempo da partida (0 na pausa); real: tempo do relógio. */
   passo(dt, real, cam) {

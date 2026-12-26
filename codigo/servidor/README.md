@@ -10,4 +10,4 @@ Contas, sala online, torneio com código, banimento e expulsão por voto. Um Wor
 
 Testar no computador: `npm install`, `npx wrangler dev --local --port 8787 --var TESTE:1` (com `TESTE` os prazos são curtos) e `node teste.mjs ws://127.0.0.1:8787`. As telas: `python test/torneio.py 8787 selva`, na pasta de cima.
 
-`dist.js` é o que está no ar. `dist-novo.js` é o da 8.2 (trocar a senha, vidas e volta escolhidas pelo dono), testado, à espera de ir para o ar. O aplicativo 8.2 funciona com os dois: enquanto o servidor não souber, essas opções ficam escondidas ou avisam.
+`dist.js` é o que está no ar. `dist-novo.js` é ele com uma coisa a mais, trocar a senha (`senha`), testado, à espera de ir para o ar. O aplicativo funciona com os dois: enquanto o servidor não souber, a tela avisa. As vidas, a volta e o ritmo escolhidos pelo dono não passam pelo servidor: vão de celular para celular (`src/sala.js`), e cada um confere pelo servidor quem é o dono.

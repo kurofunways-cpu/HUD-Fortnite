@@ -1,0 +1,4 @@
+// Com "seguir a bola" desligado, o boneco parado não vira sozinho quando a bola vem; ligado, vira. Mesma semente nos dois.
+import { Sim } from '../src/sim.js'; const G = {};
+for (const solto of [false, true]) { let gira = 0, vindo = 0; for (let r = 0; r < 12; r++) { const s = new Sim({ mode: 'arena', bots: 3, level: 'medio', seed: 7 + r }); s.solto = solto; const p = s.people[0]; let y = p.yaw; for (let i = 0; i < 60 * 25; i++) { p.lives = 3; s.step(1 / 60, { x: 0, y: 0, mx: 0, mz: 0, yaw: p.yaw, turn: 0 }); if (s.ball.target === 0) { vindo++; gira += Math.abs(Math.atan2(Math.sin(p.yaw - y), Math.cos(p.yaw - y))); } y = p.yaw; } } G[solto] = gira; }
+const ok = G[false] > 10 && G[true] < 0.001; console.log(ok ? 'PASSOU' : 'FALHOU', 'ligado gira', G[false].toFixed(1), 'rad; desligado', G[true].toFixed(3)); process.exit(ok ? 0 : 1);

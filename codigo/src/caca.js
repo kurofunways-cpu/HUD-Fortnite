@@ -46,6 +46,4 @@ export class Caca {
     const l = Math.hypot(x, z); if (l > 1) { x /= l; z /= l; } if (l > 0.1) { if (r > 62) { x -= w.x / r * (r - 62) * 0.14; z -= w.z / r * (r - 62) * 0.14; } if (r < 26) { x += w.x / r * 0.6; z += w.z / r * 0.6; } if (M.agua !== null && w.modo !== MODO.agua && M.terreno.altura(w.x + x * 3, w.z + z * 3) < M.agua - 0.9) { const a = Math.atan2(x, z) + b.lado * 1.1; x = Math.sin(a); z = Math.cos(a); } }
     if (l > 0.5 && w.preso > 0.05 && b.pulo <= 0 && w.ground) { jump = true; b.pulo = 1.2; } return { mx: x, mz: z, dash, jump };
   }
-  /** Papel de um bot que acabou de morrer: mantém sempre alguém para caçar e alguém para fugir. */
-  papelDoBot(rnd = Math.random) { const [v, z] = this.conta(); return v <= z && rnd() < 0.75 || z > 0 && rnd() < 0.35 ? VIVO : ZUMBI; }
 }

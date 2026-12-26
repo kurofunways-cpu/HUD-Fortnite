@@ -18,10 +18,11 @@ void main(){
   vSome = smoothstep(uFaixa.x, uFaixa.y, distance(o.xz, uAnda)); vP = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = vSome >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * v;
 }`;
 const VTUFO = /* glsl */`
-attribute float aT; uniform float uT; uniform vec2 uAnda, uFaixa; uniform vec3 uPe, uPonta; varying vec3 vL; varying float vD; varying vec3 vP; varying float vSome;
+attribute float aT; uniform float uT; uniform vec3 uFura; uniform vec2 uAnda, uFaixa; uniform vec3 uPe, uPonta; varying vec3 vL; varying float vD; varying vec3 vP; varying float vSome;
 void main(){
   vec4 w = instanceMatrix * vec4(position, 1.0); vec3 o = instanceMatrix[3].xyz; float a = uT * 1.6 + w.x * 0.5 + w.z * 0.4, h = aT * aT; w.xz += vec2(sin(a) + 0.4 * sin(a * 2.7), cos(a * 0.9)) * 0.09 * h;
   { vec2 d = o.xz - uAnda; float q = length(d); w.xz += d / max(q, 0.05) * smoothstep(0.9, 0.2, q) * 0.45 * aT; w.y -= smoothstep(0.7, 0.1, q) * 0.25 * aT; } // o capim abre caminho para quem passa
+  if (uFura.z > 0.0) w.y -= smoothstep(2.6, 1.3, distance(o.xz, cameraPosition.xz)) * 0.9 * aT; // e baixa na frente da câmera
   vL = instanceColor * mix(uPe, uPonta, aT) * (0.82 + 0.36 * fract(sin(dot(position.xz, vec2(127.1, 311.7))) * 43758.5)); vSome = smoothstep(uFaixa.x, uFaixa.y, distance(o.xz, uAnda)); vP = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = vSome >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * v;
 }`;
 
