@@ -30,5 +30,5 @@ for _ in range(60):
     time.sleep(float(os.environ.get("PAUSA", "3"))); op = pede("GET", "/assets/v1/" + op["path"].lstrip("/"))
 if op.get("error") or not op.get("done"): sys.exit("ERRO na publicação: " + json.dumps(op.get("error") or "demorou demais"))
 DESC = "Block the ball before it reaches you.\n\nPractice with a partner, fight bots in the Arena, or play Online with up to 8 players. 22 weapons, two maps to explore, tournaments with a code. Out of the round? Rise as a zombie, or come back to life and run."
-if pede("PATCH", f"/cloud/v2/universes/{j['universo']}/places/{j['lugar']}?updateMask=displayName,description", json.dumps({"displayName": "Na Tampa!", "description": DESC}).encode(), para=False): print("nome e descrição colocados")
+if pede("PATCH", f"/cloud/v2/universes/{j['universo']}/places/{j['lugar']}?updateMask=displayName,description,serverSize", json.dumps({"displayName": "Na Tampa!", "description": DESC, "serverSize": 8}).encode(), para=False): print("nome, descrição e servidores de 8 pessoas colocados")
 print("publicado, versão", op.get("response", {}).get("revisionId")); print(f"jogar: https://www.roblox.com/games/{j['lugar']}"); print(f"ajustes: https://create.roblox.com/dashboard/creations/experiences/{j['universo']}/overview")
