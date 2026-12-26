@@ -107,8 +107,8 @@ def updating():
     ok(asked, "Android pede para confirmar")
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
-        return code() == "8"
-    ok(wait(confirm, 60, 2), "foi para a versão 8.0", code())
+        return code() == "10"
+    ok(wait(confirm, 60, 2), "foi para a versão 8.1", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(25); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam
@@ -152,7 +152,7 @@ def playing():
     p.close(); ok(wait(lambda: S()["panel"] == "pausa", 15), "pausa sozinho quando o controle desconecta", S()); ok(wait(lambda: g("document.querySelector('#padinfo').textContent") == "", 5), "sabe que o controle saiu")
 
     print("== toque")
-    touch('#pausa [data-vai=sairJogo]'); ok(wait(lambda: S()["panel"] == "menu", 8), "toque sai para o menu", S()); touch('[data-vai=visual]'); wait(lambda: S()['panel'] == 'visual', 8); touch('[data-tipo=fogo]'); ok(wait(lambda: g(T + "store.arma.tipo") == "fogo", 8), "toque escolhe a arma de fogo"); time.sleep(3); photo("armas"); touch('#visual [data-vai=menu]'); wait(lambda: S()['panel'] == 'menu', 8); touch('[data-vai=arena]'); wait(lambda: S()['panel'] == 'arena', 8); touch('#arena [data-passo=bots] button:last-child'); ok(wait(lambda: g(f"{T}store.bots") == 4, 8), "toque muda o número de adversários", g(f"{T}store.bots")); photo("arena")
+    touch('#pausa [data-vai=sairJogo]'); ok(wait(lambda: S()["panel"] == "menu", 8), "toque sai para o menu", S()); touch('[data-vai=visual]'); wait(lambda: S()['panel'] == 'visual', 8); touch('[data-tipo=fogo]'); ok(wait(lambda: g(T + "store.arma.tipo") == "fogo", 8), "toque escolhe a arma de fogo"); time.sleep(3); photo("armas"); touch('#visual [data-vai=fechaVisual]'); wait(lambda: S()['panel'] == 'menu', 8); touch('[data-vai=arena]'); wait(lambda: S()['panel'] == 'arena', 8); touch('#arena [data-passo=bots] button:last-child'); ok(wait(lambda: g(f"{T}store.bots") == 4, 8), "toque muda o número de adversários", g(f"{T}store.bots")); photo("arena")
     touch('[data-vai=jogarArena]'); ok(wait(lambda: S()["mode"] == "arena" and S()["panel"] is None, 8), "toque começa a arena", S()); ok(g("getComputedStyle(document.querySelector('#bbloqueio')).display") != "none", "botões de toque aparecem")
     a = S(); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .15)} {int(H * .45)} 4000"); b = S(); ok(((a["x"] - b["x"]) ** 2 + (a["z"] - b["z"]) ** 2) ** .5 > 0.5, "dedo no lado esquerdo anda", [a, b])
     g(f"{T}store.learned=0"); hit = False
@@ -234,7 +234,7 @@ def layout(g, toca, S):
 
 def online(g, touch, S):
     print("== online pelos servidores públicos, com um segundo jogador fora do emulador"); sala = f"natampa/teste/{int(time.time())}{sh('getprop ro.build.version.sdk')}"; T = "__teste."
-    info = {"codigo": 9, "versao": "8.0", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
+    info = {"codigo": 10, "versao": "8.1", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
     g("window.nov=[];const n0=window.novidade;window.novidade=(k,t)=>{if(k==='conferida'){nov.push(t);t=window.INFO||t}n0(k,t)}"); g("window.INFO=" + json.dumps(json.dumps(info))); g(f"{T}piloto(false);{T}store.nome='Kuro';{T}store.cps=true;{T}store.mostraPlacar=true")
     V = sp.Popen(["node", "test/rede/visita.mjs", sala, "400", "Visita"], cwd="codigo", stdout=open("/tmp/visita.txt", "w"), stderr=sp.STDOUT); visita = lambda: [json.loads(l) for l in open("/tmp/visita.txt") if l.startswith("{") and l.endswith("}\n")]
     touch('[data-vai=online]'); ok(wait(lambda: g("nov.length"), 40, 1), "o jogo confere a versão publicada antes de abrir o online"); print("publicado:", (g("nov[0]") or "vazio")[:120]); E = lambda: g(f"{T}online.estado")
@@ -259,7 +259,7 @@ def torneio(g, touch, S):
         for _ in range(3):
             if S()["panel"] == "menu": break
             sh("input keyevent 4"); time.sleep(1.5); touch('#pausa [data-vai=sairJogo]') if S()["panel"] == "pausa" else None
-    info = {"codigo": 9, "versao": "8.0", "online": {"nome": "Server 1", "servidor": U}}; g("window.INFO=" + json.dumps(json.dumps(info))); E = lambda: g(f"{T}online.estado"); tx = lambda q: g(f"document.querySelector('{q}').textContent")
+    info = {"codigo": 10, "versao": "8.1", "online": {"nome": "Server 1", "servidor": U}}; g("window.INFO=" + json.dumps(json.dumps(info))); E = lambda: g(f"{T}online.estado"); tx = lambda q: g(f"document.querySelector('{q}').textContent")
     def ate(f, m, x=lambda: "", t=30): return ok(wait(f, t, .5), m, x())
     def toca(q, f, n=3):
         for _ in range(n):
