@@ -1,0 +1,72 @@
+name: Na Tampa • APK assinado
+# Gera o APK com a chave guardada nos segredos do repositório. Aqui nada é publicado: o resultado fica no ramo na-tampa-melhorias
+# e só chega ao botão Atualizar quando alguém o leva para o na-tampa, depois do sim do dono.
+on:
+  push:
+    branches: [na-tampa-melhorias]
+    paths: [.github/workflows/na-tampa-apk.yml, codigo/android/AndroidManifest.xml]
+permissions:
+  contents: read
+concurrency: na-tampa-apk
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ferramentas
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aapt dalvik-exchange libasm-java apksigner zipalign android-framework-res >/dev/null
+          cd codigo && npm ci --ignore-scripts --no-audit --no-fund
+      - name: a assinatura guardada é a do aplicativo publicado?
+        env:
+          CHAVE: ${{ secrets.NATAMPA_CHAVE }}
+          SENHA: ${{ secrets.NATAMPA_SENHA }}
+        run: |
+          set -euo pipefail; umask 077; D="$RUNNER_TEMP/chave"; mkdir -p "$D"
+          erro() { echo "::error title=Assinatura::$1"; exit 1; }
+          [ -n "$CHAVE" ] || erro "O segredo NATAMPA_CHAVE não existe ou está vazio."
+          [ -n "$SENHA" ] || erro "O segredo NATAMPA_SENHA não existe ou está vazio."
+          printf %s "$CHAVE" | tr -d '[:space:]' | base64 -d > "$D/chave.jks" 2>/dev/null || erro "NATAMPA_CHAVE não é um texto base64 completo."
+          printf %s "$SENHA" | tr -d '\r\n' > "$D/senha.txt"
+          LC_ALL=C keytool -list -v -keystore "$D/chave.jks" -storepass:file "$D/senha.txt" > "$D/lista" 2>/dev/null || erro "NATAMPA_SENHA não abre a chave de NATAMPA_CHAVE."
+          nova=$(sed -n 's/.*SHA256: //p' "$D/lista" | head -1 | tr -d ': \r' | tr A-F a-f); rm -f "$D/lista"
+          atual=$(apksigner verify --print-certs Na-Tampa.apk 2>/dev/null | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ -n "$atual" ] && [ "$nova" = "$atual" ] || erro "A chave guardada não é a do aplicativo publicado."
+          echo "::notice title=Assinatura::É a mesma do aplicativo publicado."
+      - name: gerar o APK
+        run: |
+          set -euo pipefail; A=codigo/android; trap 'rm -f $A/chave.jks $A/senha.txt' EXIT
+          cp "$RUNNER_TEMP/chave/chave.jks" "$RUNNER_TEMP/chave/senha.txt" $A/
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" bash $A/build.sh
+          a=$(apksigner verify --print-certs Na-Tampa.apk 2>/dev/null | grep 'SHA-256 digest' | head -1); b=$(apksigner verify --print-certs $A/Na-Tampa.apk 2>/dev/null | grep 'SHA-256 digest' | head -1)
+          [ "$a" = "$b" ] || { echo "::error title=APK::O APK saiu com outra assinatura."; exit 1; }
+          python3 - <<'P'
+          import zipfile
+          L = lambda f: {i.filename: i.CRC for i in zipfile.ZipFile(f).infolist() if not i.filename.startswith('META-INF/')}
+          a, b = L('Na-Tampa.apk'), L('codigo/android/Na-Tampa.apk'); d = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
+          print(f"::notice title=APK::Gerado e assinado. Arquivos: {len(b)}. Diferentes do publicado: {', '.join(d[:12]) or 'nenhum'}.")
+          P
+      - name: apagar a chave desta máquina
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/chave" codigo/android/chave.jks codigo/android/senha.txt
+      - name: versão nova? guardar no ramo
+        env:
+          GH: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          novo=$(grep -o 'versionCode="[0-9]*"' codigo/android/AndroidManifest.xml | tr -dc 0-9); velho=$(python3 -c "import json;print(json.load(open('versao.json'))['codigo'])")
+          if [ "$novo" -le "$velho" ]; then echo "::notice title=Versão::O código $novo já é o publicado. Foi só um teste, nada mudou."; exit 0; fi
+          cp codigo/android/Na-Tampa.apk Na-Tampa.apk; python3 .github/na-tampa-versao.py
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Na-Tampa.apk versao.json codigo/www; git commit -qm "APK assinado, código $novo"
+          git push "https://x-access-token:$GH@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/na-tampa-melhorias
+          echo "::notice title=Versão::APK de código $novo guardado no ramo na-tampa-melhorias."
