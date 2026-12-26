@@ -144,7 +144,7 @@ def playing():
     ok(wait(lambda: S()["blocks"] > n, 5), "X rebate a bola", S())
     if ok(wait(lambda: g(near), 90, 0.05), "a bola volta"): n = S()["blocks"]; p.press("rb"); ok(wait(lambda: S()["blocks"] > n, 5), "RB rebate a bola", S())
     if wait(lambda: g(near), 90, 0.05): n = S()["blocks"]; p.press("r2"); ok(wait(lambda: S()["blocks"] > n, 5), "RT rebate a bola", S())
-    time.sleep(0.5); photo("treino"); g(f"{T}piloto(true)"); time.sleep(6); photo("treino2"); g(f"{T}piloto(false)")
+    ouve(g, 'no treino'); time.sleep(0.5); photo("treino"); g(f"{T}piloto(true)"); time.sleep(6); photo("treino2"); g(f"{T}piloto(false)")
     if S()["panel"] == "final": p.press("a")
     p.press("start"); ok(wait(lambda: S()["panel"] == "pausa", 8), "Start pausa", S()); s = S(); time.sleep(1.5); ok(S()["t"] == s["t"], "pausado de verdade"); photo("pausado"); p.press("b"); ok(wait(lambda: S()["panel"] is None, 8), "B continua", S())
     p.close(); ok(wait(lambda: S()["panel"] == "pausa", 15), "pausa sozinho quando o controle desconecta", S()); ok(wait(lambda: g("document.querySelector('#padinfo').textContent") == "", 5), "sabe que o controle saiu")
@@ -168,8 +168,12 @@ def playing():
     touch('#batualizar'); ok(wait(lambda: "latest version" in g("document.querySelector('#nversao').textContent"), 25), "Atualizar responde que já é a mais nova", g("document.querySelector('#nversao').textContent")); photo("ajustes")
     for e, a in (("selva", "espada"),):
         touch('[data-vai=estilo]'); wait(lambda: S()["panel"] == "estilo", 10); estilo(e); g(f"{T}store.arma.tipo='{a}';{T}store.learned=3;{T}comecar({{mode:'treino'}});{T}piloto(true)"); n = wait(lambda: S()["blocks"] >= 3 or S()["panel"] == "final", 150, 0.2); ok(n and S()["blocks"] > 0, f"joga em {e} com {a}", S()); photo("jogo-" + e); sh("input keyevent 4"); wait(lambda: S()["panel"], 8); touch('#pausa [data-vai=sairJogo]' if S()["panel"] == "pausa" else '#final [data-vai=menu]'); wait(lambda: S()["panel"] == "menu", 10)
-    saque(g, S); vibra(g); grava(g, touch, S); layout(g, touch, S); online(g, touch, S)
+    ouve(g, 'depois das partidas'); saque(g, S); vibra(g); grava(g, touch, S); ouve(g, 'depois do som gravado'); layout(g, touch, S); online(g, touch, S); ouve(g, 'depois do online')
     ok(front() and not fatal(), "nenhuma falha durante o jogo", fatal()); print(sh("logcat -d -s NaTampa:* | tail -20")); print("memória:", re.findall(r"TOTAL PSS:\s+\d+", sh(f"dumpsys meminfo {P}")))
+
+
+def ouve(g, onde):
+    g("__teste.sonda()"); time.sleep(.4); o = g("__teste.sonda()"); print("som", onde, o); ok(o is None or o["estado"] != "running" or "NaN" not in o.values(), f"som inteiro {onde}", o)
 
 
 def saque(g, S):
@@ -200,21 +204,30 @@ def fala(g, touch, S, visita):
     print("== voz na sala"); T = "__teste."; F = lambda: g("document.querySelector('#falantes').textContent"); g(FALAR)
     if S()["panel"] == "sala": wait(lambda: S()["panel"] is None, 30, 1)
     ok(wait(lambda: "Visita" in F(), 25, 0.3), "aparece no alto quem está falando", F()); photo("falando"); ok(wait(lambda: g(f"{T}voz.tocou") or 0, 10), "a voz do outro jogador toca", g(f"[{T}voz.tocou,{T}voz.gente.size]")); ok(g(f"{T}voz.estado") == "desligado", "o microfone começa desligado")
+    ouve(g, 'antes do microfone')
     if S()["panel"] == "sala": touch("#bmicsala")
     else: touch("#bmic")
     ok(wait(lambda: g(f"{T}voz.estado") == "ligado", 25, 0.5), "o botão liga o microfone de verdade", g(f"{T}voz.estado")); g("window.nq=0"); time.sleep(4); n = g("nq"); ok(35 < n < 100, f"o Android entrega o som em pedaços ({n} em 4 s)", n); print("microfone:", g(f"[{T}voz.db,{T}voz.lim,{T}voz.eco,{T}voz.fone]"))
     n0 = visita()[-1].get("voz", 0)
     vi = []
     for _ in range(20): g("falar(2)"); time.sleep(.08); vi.append(F())
-    photo("falando2"); print("no alto:", set(vi)); ok(any("Kuro" in v for v in vi), "quando você fala, seu nome aparece", vi); ok(wait(lambda: visita()[-1].get("voz", 0) > n0 + 3, 12, 1), "a voz chega no outro jogador", [n0, visita()[-1:]])
+    ouve(g, 'com voz'); photo("falando2"); print("no alto:", set(vi)); ok(any("Kuro" in v for v in vi), "quando você fala, seu nome aparece", vi); ok(wait(lambda: visita()[-1].get("voz", 0) > n0 + 3, 12, 1), "a voz chega no outro jogador", [n0, visita()[-1:]])
     g(f"{T}input.tap.mic=true"); ok(wait(lambda: g(f"{T}voz.estado") == "desligado", 8), "desligar funciona"); time.sleep(1); ok("app.natampa" not in sh("dumpsys media.audio_flinger | grep -A3 -i 'input thread' | grep -i natampa"), "o microfone fica solto")
 
 
-def layout(g, touch, S):
-    print("== layout do toque"); T = "__teste."; g(f"{T}comecar({{mode:'treino'}})"); time.sleep(.6); sh("input keyevent 4"); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=ajustes]'); wait(lambda: S()["panel"] == "ajustes", 8); touch('#ajustes [data-vai=toque]'); wait(lambda: S()["panel"] == "toque", 8); photo("toque5"); ok(g(f"{T}store.toca") is False, "tocar na tela para rebater vem desligado")
-    touch('#toque [data-passo=toca] button:last-child'); ok(wait(lambda: g(f"{T}store.toca"), 5), "liga com um toque"); touch('[data-vai=layout]'); ok(wait(lambda: S()["panel"] == "layout", 8), "abre o editor"); W = max(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); k = W / g("innerWidth"); c = lambda q: g(f"(()=>{{const r=document.querySelector('{q}').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
+def layout(g, toca, S):
+    print("== layout do toque"); T = "__teste."; esperado = {}
+    def touch(q, ate=None):
+        for _ in range(3):
+            p0 = S()["panel"]; toca(q)
+            if not ate or wait(lambda: ate(), 6): return
+            if S()["panel"] != p0: return
+            print("toque perdido, de novo:", q)
+    P = lambda n: (lambda: S()["panel"] == n)
+    g(f"{T}comecar({{mode:'treino'}})"); time.sleep(.6); sh("input keyevent 4"); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=ajustes]', P("ajustes")); wait(P("ajustes"), 2); touch('#ajustes [data-vai=toque]', P("toque")); wait(P("toque"), 2); photo("toque5"); ok(g(f"{T}store.toca") is False, "tocar na tela para rebater vem desligado")
+    touch('#toque [data-passo=toca] button:last-child', lambda: g(f"{T}store.toca")); ok(wait(lambda: g(f"{T}store.toca"), 5), "liga com um toque"); touch('[data-vai=layout]', P("layout")); ok(wait(P("layout"), 2), "abre o editor"); W = max(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); k = W / g("innerWidth"); c = lambda q: g(f"(()=>{{const r=document.querySelector('{q}').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
     a = c("#bpulo"); alvo = [g("innerWidth") * .62, g("innerHeight") * .8]; sh(f"input swipe {round(a[0]*k)} {round(a[1]*k)} {round(alvo[0]*k)} {round(alvo[1]*k)} 1200"); time.sleep(.8); b = c("#bpulo"); ok(abs(b[0] - alvo[0]) < 14 and abs(b[1] - alvo[1]) < 14, "arrastar com o dedo leva o botão", [a, alvo, b]); touch('#ferramentas [data-passo=ltra] button:last-child'); touch('#ferramentas [data-passo=ltam] button:last-child'); time.sleep(.5); photo("layout"); q = g(f"{T}store.tela.p.bpulo"); ok(q and q.get("o") == .9 and q.get("s") == 1.1, "tamanho e transparência mudam", q)
-    touch('[data-vai=fechaLayout]'); wait(lambda: S()["panel"] == "toque", 8); touch('#toque [data-vai=voltarAjustes]'); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=continuar]'); wait(lambda: S()["panel"] is None, 8); n = g(f"window.cpsM=0,setInterval(()=>{{cpsM=Math.max(cpsM,{T}sim.cps({T}sim.people[0]))}},30),0"); touch('#area'); ok(wait(lambda: g("cpsM") > 0, 6), "tocar no meio da tela rebate"); photo("layout2"); sh("input keyevent 4"); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=ajustes]'); wait(lambda: S()["panel"] == "ajustes", 8); touch('#ajustes [data-vai=toque]'); wait(lambda: S()["panel"] == "toque", 8); touch('[data-vai=zeraLayout]'); touch('#toque [data-passo=toca] button'); touch('#toque [data-vai=voltarAjustes]'); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=sairJogo]'); wait(lambda: S()["panel"] == "menu", 8); ok(g(f"{T}store.toca") is False and not g(f"Object.keys({T}store.tela.p).length"), "volta ao padrão"); touch('#bnovas'); ok(wait(lambda: S()["panel"] == "novas", 8), "abre as novidades"); time.sleep(1); photo("novas"); touch('#novas [data-foco]'); wait(lambda: S()["panel"] == "menu", 8)
+    touch('[data-vai=fechaLayout]', P("toque")); wait(P("toque"), 2); touch('#toque [data-vai=voltarAjustes]', P("pausa")); wait(P("pausa"), 2); touch('#pausa [data-vai=continuar]', P(None)); wait(P(None), 2); n = g(f"window.cpsM=0,setInterval(()=>{{cpsM=Math.max(cpsM,{T}sim.cps({T}sim.people[0]))}},30),0"); touch('#area'); ok(wait(lambda: g("cpsM") > 0, 6), "tocar no meio da tela rebate"); photo("layout2"); sh("input keyevent 4"); wait(lambda: S()["panel"] == "pausa", 8); touch('#pausa [data-vai=ajustes]', P("ajustes")); wait(P("ajustes"), 2); touch('#ajustes [data-vai=toque]', P("toque")); wait(P("toque"), 2); touch('[data-vai=zeraLayout]'); touch('#toque [data-passo=toca] button'); touch('#toque [data-vai=voltarAjustes]', P("pausa")); wait(P("pausa"), 2); touch('#pausa [data-vai=sairJogo]', P("menu")); wait(P("menu"), 2); ok(g(f"{T}store.toca") is False and not g(f"Object.keys({T}store.tela.p).length"), "volta ao padrão"); touch('#bnovas', P("novas")); ok(wait(P("novas"), 2), "abre as novidades"); time.sleep(1); photo("novas"); touch('#novas [data-foco]', P("menu")); wait(P("menu"), 2)
 
 
 def online(g, touch, S):

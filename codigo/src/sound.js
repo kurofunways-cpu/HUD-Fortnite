@@ -22,7 +22,9 @@ export function unlock() {
 // ---------- voz: por onde ela sai, o quanto o jogo está alto agora e a música que abaixa quando alguém fala
 export const saidaVoz = () => ctx && ctx.state === 'running' ? { ctx, out: voz } : null;
 export function volumeVoz(v) { vozVol = v; if (voz) voz.gain.value = v; }
-export function nivel() { if (!ctx || ctx.state !== 'running') return -90; medidor.getFloatTimeDomainData(onda); let s = 0; for (let i = 0; i < 2048; i++) s += onda[i] * onda[i]; const d = 10 * Math.log10(s / 2048 + 1e-9); return topo = Math.max(d, topo - 3); }
+export function nivel() { if (!ctx || ctx.state !== 'running') return -90; medidor.getFloatTimeDomainData(onda); let s = 0; for (let i = 0; i < 2048; i++) s += onda[i] * onda[i]; const d = 10 * Math.log10(s / 2048 + 1e-9); return topo = Number.isFinite(d) ? Math.max(d, topo - 3) : -90; }
+/** Só para os testes: o volume em cada ponto do caminho do som (NaN = algum nó quebrou). */
+export function sonda() { if (!ctx) return null; if (!sonda.a) { sonda.a = {}; for (const [k, n] of Object.entries({ fx, music, eco, agua, baixa, voz, master })) { const a = ctx.createAnalyser(); a.fftSize = 2048; n.connect(a); sonda.a[k] = a; } sonda.a.saida = medidor; } const o = { estado: ctx.state, taxa: ctx.sampleRate, t: +ctx.currentTime.toFixed(1) }, f = new Float32Array(2048); for (const k in sonda.a) { sonda.a[k].getFloatTimeDomainData(f); let s = 0; for (const x of f) s += x * x; o[k] = Number.isFinite(s) ? +(10 * Math.log10(s / 2048 + 1e-9)).toFixed(1) : 'NaN'; } return o; }
 export function abaixa(sim) { if (baixa) baixa.gain.setTargetAtTime(sim ? 0.35 : 1, ctx.currentTime, 0.12); }
 export function setSound(o) { Object.assign(S, o); levels(); }
 export function hush(on) { if (ctx) on ? ctx.suspend() : ctx.resume(); }
