@@ -1,0 +1,22 @@
+name: Na Tampa • servidor na Cloudflare
+on:
+  push:
+    branches: [na-tampa]
+    paths: [codigo/servidor/alvo.txt, .github/workflows/na-tampa-servidor.yml]
+permissions:
+  contents: read
+jobs:
+  servidor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          cd codigo/servidor && npm install --no-audit --no-fund ws >/dev/null 2>&1
+          U=$(sed -n 1p alvo.txt); R=$(sed -n 2p alvo.txt); echo "de verdade: $R"
+          curl -s -i "$R/" | head -20; echo; curl -s -X POST -H 'content-type: text/plain' -d '{}' "$R/estado"; echo
+          curl -s -o /dev/null -w 'atraso: %{time_starttransfer}s\n' "$R/"
+          node teste.mjs "$U"

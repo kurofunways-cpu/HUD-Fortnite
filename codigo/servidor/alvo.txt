@@ -1,0 +1,2 @@
+wss://na-tampa-teste.kurofunways.workers.dev
+https://na-tampa.kurofunways.workers.dev

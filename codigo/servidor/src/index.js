@@ -46,8 +46,8 @@ export class Casa extends DurableObject {
     if (u.pathname === '/estado') { // o aplicativo confere, ao abrir, se foi banido por completo
       let m = {}; try { m = await req.json(); } catch { /* vazio */ } const s = m && HASH.test(m.tk) ? this.uma('SELECT conta FROM sessao WHERE tk=?', await sha(m.tk)) : null; return Response.json({ ban: this.banDe(s && s.conta, m && HASH.test(m.ap) ? m.ap : '') }, { headers: CORS });
     }
-    if (this.ctx.getWebSockets().length > 400) return new Response('Full', { status: 503 });
-    const p = new WebSocketPair(); this.ctx.acceptWebSocket(p[1]); this.grava(p[1], { c: null, ap: '', ip: (req.headers.get('CF-Connecting-IP') || '').slice(0, 45), r: null }); return new Response(null, { status: 101, webSocket: p[0] });
+    const ip = (req.headers.get('CF-Connecting-IP') || '').slice(0, 45), W = this.ctx.getWebSockets(); if (W.length > 400 || (ip && W.filter(w => (this.de(w) || {}).ip === ip).length >= 24)) return new Response('Full', { status: 503 });
+    const p = new WebSocketPair(); this.ctx.acceptWebSocket(p[1]); this.grava(p[1], { c: null, ap: '', ip, r: null }); return new Response(null, { status: 101, webSocket: p[0] });
   }
 
   // ---------------------------------------------------------------- mensagens
