@@ -2,7 +2,8 @@
 // Na volta, cada pessoa tem o seu decodificador e uma pequena fila para a voz não engasgar.
 const TAXA = 16000, Q = 960, N = window.Nativo;
 let opus = null, abrindo = null;
-const abre = () => opus ? Promise.resolve(opus) : abrindo = abrindo || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'opus.js'; s.onload = () => window.abreOpus().then(m => ok(opus = m), no); s.onerror = () => no(new Error('opus')); document.head.append(s); }).catch(e => { abrindo = null; throw e; });
+const arquivo = f => new Promise((ok, no) => { const s = document.createElement('script'); s.src = f; s.onload = () => { try { window.abreOpus().then(m => ok(opus = m), no); } catch (e) { no(e); } }; s.onerror = () => no(new Error(f)); document.head.append(s); });
+const abre = () => opus ? Promise.resolve(opus) : abrindo = abrindo || arquivo('opus.js').catch(() => arquivo('opus-antigo.js')).catch(e => { abrindo = null; throw e; });
 class Codec {
   constructor(taxa) { const m = opus; this.h = new m.OpusScriptHandler(taxa, 1, 2048); this.a = m._malloc(12000); this.b = m._malloc(16000); }
   prepara() { const c = (k, v) => this.h._encoder_ctl(k, v); c(4002, 16000); c(4010, 4); c(4024, 3001); }

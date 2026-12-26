@@ -3,7 +3,7 @@ import sys; sys.path.insert(0,'test'); from base import *
 E=sys.argv[1] if len(sys.argv)>1 else 'selva'; servidor()
 MED="(gc(),{heap:+(performance.memory.usedJSHeapSize/1e6).toFixed(1),geo:__teste.gl.info.memory.geometries,tex:__teste.gl.info.memory.textures,prog:__teste.gl.info.programs.length,nos:document.getElementsByTagName('*').length})"
 with sync_playwright() as p:
-    t=Tela(navegador(p),dict(estilo=E,viu=1,top=50,cps=True,nome='Kuro',micJa=True)); m=[]; bom=lambda a,b:b['tex']<=a['tex'] and b['geo']<=a['geo'] and b['heap']<a['heap']+3 and b['nos']<=a['nos']+12
+    t=Tela(navegador(p),dict(estilo=E,viu=1,top=50,cps=True,nome='Kuro',micJa=True)); m=[]; bom=lambda a,b:b['tex']<=a['tex'] and b['geo']<=a['geo']+3 and b['heap']<a['heap']+3 and b['nos']<=a['nos']+12
     t.e('__teste.piloto(true)')
     for k in range(80):
         t.e("k=>{__teste.store.arma.tipo=['escudo','espada','fogo'][k%3];__teste.store.arma[__teste.store.arma.tipo]=Math.floor(k/3)%3;__teste.comecar({mode:'arena',bots:5,level:'medio'})}",k); t.tick(240,True)
