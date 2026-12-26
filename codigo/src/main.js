@@ -100,7 +100,7 @@ function foco() { if (!online() || (sim.people[0].alive || (!sim.people[0].fora 
 const visto = () => passeando() ? passeio.eu : sim.people[foco()], passeando = () => !!passeio.eu && !assiste;
 /** Onde está a pessoa i: na arena ou, se saiu da rodada, andando em volta. */
 const corpo = i => { const p = sim.people[i]; return p.alive ? p : passeio.de(i ? idDe(i) : 'eu') || p; };
-let volta = 0; const nascendo = () => passeando() && passeio.eu.modo === MODO.nasce, renasce = () => nascendo() && passeio.eu.papel === VIVO;
+let volta = 0, pedePulo = 0; const nascendo = () => passeando() && passeio.eu.modo === MODO.nasce, renasce = () => nascendo() && passeio.eu.papel === VIVO;
 const dep = depois({ $, scene, cam, gl, E, world, passeio, mundo, snd, store, save, input, v3: view3, dust, sparks, flash, gigante, fumo: ball.fumo, on: { get sala() { return on.sala; } }, say: t => say(t), buzz: (a, b) => buzz(a, b), recado: t => { mudo = [t, clock + 3.2]; }, corpo: i => corpo(i), idDe: i => idDe(i), nomeDe: i => nomeDe(i), online: () => online(), solo: () => solo(), passeando: () => passeando(), elenco: () => elenco, sim: () => sim, people: () => people, minha: () => minha(), longe: () => longeDoJogo(), destino: () => window.__teste && window.__teste.destino, teclado: () => keyNav, agua: o => { ondaA = (x, z) => o.altura(x, z); }, treme: v => { shake = Math.max(shake, v * 0.8); } }); let mudo = null;
 /** Saiu da rodada no online: escolhe entre voltar à vida e sair da cova, do lado de fora. Antes: aparece do lado de fora e pode andar. O botão grande troca entre andar e acompanhar a bola. */
 function passeia(dt, cmd) {
@@ -279,9 +279,9 @@ function events() {
     else if (e.type === 'saque') { ball.impacto(); if (!nascendo()) snd.play.impulso(); }
     else if (e.type === 'saiu') say(nomeDe(e.who) + ' left the room');
     else if (e.type === 'bloqueio') { const q = people[e.who]; q.vazio = q.arma.tipo === 'fogo'; if (e.who === me) snd.play.prepara(q.arma.tipo); }
-    else if (e.type === 'pulo' && e.who === me) snd.play.pulo();
+    else if (e.type === 'pulo') { const p = sim.people[e.who]; dust.burst(p.x, 0.08, p.z, E.poeira, e.who === me ? 6 : 3, 2.0, 0.10, 0.30); if (e.who === me) snd.play.pulo(); }
     else if (e.type === 'impulso' && e.who === me) { snd.play.impulso(); const p = sim.people[0]; dust.burst(p.x, 0.15, p.z, E.poeira, 9, 3, 0.2, 0.3); }
-    else if (e.type === 'pouso') dust.burst(sim.people[e.who].x, 0.1, sim.people[e.who].z, E.poeira, 6, 2.2, 0.12, 0.35);
+    else if (e.type === 'pouso') { const p = sim.people[e.who], eu = e.who === me; dust.burst(p.x, 0.1, p.z, E.poeira, eu ? 11 : 6, eu ? 3.0 : 2.2, 0.12, 0.38); if (eu && p.alive) { view3.y -= 0.11; snd.play.explora('chao', 0.55); buzz(18, 70); } }
     else if (e.type === 'fim' && (!online() || solo())) { endAt = clock + (solo() ? 4 : 1.5); }
   }
   if (online() && on.sala) on.sala.conta_eventos(sim.events); sim.events.length = 0;
@@ -509,7 +509,8 @@ function tick(dt, draw = true) {
       const btn = input.usingPad ? quadrado() : store.toca ? 'the screen' : 'the big button', aperta = input.usingPad ? 'press' : 'tap';
       if (inside && p.block <= 0) sdt *= 0.06; hint(minha0 ? `The ball is yours. Aim with the camera and ${aperta} ${btn}` : inside ? `Now! ${aperta[0].toUpperCase() + aperta.slice(1)} ${btn}` : hot ? 'The ball is coming. Wait for the red circle to close' : null);
     } else hint(minha0 && !sim.over ? 'Aim and block to launch' : passeio.eu && !nascendo() && clock - (avisei || (avisei = clock)) < 7 ? `${on.tor && !solo() ? duelam() + ' ' : !solo() && p.fora ? 'You join in the next round. ' : ''}${passeio.eu.papel === VIVO ? `Run from the undead. ${input.usingPad ? quadrado() : 'The hand'} shoves them back` : `Hunt the living. Hit them twice with ${input.usingPad ? quadrado() : 'the claw'}`}. ${input.usingPad ? 'Y' : 'The eye'} follows the ball` : mudo && clock < mudo[1] ? mudo[0] : null); if (!passeio.eu || nascendo()) avisei = 0;
-    let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: cmd.jump, dash: cmd.dash, aim: f }; } else if (online()) i = { mx: 0, mz: 0, aim: view3.yaw };
+    if (cmd && cmd.jump) pedePulo = 0.13; else if (pedePulo > 0) pedePulo -= dt; const pula = pedePulo > 0 && sim.people[0].ground; if (pula) pedePulo = 0; // apertou um pouquinho antes de tocar o chão: o pulo sai assim que ele pousa
+    let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: pula, dash: cmd.dash, aim: f }; } else if (online()) i = { mx: 0, mz: 0, aim: view3.yaw };
     if (autoplay && i) { i.mx = Math.sin(clock * 0.7) * 0.6; i.mz = Math.cos(clock * 0.9) * 0.6; i.block = minha0 || (hot && sim.eta(p) < 0.15); }
     advance(sdt, i); if (online()) passeia(dt, cmd); dep.passo(dt, cmd, sim);
   } else if (sdt) advance(sdt, null);
