@@ -2,15 +2,14 @@
   "codigo": 11,
   "versao": "8.2",
   "apk": "Na-Tampa.apk",
-  "sha256": "3208b92eddc4480c39e05919917336121f6e94d1c9ee6e28589bec683b60606b",
+  "sha256": "e3d550cd933e2f535bd124965b05ecd6bd9da592b34c7196f71c109d8783f550",
   "novidades": "The duel of souls is huge now: two giants in flames trading punches, with shock waves, lightning and flying rocks, until the final blow. Tap the block button fast and you never stop striking. The faster you tap, the faster the hits.",
   "notas": {
     "add": [
       "The duel of souls is huge now: two giants in flames trading punches, with shock waves, lightning and flying rocks, until the final blow.",
       "Tap the block button fast and you never stop striking. The faster you tap, the faster the hits.",
       "Blood stays on the ground until the round ends.",
-      "Settings, Account: see your password and change it.",
-      "The owner can give everyone more lives and let fallen players come back to life in the middle of the round.",
+      "New Account tab in Settings, where you can see your password.",
       "There is a very rare secret in the way someone falls. Good luck."
     ],
     "fix": [
