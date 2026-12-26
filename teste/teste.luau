@@ -1,9 +1,2 @@
-local L = {{"selva_gente corpo_m","106969361870658"},{"selva_gente corpo_f","90137184465424"},{"ruinas_gente corpo_e","133575431801702"},{"extra capa","132275023285014"},{"extra fita","87718875334841"}}
-
-local AS = game:GetService("AssetService")
-for _, q in L do
-	local e = AS:CreateEditableMeshAsync(Content.fromUri("rbxassetid://" .. q[2])); local B = e:GetBones(); print("MALHA", q[1], #B)
-	for i, b in B do local n = e:GetBoneName(b); if i < 9 or n == "hand_l" then local p = e:GetBoneParent(b); print("  ", n, p and p ~= 0 and e:GetBoneName(p) or "-", e:GetBoneCFrame(b)) end end
-	local V = e:GetVertices(); for i = 1, #V, math.floor(#V / 5) do local vb, vw = e:GetVertexBones(V[i]), e:GetVertexBoneWeights(V[i]); local t = {}; for k, b in vb do table.insert(t, e:GetBoneName(b) .. string.format("=%.2f", vw[k] or -1)) end; print("   v", e:GetPosition(V[i]), table.concat(t, " ")) end
-end
-local m = AS:LoadAssetAsync(83981100898024); for _, d in m:GetDescendants() do if d:IsA("Bone") then print("osso", d:GetFullName():sub(-40), d.Position) end end
+local L = game:GetService("Lighting"); local AV = { selva = Vector3.new(-0.62, 0.72, 0.30).Unit, ruinas = Vector3.new(0.44, 0.80, -0.80).Unit }
+for n, a in AV do local m, q = -2, nil; for h = 6, 18, 0.1 do for lat = -88, 88, 2 do L.ClockTime = h; L.GeographicLatitude = lat; local d = L:GetSunDirection():Dot(a); if d > m then m = d; q = { h, lat, L:GetSunDirection() } end end end; print("SOL", n, q[1], q[2], m, q[3], a) end
