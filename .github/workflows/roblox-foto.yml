@@ -4,7 +4,7 @@ on:
     branches: [roblox]
     paths: ['foto/**', .github/workflows/roblox-foto.yml]
 permissions:
-  contents: read
+  contents: write
 jobs:
   foto:
     runs-on: ubuntu-latest
@@ -13,9 +13,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 foto/foto.py
       - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: foto
-          path: foto/*.png
-          if-no-files-found: ignore
-          retention-days: 2
+        run: |
+          git config user.name kurofunways-cpu; git config user.email kurofunways-cpu@users.noreply.github.com
+          git add foto/*.png; git diff --cached --quiet || (git commit -qm "Fotos tiradas pelo Roblox" && git pull -q --rebase && git push -q)
