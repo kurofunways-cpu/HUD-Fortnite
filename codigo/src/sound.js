@@ -38,7 +38,21 @@ function hiss(t, dur, vol, freq, { q = 1, to = freq, type = 'bandpass', out = fx
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(freq, t); if (to !== freq) f.frequency.exponentialRampToValueAtTime(to, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.6); s.stop(t + dur + 0.02);
 }
+let cine = false;
+/** Na cena da cova a música some. */
+export function cinema(on) { if (on === cine || !ctx) return; cine = on; music.gain.cancelScheduledValues(ctx.currentTime); music.gain.setTargetAtTime(on ? 0 : S.music ? 0.3 : 0, ctx.currentTime, on ? 0.15 : 0.6); }
 const ready = () => ctx && ctx.state === 'running';
+/** Terra que treme: ruído bem grave que cresce e some. */
+function ronco(t, dur, vol) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), o = ctx.createOscillator(), h = ctx.createGain(); s.buffer = noise; s.loop = true; s.playbackRate.value = 0.35; f.type = 'lowpass'; f.frequency.value = 95; f.Q.value = 0.8; o.frequency.value = 7.3; h.gain.value = vol * 0.35; o.connect(h).connect(g.gain); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + dur * 0.3); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + dur); s.connect(f).connect(g).connect(fx); s.start(t); s.stop(t + dur + 0.05);
+  { const s2 = ctx.createBufferSource(), b = ctx.createBiquadFilter(), v = ctx.createGain(); s2.buffer = noise; s2.loop = true; s2.playbackRate.value = 0.5; b.type = 'bandpass'; b.frequency.value = 260; b.Q.value = 0.9; v.gain.value = 0.9; s2.connect(b).connect(v).connect(g); s2.start(t); s2.stop(t + dur + 0.05); } // o alto-falante do celular não toca o grave: a mesma terra um pouco mais aguda
+  o.start(t); o.stop(t + dur + 0.05); h.gain.setValueAtTime(vol * 0.35, t + dur * 0.7); h.gain.linearRampToValueAtTime(0, t + dur * 0.95); }
+/** Garganta de morto: três serras desafinadas e chiado passando pela forma de uma boca que abre. */
+function gemido(t, dur, vol, f0, f1, grito = false) {
+  const g = ctx.createGain(), sai = ctx.createGain(), w = ctx.createWaveShaper(), c = new Float32Array(257); for (let i = 0; i < 257; i++) c[i] = Math.tanh((i / 128 - 1) * 3.2); w.curve = c; g.gain.value = 0.34; g.connect(w); sai.gain.setValueAtTime(0.0001, t); sai.gain.linearRampToValueAtTime(vol, t + dur * (grito ? 0.10 : 0.25)); sai.gain.setValueAtTime(vol, t + dur * 0.5); sai.gain.exponentialRampToValueAtTime(0.0001, t + dur); sai.connect(fx); if (eco) { const e = ctx.createGain(); e.gain.value = 0.5; sai.connect(e); e.connect(eco); }
+  for (const [fa, fb, q, v] of grito ? [[420, 760, 4, 1.0], [980, 1350, 6, 0.7], [2300, 2700, 7, 0.35]] : [[300, 430, 5, 1.0], [760, 900, 7, 0.45], [2100, 2200, 8, 0.12]]) { const b = ctx.createBiquadFilter(), m = ctx.createGain(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(fa, t); b.frequency.linearRampToValueAtTime(fb, t + dur * 0.3); b.frequency.linearRampToValueAtTime(fa * 0.8, t + dur); m.gain.value = v; w.connect(b).connect(m).connect(sai); }
+  const trem = ctx.createOscillator(), tg = ctx.createGain(); trem.type = 'square'; trem.frequency.setValueAtTime(grito ? 31 : 23, t); trem.frequency.linearRampToValueAtTime(grito ? 19 : 14, t + dur); tg.gain.value = 0.20; trem.connect(tg).connect(g.gain); trem.start(t); trem.stop(t + dur + 0.05); for (const d of [1, 1.013, 0.502]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * d * 0.85, t); o.frequency.linearRampToValueAtTime(f0 * d, t + dur * 0.18); o.frequency.exponentialRampToValueAtTime(f1 * d, t + dur); o.connect(g); o.start(t); o.stop(t + dur + 0.05); }
+  const s = ctx.createBufferSource(), sg = ctx.createGain(); s.buffer = noise; s.loop = true; sg.gain.value = grito ? 0.55 : 0.30; s.connect(sg).connect(g); s.start(t); s.stop(t + dur + 0.05);
+}
 
 export const play = {
   /** A rebatida. O tom sobe em escala conforme a sequência; de = de quem é (id do online) e quem gravou o próprio som ouve o seu. */
@@ -62,6 +76,21 @@ export const play = {
   impulso() { if (ready()) hiss(ctx.currentTime, 0.22, 0.32, 2200, { to: 420, q: 0.9 }); },
   conta(last) { if (!ready()) return; const t = ctx.currentTime; tone(last ? 1180 : 590, t, last ? 0.35 : 0.12, 0.3, { type: 'triangle' }); },
   apito() { if (!ready()) return; const t = ctx.currentTime; for (let i = 0; i < 9; i++) tone(2300 + (i % 2) * 130, t + i * 0.028, 0.035, 0.1, { type: 'square' }); },
+  /** Sair da cova: k é o instante (src/cova.js), vol o quanto está perto. */
+  cova(k, vol = 1) {
+    if (!ready() || vol < 0.03) return; const t = ctx.currentTime, terra = (q, v, f = 520) => { for (let i = 0; i < 5; i++) hiss(t + q + i * 0.045 * (0.6 + Math.random()), 0.09 + Math.random() * 0.12, 1.9 * v * vol * (0.5 + Math.random() * 0.6), f * (0.6 + Math.random() * 1.6), { q: 1.1, to: f * 0.35 }); }, baque = (q, v, f = 62) => { tone(f, t + q, 0.42, v * vol, { to: 27 }); hiss(t + q, 0.16, 0.5 * v * vol, 190, { to: 70, q: 0.7, type: 'lowpass' }); tone(f * 3.4, t + q, 0.16, 0.34 * v * vol, { to: f * 1.3, type: 'triangle' }); };
+    if (k === 'treme') { ronco(t, 6.6, 0.55 * vol); for (const [q, v] of [[0.25, 0.5], [0.62, 0.35], [1.0, 0.7]]) baque(q, v, 52); for (let i = 0; i < 7; i++) terra(0.3 + i * 0.17, 0.10 + i * 0.02, 380); tone(73.4, t, 6.0, 0.10 * vol, { type: 'sawtooth', to: 69.3, attack: 2.2 }); tone(77.8, t + 0.4, 5.6, 0.08 * vol, { type: 'sawtooth', to: 73.4, attack: 2.4 }); }
+    else if (k === 'mao' || k === 'mao2') { baque(0, 0.95, 88); terra(0, 0.42, 900); terra(0.16, 0.22, 600); for (let i = 0; i < 5; i++) hiss(t + 0.45 + i * 0.16, 0.10, 0.13 * vol, 1500 - i * 140, { q: 2.6, to: 600 }); gemido(t + 0.2, 0.9, 0.40 * vol, 84, 60); }
+    else if (k === 'bate') { baque(0, 0.8, 96); hiss(t, 0.05, 0.34 * vol, 1200, { q: 0.8, to: 400 }); terra(0.02, 0.22, 640); }
+    else if (k === 'puxa') { baque(0, 0.5, 60); terra(0, 0.32, 520); terra(0.2, 0.18, 380); gemido(t + 0.02, 0.75, 0.55 * vol, 92, 66); }
+    else if (k === 'levanta') { terra(0, 0.26, 460); for (let i = 0; i < 6; i++) hiss(t + 0.05 + i * 0.085, 0.022, 0.34 * vol, 2300 - i * 170, { q: 5 }); } // ossos voltando para o lugar
+    else if (k === 'grito') { gemido(t, 1.25, 1.15 * vol, 122, 58, true); baque(0.04, 0.9, 74); hiss(t, 1.1, 0.16 * vol, 900, { to: 300, q: 0.5 }); }
+  },
+  /** Quem explora: cair na água, agarrar a pedra, pisar no chão depois do pulo e o gemido de vez em quando. */
+  explora(k, vol = 1) {
+    if (!ready() || vol < 0.03) return; const t = ctx.currentTime; if (k === 'agua') { hiss(t, 0.5, 0.45 * vol, 900, { to: 2600, q: 0.6 }); hiss(t + 0.06, 0.9, 0.22 * vol, 420, { to: 200, q: 0.8 }); tone(180, t, 0.2, 0.2 * vol, { to: 70 }); for (let i = 0; i < 4; i++) tone(500 + Math.random() * 500, t + 0.25 + i * 0.09, 0.05, 0.05 * vol, { to: 1200 }); }
+    else if (k === 'pedra') { hiss(t, 0.12, 0.26 * vol, 1500, { to: 700, q: 1.4 }); hiss(t + 0.16, 0.16, 0.18 * vol, 1100, { to: 500, q: 1.4 }); } else if (k === 'chao') { tone(95, t, 0.14, 0.32 * vol, { to: 42 }); hiss(t, 0.09, 0.2 * vol, 600, { to: 200, q: 0.7 }); } else if (k === 'geme') gemido(t, 1.1 + Math.random() * 0.7, 0.24 * vol, 78 + Math.random() * 26, 58 + Math.random() * 14);
+  },
   toque() { if (ready()) tone(840, ctx.currentTime, 0.05, 0.14, { type: 'triangle' }); },
   venceu() { if (!ready()) return; const t = ctx.currentTime; [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, t + i * 0.11, 0.24, 0.24, { type: 'triangle' })); },
   perdeu() { if (!ready()) return; const t = ctx.currentTime; [440, 392, 330, 262].forEach((f, i) => tone(f, t + i * 0.15, 0.26, 0.22, { type: 'triangle' })); },

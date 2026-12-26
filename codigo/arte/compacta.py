@@ -89,11 +89,6 @@ def grava(t):
     W.i16('ty',np.round(tv[:,1]/E)); l=np.round(np.sqrt(np.clip(tl/4,0,1))*255).astype(int); [W.u8('tl',np.diff(l[:,k],prepend=0)&255) for k in range(3)]; man['t']=[na,[round(float(x),4) for x in rr],46.0]
     if t=='selva':
         from cena_h import AGUA; X,Z=np.meshgrid(np.linspace(-31,34,100),np.linspace(-63.5,-20,76)); W.i16('ag',np.round((AGUA-H(X,Z))*500).clip(-30000,30000)); man['a']=dict(nx=100,nz=76,x=[-31,34],z=[-63.5,-20],y=AGUA)
-    # onde dá para andar fora da arena
-    j=json.load(open(f'dados/{t}/anda.json')); B=open(f'dados/{t}/anda.bin','rb').read(); n=j['n']; h=np.frombuffer(B,'<i2',n*n).reshape(n,n).astype(int); liv=np.unpackbits(np.frombuffer(B,'u1',offset=n*n*2),bitorder='little')[:n*n].reshape(n,n).astype(bool); alt=np.unpackbits(np.frombuffer(B,'u1',offset=n*n*2+(n*n+7)//8),bitorder='little')[:n*n].reshape(n,n)
-    r=int(np.ceil((j['re']+2)/j['p'])); s0=n//2-r; h=h[s0:s0+2*r,s0:s0+2*r]; liv=liv[s0:s0+2*r,s0:s0+2*r]; perto=liv.copy()
-    for _ in range(2): perto=perto|np.roll(perto,1,0)|np.roll(perto,-1,0)|np.roll(perto,1,1)|np.roll(perto,-1,1)
-    h=np.where(perto,h//2,0); W.i16('nh',np.concatenate([x-(h[k-1] if k else 0) for k,x in enumerate(h)])); W.u8('nl',np.packbits(liv.reshape(-1),bitorder='little')); W.u8('nt',np.packbits(alt[s0:s0+2*r,s0:s0+2*r].reshape(-1),bitorder='little')); man['n']=dict(n=2*r,p=j['p'],ri=j['ri'],re=j['re'])
     off=0; S={}; blob=[]
     for k,v in W.b.items(): b=b''.join(v); S[k]=[off,len(b)]; off+=len(b); blob.append(b)
     man['s']=S; J=json.dumps(man,separators=(',',':')).encode(); raw=np.uint32(len(J)).tobytes()+J+b''.join(blob); z=zlib.compressobj(9,zlib.DEFLATED,-15,9); z=z.compress(raw)+z.flush(); open(f'dados/{t}/cena.bin','wb').write(z); print(t,'cena.bin',len(raw),'->',len(z),{k:len(zlib.compress(b''.join(v),9)) for k,v in W.b.items()})

@@ -4,7 +4,7 @@ PT=sys.argv[1]; E=sys.argv[2] if len(sys.argv)>2 else 'selva'; falhou=[]
 BT=['a','b','x','y','lb','rb','start','select','up','down','left','right']
 def ok(c,m,x=''): print(('PASSOU ' if c else 'FALHOU ')+m,'' if c else str(x)[:400],flush=True); c or falhou.append(m)
 with sync_playwright() as p:
-    t=Tela(navegador(p),dict(estilo=E,viu=1,gfx='baixo',learned=9),nova=dict(codigo=7,versao='6.0',online=dict(servidor=f'http://127.0.0.1:{PT}')),tam=(800,360),escala=1.5)
+    t=Tela(navegador(p),dict(estilo=E,viu=1,gfx='baixo',learned=9),nova=dict(codigo=8,versao='7.0',online=dict(servidor=f'http://127.0.0.1:{PT}')),tam=(800,360),escala=1.5)
     def press(k,n=1):
         for _ in range(n): t.e("b=>{P.on=1;P.bits=1<<b;P.hit=1<<b}",BT.index(k)); t.tick(2); t.e("P.bits=0"); t.tick(2)
     painel=lambda:t.e('__teste.panel'); foco=lambda:t.e('__teste.focus') or ''

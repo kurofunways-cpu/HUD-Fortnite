@@ -5,7 +5,7 @@ cd "$(dirname "$0")"; D=${1:-/home/claude/natampa-pub}; NEWS=$2
 mkdir -p $D/codigo $D/.github/workflows
 rsync -a --delete --exclude arte --exclude 'chave.jks' --exclude 'senha.txt' --exclude build --exclude node_modules --exclude .wrangler --include '/test/anterior.apk' --include '/test/teste.apk' --exclude '*.apk' --exclude '*.idsig' --exclude 'test/*.png' --exclude 'p.out.js' --exclude __pycache__ ./ $D/codigo/
 mkdir -p $D/codigo/arte && cp /home/claude/arte/*.py /home/claude/arte/*.mjs /home/claude/arte/*.c $D/codigo/arte/ && rm -f $D/codigo/arte/{g2,g3,p1,p2,p4,p5}.py
-cp android/Na-Tampa.apk README.md $D/; cp testar.yml $D/.github/workflows/na-tampa.yml; rm -f $D/.github/workflows/testar.yml; rm -f $D/codigo/testar.yml $D/codigo/README.md
+cp android/Na-Tampa.apk README.md $D/; cp testar.yml $D/.github/workflows/na-tampa.yml; cp testar-servidor.yml $D/.github/workflows/na-tampa-servidor.yml; rm -f $D/.github/workflows/testar.yml; rm -f $D/codigo/testar.yml $D/codigo/testar-servidor.yml $D/codigo/README.md
 printf 'chave.jks\nsenha.txt\n*.idsig\nnode_modules/\n' > $D/.gitignore
 python3 - "$D" "$NEWS" <<'P'
 import sys,json,hashlib,re,subprocess,os

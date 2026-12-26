@@ -2,9 +2,10 @@ import * as T from 'three';
 import { Sim, LEVELS, REACH, angle, R } from './sim.js';
 import { Online } from './online.js';
 import { ESTILOS, TIPOS, FALTA } from './estilos.js';
-import { makeWorld, loadImages, QUEDA, fura } from './world.js';
+import { makeWorld, loadImages, QUEDA, fura, lume, noite } from './world.js';
 import { capricho } from './pano.js';
-import { Passeio } from './passeio.js';
+import { Passeio, MODO, NASCE } from './passeio.js';
+import { Covas, camera as filme, breu } from './cova.js';
 import { clube } from './clube.js';
 import * as real from './people.js';
 import { Ball, Sparks, ring, Flash } from './ball.js';
@@ -38,7 +39,7 @@ real.loadPeople(E); await new Promise(ok => setTimeout(ok, 30));
 
 // ---------- desenho
 // primeira vez: começa por um palpite pela memória e pelos núcleos; depois, uma vez por dia, tenta um degrau acima (da outra vez o celular podia só estar quente)
-if (store.gfx === 'auto') { const d = new Date().toDateString(), m = navigator.deviceMemory || 4, n = navigator.hardwareConcurrency || 8; if (store.qv !== 6) { store.qv = 6; store.q = m <= 2 ? 4 : m <= 3 || n <= 4 ? 3 : m <= 4 ? 2 : 0; } else if (store.qDia !== d && store.q > 0) store.q--; store.qDia = d; save(); }
+if (store.gfx === 'auto') { const d = new Date().toDateString(), m = navigator.deviceMemory || 4, n = navigator.hardwareConcurrency || 8; if (store.qv !== 6) { store.qv = 6; store.q = m <= 2 ? 4 : m <= 3 || n <= 4 ? 3 : m <= 4 ? 2 : 0; } else if (store.qDia !== d) { if (store.q > 0) store.q--; if (store.qe > 0) store.qe--; } store.qDia = d; save(); }
 const canvas = $('#tela');
 const gl = new T.WebGLRenderer({ canvas, antialias: store.gfx === 'alto' || store.gfx === 'auto' && store.q < 3, powerPreference: 'high-performance' });
 gl.shadowMap.type = T.PCFShadowMap; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = E.exposicao;
@@ -51,15 +52,15 @@ const ball = new Ball(scene, E), sparks = new Sparks(scene, ball.fumo), dust = n
 const add = !E.cheio, reach = ring(scene, 0.07, { thick: 0.022, fill: 0.05, add }), aprox = ring(scene, 0.075, { thick: 0.03, add }), mark = ring(scene, 0.065, { thick: 0.10, fill: 0.25, add }), drop = [], BRANCO = E.aro;
 const dropMat = new T.MeshBasicMaterial({ map: ball.fumo, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false }), dropMatFora = dropMat.clone(), dropGeo = new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);
 // quanto sol bate em cada ponto do campo: quem entra na sombra da copa escurece junto
-const luz = !world.imagemChao ? () => 1 : (() => { const c = document.createElement('canvas'); c.width = c.height = 92; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(world.imagemChao, 0, 0, 92, 92); const d = g.getImageData(0, 0, 92, 92).data; return (x, z) => { const i = clamp(Math.floor(x + 46), 0, 91), j = clamp(Math.floor(z + 46), 0, 91), v = d[(j * 92 + i) * 4] / 255; return clamp((v * v * 4 - 0.45) / 2.0, 0, 1); }; })();
+const luzArena = !world.imagemChao ? () => 1 : (() => { const c = document.createElement('canvas'); c.width = c.height = 92; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(world.imagemChao, 0, 0, 92, 92); const d = g.getImageData(0, 0, 92, 92).data; return (x, z) => { const i = clamp(Math.floor(x + 46), 0, 91), j = clamp(Math.floor(z + 46), 0, 91), v = d[(j * 92 + i) * 4] / 255; return clamp((v * v * 4 - 0.45) / 2.0, 0, 1); }; })(), luz = (x, z) => world.mata && Math.max(Math.abs(x), Math.abs(z)) > 40 ? clamp((world.mata.terreno.luz(x, z)[1] - 0.45) / 2.0, 0, 1) : luzArena(x, z);
 
 // pontos na tela, sombra, capim, folhas de enfeite, chão nítido de lado, detalhe do chão, capricho dos panos (0 é o melhor)
 const STEPS = [[1.6, 1, 1, 1, 6, 1, 0], [1.3, 1, 1, 1, 4, 1, 0], [1.1, 1, 1, 0, 3, 0, 1], [0.95, 0, 1, 0, 2, 0, 1], [0.8, 0, 0, 0, 2, 0, 2], [0.62, 0, 0, 0, 1, 0, 2]];
-let quality = 0;
+let quality = 0, naMata = false; const folga = () => store.gfx === 'auto' ? store.qe || 0 : 0; // na mata há mais para pintar: ali os pontos e o alcance do 3D têm ajuste próprio
 function fit() {
   const s = store.gfx === 'alto' ? [2, 1, 1, 1, 8, 1, 0] : store.gfx === 'baixo' ? STEPS[4] : STEPS[quality = clamp(store.q, 0, 5)];
-  gl.setPixelRatio(Math.min(devicePixelRatio || 1, s[0])); gl.setSize(innerWidth, innerHeight, false);
-  gl.shadowMap.enabled = sun.castShadow = !!s[1]; veu.visible = !!s[1] && !!E.veu; veu.material.needsUpdate = true; world.capim(!!s[2]); world.folhas(!!s[3]); world.nitidez(s[4]); world.chaoFino(!!s[5]); capricho.v = s[6];
+  gl.setPixelRatio(Math.min(devicePixelRatio || 1, s[0]) * (naMata ? store.gfx === 'alto' ? 0.95 : 0.88 * 0.88 ** folga() : 1)); gl.setSize(innerWidth, innerHeight, false);
+  gl.shadowMap.enabled = sun.castShadow = !!s[1]; veu.visible = !!s[1] && !!E.veu && !naMata; veu.material.needsUpdate = true; world.capim(!!s[2]); world.folhas(!!s[3]); world.nitidez(s[4]); world.chaoFino(!!s[5]); capricho.v = s[6];
   { const px = gl.getPixelRatio() * innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360)); sparks.px.value = dust.px.value = px; world.px(px); }
   for (const d of drop) d.visible = !s[1]; dropMat.visible = !s[1];
   cam.aspect = innerWidth / innerHeight; view();
@@ -70,41 +71,50 @@ function watch(ms) { // se o aparelho não acompanha, baixa a nitidez sozinho
   if (store.gfx !== 'auto' || ms > 250 || frames < 60) return;
   slowSum += ms; if (++slowN < 50) return;
   const avg = slowSum / slowN; slowSum = slowN = 0;
+  if (naMata) { if (avg > 18.4 && folga() < 4) { store.qe = Math.min(4, folga() + (avg > 34 ? 2 : 1)); save(); fit(); } return; }
   if (avg > 18.4 && quality < 5) { store.q = Math.min(5, quality + (avg > 34 ? 2 : 1)); save(); fit(); } // a meta é 60 quadros por segundo
 }
 
 // ---------- estado
 let state = 'menu', panel = 'menu', sim, people = [], last = 0, clock = 0, slow = 0, olhado = -1, shake = 0, endAt = 0, wasHot = false, autoplay = false, frames = 0, elenco = null;
-const passeio = new Passeio(world.chao), extras = new Map(); let assiste = false; // quem está fora da rodada anda em volta da arena
+const mundo = () => { const m = world.explora(); return { solido: m.solido, terreno: m.terreno, agua: m.agua, raio: m.raio, aperto: (x, z) => m.aperto(x, z) }; }, passeio = new Passeio(mundo), extras = new Map(), covas = new Covas(scene, { ruinas: E.id === 'ruinas', terreno: () => world.explora().terreno, fumo: ball.fumo, terra: () => world.terra }); let assiste = false, pular = false; // quem está fora da rodada anda em volta da arena
 const view3 = { yaw: 0, pitch: 0.24, x: 0, y: 1.6, z: 0, dist: 6.3 };
 const input = new Input();
 input.bind($('#area'), $('#base'), $('#pino'), { block: $('#bbloqueio'), jump: $('#bpulo'), dash: $('#bimpulso'), pause: $('#bpausa'), mic: $('#bmic') });
 
 function start(opt) {
-  passeio.sai('eu'); assiste = false; for (const [id, q] of extras) { scene.remove(q.root, q.sombra); q.dispose(); extras.delete(id); } if (opt.mode !== 'online') passeio.limpa();
+  const fico = !!(passeio.eu && opt.lista && opt.lista[0].fora); if (!fico) { passeio.sai('eu'); assiste = false; if (opt.mode !== 'online') covas.limpa(); } for (const [id, q] of extras) { scene.remove(q.root, q.sombra); q.dispose(); extras.delete(id); } if (opt.mode !== 'online') passeio.limpa();
   for (const p of people) { scene.remove(p.root); p.dispose(); } for (const d of drop.splice(0)) scene.remove(d);
   sim = new Sim(opt); elenco = opt.lista || null; // no online cada pessoa vem com apelido, cor e arma
   people = sim.people.map((p, i) => { const L = elenco && elenco[i], q = new Person(L && i ? 1 + (L.lugar + 4) % 5 : i, L ? E.camisas[L.cor] : i ? null : E.camisas[store.cor], L ? L.arma : i ? null : minha()); q.vazio = false; scene.add(q.root); const d = new T.Mesh(dropGeo, dropMat); d.position.y = 0.04; d.visible = !gl.shadowMap.enabled; scene.add(d); drop.push(d); return q; });
   if (opt.cena) posar(); ball.reset(sim.ball); golpes.limpa(); slow = shake = endAt = 0; olhado = -1; etiquetas(); wasHot = false; input.release();
-  const p = sim.people[foco()]; if (opt.lista) for (const L of opt.lista) if (!L.fora) passeio.sai(L.net); Object.assign(view3, { x: p.x, z: p.z, yaw: Math.atan2(-p.x, -p.z), pitch: 0.24 });
+  const p = sim.people[foco()]; if (opt.lista) for (const L of opt.lista) if (!L.fora) passeio.sai(L.net); if (!fico) Object.assign(view3, { x: p.x, z: p.z, yaw: Math.atan2(-p.x, -p.z), pitch: 0.24 });
 }
-const online = () => !!sim && sim.mode === 'online', nomeDe = i => elenco && elenco[i] ? elenco[i].nome : real.botName(i), idDe = i => i === 0 ? 'eu' : elenco && elenco[i] ? elenco[i].net : 'bot' + i;
+const online = () => !!sim && sim.mode === 'online', solo = () => online() && !!lastOpt.local, // solo: explorando sem internet, com os bots jogando
+   nomeDe = i => elenco && elenco[i] ? elenco[i].nome : real.botName(i), idDe = i => i === 0 ? 'eu' : elenco && elenco[i] ? elenco[i].net : 'bot' + i;
 /** Quem a câmera acompanha: você; no online, depois de sair da rodada, quem está com a bola. */
 function foco() { if (!online() || (sim.people[0].alive || (!sim.people[0].fora && sim.people[0].gone < 1.6))) return 0; const b = sim.ball, k = b.posse >= 0 ? b.posse : b.target; if (olhado > 0 && sim.people[olhado] && sim.people[olhado].alive && clock - trocou < 2.5) return olhado; const q = k > 0 && sim.people[k].alive ? k : sim.people.findIndex((p, i) => i && p.alive); if (q !== olhado) trocou = clock; return olhado = q > 0 ? q : Math.max(0, sim.people.findIndex((p, i) => i && !p.fora)); } let trocou = -9;
 /** Quem a câmera acompanha de verdade: você andando do lado de fora, ou alguém da partida. */
 const visto = () => passeando() ? passeio.eu : sim.people[foco()], passeando = () => !!passeio.eu && !assiste;
 /** Onde está a pessoa i: na arena ou, se saiu da rodada, andando em volta. */
 const corpo = i => { const p = sim.people[i]; return p.alive ? p : passeio.de(i ? idDe(i) : 'eu') || p; };
-/** Saiu da rodada no online: aparece do lado de fora e pode andar. O botão grande troca entre andar e acompanhar a bola. */
+let volta = 0; const nascendo = () => passeando() && passeio.eu.modo === MODO.nasce;
+/** Saiu da rodada no online: sai da cova do lado de fora. Antes: aparece do lado de fora e pode andar. O botão grande troca entre andar e acompanhar a bola. */
 function passeia(dt, cmd) {
   const p = sim.people[0], pode = online() && !p.alive && (p.fora || p.gone > 1.7); if (!pode) { if (passeio.eu) { passeio.sai('eu'); assiste = false; } } else {
-    if (!passeio.eu) { const w = passeio.comeca(p.x, p.z); Object.assign(view3, { x: w.x, y: w.y + 1.62, z: w.z, yaw: w.yaw, pitch: 0.16, rec: 5 }); assiste = false; }
-    if (cmd && cmd.block) { assiste = !assiste; snd.play.toque(); if (!assiste) { const w = passeio.eu; Object.assign(view3, { x: w.x, y: w.y + 1.62, z: w.z, yaw: Math.atan2(-w.x, -w.z), pitch: 0.16, rec: 5 }); } }
-    const s = Math.sin(view3.yaw), c = Math.cos(view3.yaw); passeio.anda(dt, cmd && !assiste ? { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, jump: cmd.jump, dash: cmd.dash } : { mx: 0, mz: 0 });
+    if (!passeio.eu) { passeio.comeca(p.x, p.z); assiste = pular = false; } const w = passeio.eu, quer = cmd && (cmd.block || cmd.jump || cmd.dash) || pular; pular = false;
+    if (w.modo === MODO.nasce) { if (quer && w.nasce > 0.9) w.nasce = NASCE; passeio.anda(dt, { mx: 0, mz: 0 }); if (w.modo !== MODO.nasce) { Object.assign(view3, { x: w.x, y: w.y + 1.62, z: w.z, yaw: w.yaw, pitch: 0.16, rec: 1.6 }); volta = 0.5; } }
+    else { if (cmd && cmd.block) { assiste = !assiste; snd.play.toque(); if (!assiste) { const w = passeio.eu; Object.assign(view3, { x: w.x, y: w.y + 1.62, z: w.z, yaw: Math.atan2(-w.x, -w.z), pitch: 0.16, rec: 5 }); } }
+    const s = Math.sin(view3.yaw), c = Math.cos(view3.yaw); passeio.anda(dt, cmd && !assiste ? { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, jump: cmd.jump, dash: cmd.dash } : { mx: 0, mz: 0 }); }
   }
   passeio.passo(dt); // quem passeia e não está nesta rodada precisa de um corpo próprio
   if (online()) for (const [id, w] of passeio.gente) { if (id === 'eu' || extras.has(id) || elenco.some(L => L.net === id && !L.fora)) continue; const m = on.sala && on.sala.membros.get(id); if (!m || extras.size > 9) continue; const q = new Person(1 + (m.lugar + 4) % 5, E.camisas[m.cor], { tipo: m.arma[0], mod: m.arma[1] }); q.vazio = false; scene.add(q.root); q.sombra = new T.Mesh(dropGeo, dropMatFora); scene.add(q.sombra); q.tag = etiquetaDe(m.nome); extras.set(id, q); }
   for (const [id, q] of extras) if (!passeio.de(id)) { scene.remove(q.root, q.sombra); q.dispose(); q.tag.e.remove(); extras.delete(id); }
+  if (passeando()) { const m = world.mata; if (m && m.limpo.length !== covas.L.size) { m.limpo = [...covas.L.values()].map(q => [q.g.position.x, q.g.position.z, 3.5]); m.ult = null; } covas.passo(dt, [...passeio.gente].map(([id, w]) => { const k = elenco ? elenco.findIndex(L => L.net === id) : -1; return [id, w, id === 'eu' ? store.nome : k >= 0 ? nomeDe(k) : on.sala && on.sala.membros.has(id) ? on.sala.membros.get(id).nome : 'Player', luz(w.x, w.z)]; }), (id, k, w) => {
+    const eu = id === 'eu', d = eu ? 0 : Math.hypot(w.x - view3.x, w.z - view3.z), v = eu ? 1 : 0.8 / (1 + d * d * 0.012); snd.play.cova(k, v); if (d > 34) return; const forte = { treme: 0.15, mao: 0.30, mao2: 0.26, bate: 0.22, puxa: 0.16, levanta: 0.12, grito: 0.42 }[k];
+    if (k !== 'treme' && k !== 'grito') { dust.burst(w.x, w.y + 0.25, w.z, eu ? '#241c15' : E.id === 'ruinas' ? '#6b5236' : '#4f3a24', k === 'mao' ? 16 : 9, 2.6, 0.5, 0.35); } else if (k === 'grito') dust.burst(w.x, w.y + 0.2, w.z, eu ? '#2a221a' : E.poeira, 14, 3.6, 0.1, 0.5);
+    if (eu) { shake = Math.max(shake, forte); buzz(k === 'treme' ? 420 : k === 'grito' ? 380 : 110, k === 'treme' ? 70 : k === 'grito' ? 255 : 210); }
+  }); }
 }
 // menu: você e o parceiro olhando a cachoeira
 function posar() { const [a, b] = sim.people; Object.assign(a, { x: 0.25, z: -17.6, yaw: 3.0 }); Object.assign(b, { x: 1.95, z: -17.9, yaw: -2.9 }); }
@@ -120,7 +130,7 @@ function show(name) {
   panel = name; document.body.classList.toggle('empainel', !!name); for (const p of panels) $('#' + p).hidden = p !== name;
   $('#jogo').hidden = !(state === 'jogo' && !name) && name !== 'layout'; setFocus(null); if (tela.aberto !== (name === 'layout')) tela.abre(name === 'layout'); if (name !== 'sala' && name !== 'torneio' && name !== 'pessoa') salaDe = '';
   if (name && (input.usingPad || keyNav) && (name !== 'sala' || salaDe)) setFocus(first(name)); // na sala de espera nada vem marcado: um A repetido não pode ligar o microfone nem sair
-  if (name === 'menu') menuText(); if (PASSOS.includes(name)) steps(); if (name === 'online' || name === 'sala') telaOnline(); if (name === 'torneio') cl.telaTorneio(); if (name === 'dono') cl.telaDono(); if (name === 'pessoa') cl.telaPessoa(); if (name === 'conta') cl.telaConta(); cl.telaVoto(); if (name === 'som') telaSom(); if (name === 'pausa') { $('#bdenovo').hidden = online(); $('#bgente').hidden = !online(); $('#bchave').hidden = !on.tor; $('#bsair').textContent = online() ? 'Leave room' : 'Quit to menu'; $('#pausa h2').textContent = online() ? 'Online' : 'Paused'; } if (name === 'novas') novas(); if (state === 'menu') view(); if (name === 'visual') { aba = store.arma.tipo; looks(true); } if (name === 'estilo') styles();
+  if (name === 'menu') menuText(); if (PASSOS.includes(name)) steps(); if (name === 'online' || name === 'sala') telaOnline(); if (name === 'torneio') cl.telaTorneio(); if (name === 'dono') cl.telaDono(); if (name === 'pessoa') cl.telaPessoa(); if (name === 'conta') cl.telaConta(); cl.telaVoto(); if (name === 'som') telaSom(); if (name === 'pausa') { $('#bdenovo').hidden = online(); $('#bgente').hidden = !online() || solo(); $('#bchave').hidden = !on.tor; $('#bsair').textContent = online() && !solo() ? 'Leave room' : 'Quit to menu'; $('#pausa h2').textContent = online() && !solo() ? 'Online' : 'Paused'; } if (name === 'novas') novas(); if (state === 'menu') view(); if (name === 'visual') { aba = store.arma.tipo; looks(true); } if (name === 'estilo') styles();
   if (name) input.release();
 }
 let keyNav = false, salaDe = '';
@@ -196,14 +206,14 @@ let updating = false, newText = '';
 
 const GO = {
   treino: () => playGame({ mode: 'treino' }), arena: () => show('arena'), jogarArena: () => playGame({ mode: 'arena', bots: store.bots, level: store.level }), visual: () => show('visual'), estilo: () => show('estilo'), ajustes: () => show('ajustes'), controles: () => show('controles'), novas: () => show('novas'), toque: () => show('toque'), voz: () => show('voz'), layout: () => abreLayout(), fechaLayout: () => { save(); show('toque'); }, proximo: () => tela.proximo(), zeraUm: () => tela.zera(false), zeraLayout: () => { tela.zera(true); steps(); say('Layout reset'); }, mic: () => micro(), gente: () => { salaDe = 'pausa'; show('sala'); },  voltaSala: () => show('pausa'),
-  voltarAjustes: () => show(state === 'jogo' ? 'pausa' : 'menu'), menu: () => { if (!store.viu) { store.viu = 1; save(); } toMenu(); }, continuar: () => { show(null); snd.hush(false); last = 0; }, sairJogo: () => { if (online() || on.dentro) saiSala(); toMenu(); }, online: () => { show('online'); on.abre(); }, entrar: () => { gravaApelido(); on.entra(); }, tentar: () => on.abre(), sairSala: () => { saiSala(); toMenu(); }, fechaOnline: () => { gravaApelido(); if (!on.dentro) saiSala(); show('menu'); }, som: () => show('som'), depois: () => show('menu'), atualizarJa: () => { show('menu'); $('#batualizar').onclick(); }, denovo: () => { snd.hush(false); playGame(lastOpt); },
+  voltarAjustes: () => show(state === 'jogo' ? 'pausa' : 'menu'), menu: () => { if (!store.viu) { store.viu = 1; save(); } toMenu(); }, continuar: () => { show(null); snd.hush(false); last = 0; }, sairJogo: () => { if (online() && !solo() || on.dentro) saiSala(); toMenu(); }, online: () => { show('online'); on.abre(); }, entrar: () => { gravaApelido(); on.entra(); }, tentar: () => on.abre(), sairSala: () => { saiSala(); toMenu(); }, fechaOnline: () => { gravaApelido(); if (!on.dentro) saiSala(); show('menu'); }, som: () => show('som'), depois: () => show('menu'), atualizarJa: () => { show('menu'); $('#batualizar').onclick(); }, denovo: () => { snd.hush(false); playGame(lastOpt); }, explorar: () => { const de = lastOpt.level || store.level, bots = Array.from({ length: 4 }, (_, i) => ({ net: 'bot' + i, bot: true, nome: real.botName(i + 1), cor: (store.cor + i + 1) % E.camisas.length, arma: { tipo: TIPOS[i % 3], mod: i % 3 }, lugar: i + 1 })); playGame({ mode: 'online', local: true, level: de, lista: [{ net: store.eu, fora: true, lugar: 0, nome: store.nome, cor: store.cor, arma: minha() }, ...bots] }); },
 };
 const BACK = { novas: 'menu', toque: 'voltarAjustes', voz: 'voltarAjustes', layout: 'fechaLayout', estilo: 'menu', arena: 'menu', visual: 'menu', online: 'fechaOnline', sala: 'sairSala', som: 'voltarAjustes', novidade: 'depois', ajustes: 'voltarAjustes', controles: 'ajustes', pausa: 'continuar', final: 'menu' };
 for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => { snd.unlock(); snd.play.toque(); GO[b.dataset.vai](); };
 function toMenu() { snd.hush(false); if (state !== 'menu' || !sim) { state = 'menu'; start({ mode: 'treino', cena: true }); } else posar(); show('menu'); view(); }
-function pause() { if (state === 'jogo' && !panel) { show('pausa'); if (!online()) snd.hush(true); } }
+function pause() { if (state === 'jogo' && !panel) { show('pausa'); if (!online() || solo()) snd.hush(true); } }
 // chamadas pelo Android
-let saiu = 0; window.pausar = () => { voz.pausa(); if (online() || on.dentro) { input.release(); if (!saiu) saiu = Date.now(); } else pause(); snd.hush(true); };
+let saiu = 0; window.pausar = () => { voz.pausa(); if (online() && !solo() || on.dentro) { input.release(); if (!saiu) saiu = Date.now(); } else pause(); snd.hush(true); };
 window.retomar = () => { last = 0; if (saiu && !document.hidden) { const f = Date.now() - saiu; saiu = 0; if (f > 6000) on.volta(); } if (!document.hidden) voz.retoma(); if (!updating) aviso(newText ? 'nova' : 'parado', newText); if (panel !== 'pausa') snd.hush(false); };
 window.voltar = () => { if (panel === 'banido') return false; if (state === 'jogo' && !panel) { pause(); return true; } if (panel === 'sala' && salaDe) { show('pausa'); return true; } if (BACK[panel]) { GO[BACK[panel]](); return true; } return false; };
 // botão de atualizar: sempre à vista no menu
@@ -237,6 +247,7 @@ function hud(reset) {
   if (shown.v !== p.lives) { shown.v = p.lives;[...$('#vidas').children].forEach((e, i) => e.classList.toggle('foi', i >= p.lives)); }
   if (arena) sim.people.slice(1).filter(q => !q.fora).forEach((q, i) => { const e = $('#vivos').children[i]; if (put('b' + i, e, nomeDe(q.id) + (q.lives > 0 ? ' ' + q.lives : ''))) e.classList.toggle('foi', !q.alive); });
   const pad = input.usingPad; if (shown.pad !== pad) { shown.pad = pad; $('#jogo').classList.toggle('compad', pad); }
+  { const c = nascendo() || online() && !passeio.eu && !sim.people[0].alive && !sim.people[0].fora && sim.people[0].gone > 1.3; if (shown.nas !== c) { shown.nas = c; $('#jogo').classList.toggle('nasce', c); } }
   { const e = passeio.eu ? assiste ? 2 : 1 : 0; if (shown.pas !== e) { shown.pas = e; const j = $('#jogo').classList; j.toggle('passeia', e === 1); j.toggle('assiste', e === 2); $('#bbloqueio').setAttribute('aria-label', e === 1 ? 'Follow the ball' : e ? 'Walk around' : 'Block'); } }
   const w = p.alive && p.block <= 0 && p.rest > 0, w2 = p.alive && p.dashRest > 0; if (shown.w !== w) { shown.w = w; $('#bbloqueio').classList.toggle('espera', w); } if (shown.w2 !== w2) { shown.w2 = w2; $('#bimpulso').classList.toggle('espera', w2); }
 }
@@ -245,6 +256,8 @@ function hint(text) { const d = $('#dica'); if (d.hidden === !!text || (text && 
 
 const buzz = (ms, f = 200) => { const o = { tudo: 3, celular: 1, controle: 2 }[store.vibra]; if (o) vibrate(ms, f, input.usingPad ? o : o === 2 ? 2 : 1); }; // no toque vibra o celular; com controle, os dois
 /** Primeiro os outros aparelhos ficam sabendo, depois os efeitos. */
+/** Fora da arena o jogo soa mais longe; enquanto a cova se abre, quase não se ouve. */
+const longeDoJogo = () => nascendo() ? 0.07 : passeando() ? 1 / (1 + Math.max(0, Math.hypot(passeio.eu.x, passeio.eu.z) - 24) * 0.05) : 1;
 function events() {
   const game = state === 'jogo', me = game ? 0 : -1;
   for (const e of sim.events) {
@@ -253,20 +266,20 @@ function events() {
       const q = people[e.who], tipo = q.arma.tipo; q.vazio = false; q.acerta();
       sparks.burst(fx, fy, fz, E.faisca[mine ? 0 : 1], mine ? 26 : 12, mine ? 9 : 6); flash.at(fx, fy, fz, E.brilho[mine ? 0 : 1], mine ? 1.9 : 1.2); dust.burst(w.x, 0.15, w.z, E.poeira, mine ? 7 : 4, 2.4, 0.15, 0.4);
       if (tipo === 'espada') golpes.corte(w, w.yaw, mine ? CORTE : COOL, mine); else if (tipo === 'fogo') tiros.push({ who: e.who, x: e.x, y: e.y, z: e.z, mine });
-      ball.impacto(); if (game) snd.play.golpe(tipo, w.blocks, mine ? 1 : 0.42, idDe(e.who));
+      ball.impacto(); if (game) snd.play.golpe(tipo, w.blocks, mine ? 1 : 0.42 * longeDoJogo(), idDe(e.who));
       if (mine) { shake = Math.max(shake, tipo === 'fogo' ? 0.26 : 0.13); buzz(tipo === 'fogo' ? 75 : 55, tipo === 'fogo' ? 255 : 220); if (e.type === 'lance') continue; if (store.learned < 3) { store.learned++; save(); } best(w.blocks); }
     } else if (e.type === 'acerto') {
       sparks.burst(e.x, e.y, e.z, '#ff5a3c', 40, 10); flash.at(e.x, e.y, e.z, '#ff4a2a', 2.8); people[e.who].hurt(); dust.burst(sim.people[e.who].x, 0.2, sim.people[e.who].z, E.poeira, 14, 3.4, 0.25, 0.5);
-      if (game) { snd.play.tomou(); if (e.who === me) { shake = 0.55; slow = 0.5; buzz(320, 255); if (e.lives > 0) say(e.lives === 1 ? 'Last life!' : 'Ouch!'); } else if (e.lives <= 0) say(nomeDe(e.who) + ' is out!'); }
+      if (game) { if (nascendo()) continue; snd.play.tomou(); if (e.who === me) { shake = 0.55; slow = 0.5; buzz(320, 255); if (e.lives > 0) say(e.lives === 1 ? 'Last life!' : 'Ouch!'); } else if (e.lives <= 0) say(nomeDe(e.who) + ' is out!'); }
     } else if (!game) continue;
-    else if (e.type === 'posse') { ball.reset(sim.ball); if (e.who === me) { say('Your ball!'); snd.play.conta(true); buzz(60, 180); } else snd.play.conta(false); }
-    else if (e.type === 'saque') { ball.impacto(); snd.play.impulso(); }
+    else if (e.type === 'posse') { ball.reset(sim.ball); if (e.who === me) { say('Your ball!'); snd.play.conta(true); buzz(60, 180); } else if (!nascendo()) snd.play.conta(false); }
+    else if (e.type === 'saque') { ball.impacto(); if (!nascendo()) snd.play.impulso(); }
     else if (e.type === 'saiu') say(nomeDe(e.who) + ' left the room');
     else if (e.type === 'bloqueio') { const q = people[e.who]; q.vazio = q.arma.tipo === 'fogo'; if (e.who === me) snd.play.prepara(q.arma.tipo); }
     else if (e.type === 'pulo' && e.who === me) snd.play.pulo();
     else if (e.type === 'impulso' && e.who === me) { snd.play.impulso(); const p = sim.people[0]; dust.burst(p.x, 0.15, p.z, E.poeira, 9, 3, 0.2, 0.3); }
     else if (e.type === 'pouso') dust.burst(sim.people[e.who].x, 0.1, sim.people[e.who].z, E.poeira, 6, 2.2, 0.12, 0.35);
-    else if (e.type === 'fim' && !online()) { endAt = clock + 1.5; }
+    else if (e.type === 'fim' && (!online() || solo())) { endAt = clock + (solo() ? 4 : 1.5); }
   }
   if (online() && on.sala) on.sala.conta_eventos(sim.events); sim.events.length = 0;
 }
@@ -278,6 +291,7 @@ function disparos(game) {
 }
 function best(n) { if (n > store.top) { for (const t of TIPOS) FALTA[t].forEach((need, i) => { if (need > store.top && need <= n) { news.push(E.armas[t][i]); say('New weapon!'); } }); store.top = n; save(); } }
 function finish() {
+  if (solo()) { endAt = 0; start(lastOpt); return; }
   const o = sim.over, arena = sim.mode === 'arena'; endAt = 0; let title, text;
   if (arena) {
     if (o.win) store.wins++; store.bestArena = Math.max(store.bestArena, o.hits);
@@ -287,7 +301,7 @@ function finish() {
     title = rec ? 'New record!' : 'Practice over'; text = `You blocked ${plural(o.blocks, 'time', 'times')}.${rec ? '' : ` Your best is ${store.best}.`}`;
   }
   if (news.length) text += `\nYou unlocked: ${news.join(', ')}. Switch in Weapons and colors.`; news = [];
-  save(); $('#ftitulo').textContent = title; $('#ftexto').textContent = text; o.win ? snd.play.venceu() : snd.play.perdeu(); show('final');
+  save(); $('#bexplora').hidden = sim.people[0].alive; $('#ftitulo').textContent = title; $('#ftexto').textContent = text; o.win ? snd.play.venceu() : snd.play.perdeu(); show('final');
 }
 
 // ---------- em cima da cabeça: apelido (no online) e toques por segundo (se você quiser ver)
@@ -374,11 +388,24 @@ const tmp = new T.Vector3();
 function fora(dt, cmd) { // andando em volta da arena
   const w = passeio.eu, v = view3, now = performance.now(); if (cmd) { v.yaw = angle(v.yaw + cmd.turn); v.pitch = clamp(v.pitch + cmd.tilt, -0.12, 0.95); }
   if (store.assist && now - input.lastLook > 1300) { const m = Math.hypot(w.vx, w.vz); if (m > 2) { const d = angle(Math.atan2(w.vx, w.vz) - v.yaw); if (Math.abs(d) < 2.3) v.yaw = angle(v.yaw + d * (1 - Math.exp(-dt * 0.9))); } else if (w.parado > 1.6) { const b = sim.ball, d = angle(Math.atan2(b.x - w.x, b.z - w.z) - v.yaw); v.yaw = angle(v.yaw + d * (1 - Math.exp(-dt * 1.4))); } } // parado, vira para o jogo
-  const k = 1 - Math.exp(-dt * 13); v.x += (w.x - v.x) * k; v.z += (w.z - v.z) * k; v.y += (1.62 + w.y - v.y) * (1 - Math.exp(-dt * 9)); shake = Math.max(0, shake - dt * 1.6);
-  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), sobe = Math.tan(v.pitch) + 0.06, c = Math.cos(v.pitch) * 5.4, lim = passeio.recuo(v.x, v.y, v.z, fx, fz, sobe, c); v.rec = v.rec === undefined || lim < v.rec ? lim : v.rec + (lim - v.rec) * (1 - Math.exp(-dt * 3));
-  const x = v.x - fx * v.rec, z = v.z - fz * v.rec; cam.position.set(x, Math.max(world.chao.altura(x, z) + 0.4, v.y + sobe * v.rec), z); cam.lookAt(v.x + fx * 2.2, v.y + 0.12, v.z + fz * 2.2);
+  const k = 1 - Math.exp(-dt * 13), M = mundo(), alto = w.modo === MODO.agua ? 0.55 : 1.62; v.x += (w.x - v.x) * k; v.z += (w.z - v.z) * k; v.y += (alto + w.y - v.y) * (1 - Math.exp(-dt * 9)); shake = Math.max(0, shake - dt * 1.6);
+  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), sobe = Math.tan(v.pitch) + 0.06, c = Math.cos(v.pitch) * 5.4, q = Math.hypot(1, sobe), lim = Math.max(0.35, Math.min(...[0, 0.24, -0.24].map(l => M.solido.raio(v.x + fz * l, v.y, v.z - fx * l, -fx / q, sobe / q, -fz / q, (c + 0.3) * q, 0.3) / q - 0.3))); v.rec = v.rec === undefined || lim < v.rec ? lim : v.rec + (lim - v.rec) * (1 - Math.exp(-dt * 3));
+  const x = v.x - fx * v.rec, z = v.z - fz * v.rec; cam.position.set(x, Math.max(M.terreno.altura(x, z) + 0.4, M.agua === null ? -99 : M.agua + 0.3, v.y + sobe * v.rec), z); cam.lookAt(v.x + fx * 2.2, v.y + 0.12, v.z + fz * 2.2);
+}
+/** O filme de sair da cova. */
+function cenaCova(dt) {
+  const w = passeio.eu, S = mundo(); if (!w.lado) { let bom = -1; for (const s of [1, -1]) { let n = 0; for (const t of [0.7, 1.6, 2.6, 3.4, 4.6, 5.6]) { const [, a, d, h, ly] = filme(t), y = w.yaw + a * s, q = Math.hypot(d, h - ly), x = Math.sin(y) * d, z = Math.cos(y) * d; n += Math.min(1, S.solido.raio(w.x, w.y + ly, w.z, x / q, (h - ly) / q, z / q, q + 0.4) / q) - S.solido.empurra({ x: w.x + x, y: w.y + h - 0.5, z: w.z + z }, 0.7, 0.4, 0.6) * 1.5; } if (n > bom || !w.lado) { bom = n; w.lado = s; } } } // filma do lado que estiver mais livre
+  const F = filme(w.nasce), d = F[2], h = F[3], ly = F[4], tomba = F[5] * w.lado, y = w.yaw + F[1] * w.lado, dx = Math.sin(y), dz = Math.cos(y), by = w.y + ly, l = Math.hypot(d, h - ly), e = S.solido.raio(w.x, by, w.z, dx * d / l, (h - ly) / l, dz * d / l, l + 0.2) - 0.2, k = Math.max(0.45, Math.min(1, e / l)), s = shake * shake * 0.5 + 0.004; shake = Math.max(0, shake - dt * 0.9);
+  const u = clamp((w.nasce - 4.6) / 1.0, 0, 1), m = u * u * (3 - 2 * u); people[0].cabeca(tmp); const ax = (w.x + Math.sin(w.yaw) * 0.15) * (1 - m) + tmp.x * m, ay = by * (1 - m) + (tmp.y - 0.10 * (1 - clamp((w.nasce - 6) / 0.4, 0, 1))) * m, az = (w.z + Math.cos(w.yaw) * 0.15) * (1 - m) + tmp.z * m, sobe = (ay - by) * 0.75; // de pé, a câmera segue a cabeça
+  const x = w.x + dx * d * k, z = w.z + dz * d * k; cam.position.set(x + (Math.random() - 0.5) * s, Math.max(S.terreno.altura(x, z) + 0.16, w.y + ly + (h - ly) * k + sobe) + (Math.random() - 0.5) * s, z + (Math.random() - 0.5) * s); cam.lookAt(ax, ay, az); cam.rotateZ(tomba + Math.sin(clock * 27) * shake * 0.03); view3.rec = d * k;
+}
+/** Tela preta e bordas escuras: na morte, durante a cova e na volta. */
+function trevas(dt) {
+  const p = sim.people[0]; let b = 0, v = 0; if (state === 'jogo' && online() && !p.alive) { if (!passeio.eu) b = v = p.fora ? 1 : clamp((p.gone - 1.25) / 0.4, 0, 1); else if (nascendo()) { b = breu(passeio.eu.nasce); v = 1; } else if (volta > 0) { volta -= dt; b = clamp(volta / 0.45, 0, 1); v = b; } } b = Math.round(b * 50) / 50; v = Math.round(v * 50) / 50;
+  if (shown.breu !== b) { shown.breu = b; const e = $('#breu'); e.style.opacity = b; e.hidden = !b; } if (shown.trevas !== v) { shown.trevas = v; const e = $('#trevas'); e.style.opacity = v; e.hidden = !v; }
 }
 function follow(dt, cmd) {
+  if (nascendo()) { cenaCova(dt); const h = gl.domElement.height; fura.value.set(gl.domElement.width / h, h, view3.rec - 0.3); return; }
   if (passeando()) { fora(dt, cmd); { const h = gl.domElement.height; fura.value.set(gl.domElement.width / h, h, view3.rec - 0.3); } return; } fura.value.z = 0;
   const f0 = foco(), p = sim.people[f0], b = sim.ball, v = view3, now = performance.now();
   if (cmd) { v.yaw = angle(v.yaw + cmd.turn); v.pitch = clamp(v.pitch + cmd.tilt, 0.0, 1.05); }
@@ -396,7 +423,7 @@ function follow(dt, cmd) {
 }
 /** Some com quem ficar entre a câmera e o seu personagem. */
 function clear() {
-  const eu = passeando(), f0 = eu ? 0 : foco(), p = visto(), x = p.x - cam.position.x, z = p.z - cam.position.z, l = Math.hypot(x, z) || 1; if (eu && view3.rec < 1.5) people[0].root.visible = false;
+  const eu = passeando(), f0 = eu ? 0 : foco(), p = visto(), x = p.x - cam.position.x, z = p.z - cam.position.z, l = Math.hypot(x, z) || 1; if (eu && view3.rec < 1.0 && !nascendo()) people[0].root.visible = false;
   for (const [id, q] of extras) { const o = passeio.de(id); if (o && Math.hypot(o.x - cam.position.x, o.z - cam.position.z) < 1.3) q.root.visible = false; }
   people.forEach((q, i) => { if (i === f0) return; const o = corpo(i), a = o.x - cam.position.x, c = o.z - cam.position.z, on = (a * x + c * z) / l; if (on < l - 1 && Math.abs(a * z - c * x) / l < 1.5 + on * 0.1) q.root.visible = false; });
 }
@@ -405,6 +432,21 @@ function menuCam(dt) { // no menu, de trás; em Escudo e camisa, de frente
   const close = panel === 'visual', k = frames < 3 ? 1 : 1 - Math.exp(-dt * 2.6), t = clock, p = sim.people[0];
   if (close) { mp.set(0.1 + Math.sin(t * 0.3) * 0.25, 1.45, -13.9); ml.set(p.x, 1.02, p.z); } else { mp.set(-0.35 + Math.sin(t * 0.13) * 0.35, 1.72 + Math.sin(t * 0.21) * 0.06, -12.9); ml.set(...E.olhar); }
   mc.p.lerp(mp, k); mc.l.lerp(ml, k); cam.position.copy(mc.p); cam.lookAt(mc.l); const to = close ? 0.35 : 3.0; p.yaw = angle(p.yaw + angle(to - p.yaw) * (1 - Math.exp(-dt * 5)));
+}
+
+let modoAnt = 0, geme = 9;
+/** Enquanto alguém explora neste aparelho, a mata em volta vira 3D. */
+function explora(dt) {
+  { const w = passeio.eu; if (w && !assiste) { if (w.modo !== modoAnt) { if (w.modo === MODO.agua) { snd.play.explora('agua'); dust.burst(w.x, w.y, w.z, '#dff2f4', 12, 2.6, 0.5, 0.3); } else if (w.modo === MODO.sobe) snd.play.explora('pedra'); else if (modoAnt === MODO.ar && w.modo === MODO.chao) { snd.play.explora('chao'); dust.burst(w.x, w.y + 0.1, w.z, E.poeira, 5, 1.8, 0.12, 0.3); } modoAnt = w.modo; } if ((geme -= dt) < 0) { geme = 9 + Math.random() * 14; if (w.modo !== MODO.nasce) snd.play.explora('geme'); } } }
+  const w = passeando() ? passeio.eu : null, m = world.mata; covas.mostra(!!w); if (!!w !== naMata) { naMata = !!w; slowSum = slowN = 0; gl.shadowMap.autoUpdate = !w; fit(); } if (w) { m.atualiza(cam, w.x, w.z, store.gfx === 'alto' ? 0 : store.gfx === 'baixo' ? 4 : Math.min(5, quality + folga())); const a = nascendo() ? 0.05 : E.lume || 0.17; lume.value += (a - lume.value) * (1 - Math.exp(-dt * 3)); } else { if (m) m.some(); lume.value = 0; }
+}
+
+const DIA = [sun.color.clone(), sun.intensity, scene.environmentIntensity], LUAR = new T.Color(E.id === 'ruinas' ? '#ff9a78' : '#a4c6ff'), BRASA = new T.Color(E.id === 'ruinas' ? '#ff6a34' : '#dcffc0'), rumoSol = new T.Vector3();
+/** Enquanto a cova se abre o mundo vira noite: luar por trás e, no fim, a luz das rachaduras acende o rosto por baixo. */
+function clima(game) {
+  const n = game && nascendo() ? passeio.eu.nasce : 9, e = n < 7.3; if (!e && !noite.value) return; noite.value = e ? 1 : 0; if (!e) { sun.color.copy(DIA[0]); sun.intensity = DIA[1]; scene.environmentIntensity = DIA[2]; return; }
+  const y = passeio.eu.yaw, f = Math.sin(y), c = Math.cos(y), k = clamp((n - 5.2) / 0.7, 0, 1), l = 1 - k, pul = 0.8 + 0.2 * Math.sin(clock * 17) * Math.sin(clock * 5.3); g = n < 1.45 ? 0.75 : -0.55; rumoSol.set((f * g + c * 0.65) * l + (f * 0.62 + c * 0.62) * k, 0.72 * l - 0.42 * k, (c * g - f * 0.65) * l + (c * 0.62 - f * 0.62) * k).normalize(); // luar de frente para ler a lápide, depois por trás
+  sun.target.position.y = passeio.eu.y; sun.position.copy(sun.target.position).addScaledVector(rumoSol, 34); sun.color.copy(LUAR).lerp(BRASA, k); sun.intensity = (n < 1.45 ? 3.4 : 6.2) * l + (E.id === 'ruinas' ? 10 : 5) * k * pul; hemi.intensity *= 0.24 + 0.06 * k; scene.environmentIntensity = DIA[2] * 0.12;
 }
 
 // ---------- avisos de perigo
@@ -449,31 +491,31 @@ let avisei = 0, contagemT = -1; const quadrado = () => /sony|playstation|dual ?s
 function tick(dt, draw = true) {
   if (!frames++) window.comecou = true; clock += dt; const pad = input.poll(); padInfo(pad);
   let sdt = dt, cmd = null; const game = state === 'jogo';
-  const rede = online(); if (panel) { nav(pad, dt); if (!rede && game && panel !== 'final') sdt = 0; if (!game) sdt = 0; }
+  const rede = online() && !solo(); if (panel) { nav(pad, dt); if (!rede && game && panel !== 'final') sdt = 0; if (!game) sdt = 0; }
   else { cmd = input.read(dt); if (cmd.mic) micro(); if (cmd.pause) { pause(); if (!rede) sdt = 0; } }
   if (slow > 0) { slow -= dt; if (!rede) sdt *= 0.35; }
   if (game && (!panel || rede)) {
     const p = sim.people[0], hot = sim.ball.on && sim.ball.target === 0, inside = hot && sim.eta(p) < 0.10;
-    const minha0 = sim.ball.posse === 0; if (store.learned < 3 && !sim.over && !rede) { // nas primeiras bolas o jogo quase para e mostra a hora certa
+    const minha0 = sim.ball.posse === 0; if (store.learned < 3 && !sim.over && !online()) { // nas primeiras bolas o jogo quase para e mostra a hora certa
       const btn = input.usingPad ? quadrado() : store.toca ? 'the screen' : 'the big button', aperta = input.usingPad ? 'press' : 'tap';
       if (inside && p.block <= 0) sdt *= 0.06; hint(minha0 ? `The ball is yours. Aim with the camera and ${aperta} ${btn}` : inside ? `Now! ${aperta[0].toUpperCase() + aperta.slice(1)} ${btn}` : hot ? 'The ball is coming. Wait for the red circle to close' : null);
-    } else hint(minha0 && !sim.over ? 'Aim and block to launch' : passeio.eu && clock - (avisei || (avisei = clock)) < 7 ? `${on.tor ? duelam() : p.fora ? 'You join in the next round.' : 'You are out.'} Walk around, or ${input.usingPad ? 'press ' + quadrado() : 'tap the eye'} to follow the ball` : null); if (!passeio.eu) avisei = 0;
-    let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: cmd.jump, dash: cmd.dash, aim: f }; } else if (rede) i = { mx: 0, mz: 0, aim: view3.yaw };
+    } else hint(minha0 && !sim.over ? 'Aim and block to launch' : passeio.eu && !nascendo() && clock - (avisei || (avisei = clock)) < 7 ? `${solo() ? 'Back from the dead.' : on.tor ? duelam() : p.fora ? 'You join in the next round.' : 'You are out.'} Explore: run into a rock to climb it, or ${input.usingPad ? 'press ' + quadrado() : 'tap the eye'} to follow the ball` : null); if (!passeio.eu || nascendo()) avisei = 0;
+    let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: cmd.jump, dash: cmd.dash, aim: f }; } else if (online()) i = { mx: 0, mz: 0, aim: view3.yaw };
     if (autoplay && i) { i.mx = Math.sin(clock * 0.7) * 0.6; i.mz = Math.cos(clock * 0.9) * 0.6; i.block = minha0 || (hot && sim.eta(p) < 0.15); }
-    advance(sdt, i); if (rede) passeia(dt, cmd);
+    advance(sdt, i); if (online()) passeia(dt, cmd);
   } else if (sdt) advance(sdt, null);
   on.passo(dt); events(); quemFala(); if (game) { hud(false); if (endAt && clock > endAt) finish(); }
   const vis = game ? sdt : dt, win = game && sim.over && sim.over.win; people.forEach((q, i) => {
     const p = corpo(i), L = panel === 'visual' ? 1 : luz(p.x, p.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, vis, clock, !game ? (panel === 'visual' && !i ? 'mostra' : 'calmo') : win && !i || (sim.over && rede && sim.over.who === i) ? 'festa' : '');
-    q.setShade(q.shade); const lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.detalhe(lg); q.fisica(p, vis > 0 ? vis : dt * 0.0001, clock, lg); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.position.y = p.passeia ? p.piso + 0.07 : 0.04; if (p.passeia !== d.fora) { d.fora = p.passeia; d.material = p.passeia ? dropMatFora : dropMat; d.visible = p.passeia || !gl.shadowMap.enabled; } d.scale.setScalar(Math.max(0.01, 1 - p.y * 0.16) * (p.alive ? 1 : 0.01));
+    q.setShade(q.shade); const lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.detalhe(lg); q.fisica(p, vis > 0 ? vis : dt * 0.0001, clock, lg); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.position.y = p.passeia ? p.modo > 2 ? -50 : p.piso + 0.07 : 0.04; if (p.passeia !== d.fora) { d.fora = p.passeia; d.material = p.passeia ? dropMatFora : dropMat; d.visible = p.passeia || !gl.shadowMap.enabled; } d.scale.setScalar(Math.max(0.01, 1 - p.y * 0.16) * (p.alive ? 1 : 0.01));
   });
-  for (const [id, q] of extras) { const p = passeio.de(id); if (!p) continue; const L = luz(p.x, p.z), lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, dt, clock, ''); q.setShade(q.shade); q.detalhe(lg); q.fisica(p, dt, clock, lg); q.sombra.position.set(p.x, p.piso + 0.07, p.z); }
+  for (const [id, q] of extras) { const p = passeio.de(id); if (!p) continue; const L = luz(p.x, p.z), lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, dt, clock, ''); q.setShade(q.shade); q.detalhe(lg); q.fisica(p, dt, clock, lg); q.sombra.position.set(p.x, p.modo > 2 ? -50 : p.piso + 0.07, p.z); }
   { const e = E.exposicao * (game && passeando() ? E.fora || 1 : 1); gl.toneMappingExposure += (e - gl.toneMappingExposure) * (1 - Math.exp(-dt * 2.5)); }
   disparos(game); if (panel === 'visual') people[1].root.visible = false;
-  if (game) { follow(dt, cmd); clear(); cam.updateMatrixWorld(); etiqueta(dt); } else menuCam(dt); hemi.intensity = E.luzCeu[2] * (panel === 'visual' ? 1.7 : 1);
-  { const p = game ? visto() : sim.people[0]; sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(SOL, 34); }
+  if (game) { follow(dt, cmd); clear(); cam.updateMatrixWorld(); etiqueta(dt); } else menuCam(dt); trevas(dt); explora(dt); hemi.intensity = E.luzCeu[2] * (panel === 'visual' ? 1.7 : 1);
+  { const p = game ? visto() : sim.people[0]; sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(SOL, 34); } clima(game);
   if (panel === 'sala') salaTempo(); if (panel === 'torneio' && on.tor && on.sala && on.sala.pronto) { const f = Math.ceil(on.sala.falta), t = on.sala.fase === 'jogo' ? 0 : f; if (t !== contagemT) { contagemT = t; const D = on.sala.duelo; if (t > 0 && D) $('#ttexto').textContent = `Next: ${on.sala.nomeDe(D.a)} vs ${on.sala.nomeDe(D.b)}, in ${t}`; } } const d = danger(clock); if (game && !sim.over) ball.update(sim.ball, d.hot, sdt || 1e-5, cam, clock); else ball.show(false);
-  sparks.update(dt); dust.update(dt); flash.update(dt, cam); golpes.update(dt, cam); world.update(dt); snd.beat(sim.ball.speed, !game || (!!panel && !rede)); snd.ambiente(Math.hypot(cam.position.x - QUEDA.x, cam.position.z - QUEDA.y), !game);
+  sparks.update(dt); dust.update(dt); flash.update(dt, cam); golpes.update(dt, cam); world.update(dt); snd.cinema(nascendo()); snd.beat(sim.ball.speed, !game || (!!panel && !rede)); snd.ambiente(Math.hypot(cam.position.x - QUEDA.x, cam.position.z - QUEDA.y), !game);
   if (draw) gl.render(scene, cam);
 }
 function advance(dt, i) { while (dt > 1e-6 && sim) { const h = Math.min(dt, 1 / 60); sim.step(h, i); dt -= h; if (i) i = { ...i, block: false, jump: false, dash: false }; } }
@@ -482,5 +524,6 @@ window.bordas = v => { const [l, r] = v.split('|').map(Number), s = document.doc
 if (N && N.bordas) window.bordas(N.bordas());
 apply(); botao(); toMenu(); if (!store.viu) show('estilo'); fit(); aviso('parado', ''); tick(1 / 60); if (store.ban === 'total') cl.banido('total'); cl.confere(false); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
 // usado só pelos testes automáticos
-window.__teste = { cam, passeio, extras, vista: view3, voz, tela, sonda: snd.sonda, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
+$('#bpular').onclick = () => { pular = true; };
+window.__teste = { cam, covas, world, luz, lume, mundo, passeio, extras, vista: view3, voz, tela, sonda: snd.sonda, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
 })().catch(e => { console.error(e); if (window.onerror) window.onerror(String(e)); });

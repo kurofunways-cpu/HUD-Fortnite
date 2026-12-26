@@ -36,7 +36,7 @@ def tema(t):
     D=f'dados/{t}/'; X=json.load(open(f'/tmp/mold/simples-{t}.json'))
     G=json.load(open(D+'gente.json')); B=open(D+'gente.bin','rb').read(); r=lambda e,k,c,ty,s:np.frombuffer(B,ty,e['n']*c,e[k]).reshape(-1,c) if s is None else None; P=Cano(); C=Cano()
     for k,e in G['pessoas'].items():
-        rd=lambda q,c,ty:np.frombuffer(B,ty,e['n']*c,e[q]).reshape(-1,c); o,(a,l)=ordem(*X['gente'][k]); n=dict(ossos=e['ossos'],n=len(o),t=len(a),t2=len(l)); n['p']=P.f(rd('p',3,'<f4')[o],2e-4); n['nn']=P.b(rd('nn',4,'i1')[o],1,7); n['u']=P.f(rd('u',2,'<f4')[o],1/8192); n['j']=P.b(rd('j',4,'u1')[o],0); n['w']=P.b(rd('w',4,'u1')[o],0); n['i']=P.i(a); n['i2']=P.i(l); G['pessoas'][k]=n
+        rd=lambda q,c,ty:np.frombuffer(B,ty,e['n']*c,e[q]).reshape(-1,c); o,(a,l)=ordem(*X['gente'][k]); n=dict(ossos=e['ossos'],n=len(o),t=len(a),t2=len(l)); n['p']=P.f(rd('p',3,'<f4')[o],2e-4); n['nn']=P.b(rd('nn',4,'i1')[o],1,7); n['u']=P.f(rd('u',2,'<f4')[o],1/8192); n['j']=P.b(rd('j',4,'u1')[o],0); n['w']=P.b(rd('w',4,'u1')[o],0); n['i']=P.i(a); n['i2']=P.i(l); G['pessoas'][k]=n; g=np.load(D+'garra.npz'); inv=np.full(e['n'],-1); inv[o]=np.arange(len(o)); gi=inv[g[k+'_i']]; ok=np.where(gi>=0)[0]; ok=ok[np.argsort(gi[ok])]; n['ng']=len(ok); n['gi']=P.f(gi[ok][:,None],1); n['gd']=P.f(g[k+'_d'][ok],3e-4); n['gn']=P.b(g[k+'_n'][ok],1,7)
     G['pecas']={k:v for k,v in G['pecas'].items() if not k.startswith(('espada','arma','escudo'))}
     for k,e in G['pecas'].items():
         rd=lambda q,c,ty:np.frombuffer(B,ty,e['n']*c,e[q]).reshape(-1,c); I=np.frombuffer(B,'<u2',e['t'],e['i']); o,(a,)=ordem(I); e['n']=len(o); p,nn,c=rd2=(np.frombuffer(B,'<f4',0),)*3 if 0 else (None,)*3

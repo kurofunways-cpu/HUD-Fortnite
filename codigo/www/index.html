@@ -9,7 +9,7 @@ document.documentElement.className = window.ESTILO;</script>
 </head>
 <body>
 <canvas id="tela"></canvas>
-<div id="perigo"></div><div id="seta"><svg viewBox="0 0 40 40"><path d="M20 3 37 35 20 27 3 35Z"/></svg></div>
+<div id="trevas" hidden></div><div id="breu" hidden></div><div id="perigo"></div><div id="seta"><svg viewBox="0 0 40 40"><path d="M20 3 37 35 20 27 3 35Z"/></svg></div>
 
 <div id="jogo" hidden>
   <div id="area"></div>
@@ -17,6 +17,7 @@ document.documentElement.className = window.ESTILO;</script>
   <div id="placar"><b id="pontos">0</b><span id="legenda">blocks</span></div>
   <span id="kmh"></span>
   <button id="bmic" aria-label="Microphone" hidden><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zM5 11h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.900V21h-2v-3.100A7 7 0 0 1 5 11z"/><path class="corta" d="M3.400 2 2 3.400 20.600 22 22 20.600z"/></svg></button>
+  <button id="bpular">Skip</button>
   <button id="bpausa" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
   <div id="vivos"></div>
   <div id="base"><i id="pino"></i></div>
@@ -223,7 +224,7 @@ document.documentElement.className = window.ESTILO;</script>
 <section id="final" class="painel cartaz" hidden>
   <h2 id="ftitulo"></h2>
   <p id="ftexto"></p>
-  <div class="fim"><button data-vai="denovo" class="f1 cheio" data-foco>Play again</button><button data-vai="menu" class="liso">Menu</button></div>
+  <div class="fim"><button data-vai="denovo" class="f1 cheio" data-foco>Play again</button><button data-vai="explorar" id="bexplora" class="liso" hidden>Rise and explore</button><button data-vai="menu" class="liso">Menu</button></div>
 </section>
 <div id="falha" hidden>The game did not open on this device. Update “Android System WebView” in the Play Store and open it again.</div>
 <script>if (!window.FinalizationRegistry) window.FinalizationRegistry = function () { this.register = this.unregister = function () {}; }; /* WebView antiga */

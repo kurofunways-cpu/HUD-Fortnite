@@ -1,7 +1,7 @@
 # Embute os arquivos de cada estilo num script próprio: só o escolhido é carregado (a página abre de file://, onde não dá para buscar arquivos).
 # O que é igual nos dois estilos vai uma vez só, em dados-comum.js.
 import base64,os,json,hashlib
-T=('selva','ruinas'); D={t:f'/home/claude/arte/dados/{t}/' for t in T}; FORA=('mundo.','anda.','gente.','armas.')
+T=('selva','ruinas'); D={t:f'/home/claude/arte/dados/{t}/' for t in T}; FORA=('mundo.','anda.','gente.','armas.','garra.')
 A={t:{f:open(D[t]+f,'rb').read() for f in sorted(os.listdir(D[t])) if not f.startswith(FORA)} for t in T}; comum=[f for f in A['selva'] if A['ruinas'].get(f)==A['selva'][f]]
 def grava(nome,arqs,var):
     o={}
