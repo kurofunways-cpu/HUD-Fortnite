@@ -1,20 +1,16 @@
 {
-  "codigo": 12,
-  "versao": "8.3",
+  "codigo": 13,
+  "versao": "8.4",
   "apk": "Na-Tampa.apk",
-  "sha256": "01c1016c9bc65d80c5249d1543911e5bc9790a97ff287e808051ecb34d848bbd",
-  "novidades": "Leave the map over the edge: there are ten endings now, five for the living and five for zombies. Five ways to come back to life and five ways to rise as a zombie.",
+  "sha256": "d20eae6b165ae0ff2c213c05ebfb814fa67de492f89275687cc8c6dab7a03906",
+  "novidades": "Tap block fast and hear the shouts: muda muda! Settings, Game: turn the JoJo reference off.",
   "notas": {
     "add": [
-      "Leave the map over the edge: there are ten endings now, five for the living and five for zombies.",
-      "Five ways to come back to life and five ways to rise as a zombie.",
-      "The first to fall in a round rises as a zombie. Everyone else comes back alive.",
-      "The fallen stay in the arena until the round ends.",
-      "Online bots play better than Hard.",
-      "The owner can change lives, revive someone or change the ball speed during a match."
+      "Tap block fast and hear the shouts: muda muda!",
+      "Settings, Game: turn the JoJo reference off."
     ],
     "fix": [
-      "With \"Camera follows the ball\" off, your character no longer turns to the ball alone."
+      "The update screen fits on the phone again."
     ]
   },
   "online": {
@@ -30,6 +26,29 @@
         "url": "wss://broker.emqx.io:8084/mqtt",
         "ritmo": 4
       }
+    ]
+  },
+  "textos": {
+    "Tap block fast and hear the shouts: muda muda!": [
+      "Aperte defender bem rápido e ouça os gritos: muda muda!",
+      "Pulsa bloquear muy rápido y oye los gritos: ¡muda muda!",
+      "Tippe schnell auf Blocken und hör die Rufe: Muda Muda!",
+      "Appuie très vite sur parer et écoute les cris : muda muda !",
+      "Tocca parata velocissimo e senti le urla: muda muda!"
+    ],
+    "Settings, Game: turn the JoJo reference off.": [
+      "Ajustes, Jogo: dá para desligar a referência a JoJo.",
+      "Ajustes, Juego: puedes apagar la referencia a JoJo.",
+      "Einstellungen, Spiel: Die JoJo-Anspielung lässt sich ausschalten.",
+      "Réglages, Jeu : la référence à JoJo peut être désactivée.",
+      "Impostazioni, Gioco: puoi spegnere il riferimento a JoJo."
+    ],
+    "The update screen fits on the phone again.": [
+      "A tela de atualização volta a caber no celular.",
+      "La pantalla de actualización vuelve a caber en el móvil.",
+      "Der Update-Bildschirm passt wieder aufs Handy.",
+      "L'écran de mise à jour tient à nouveau sur le téléphone.",
+      "La schermata di aggiornamento entra di nuovo nel telefono."
     ]
   }
 }
