@@ -65,7 +65,7 @@ document.documentElement.className = window.ESTILO;</script>
 <section id="online" class="painel cartaz" hidden>
   <h2>Online</h2>
   <label class="linha"><span>Seu apelido</span><input id="apelido" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
-  <div class="numeros"><p><b id="ov">0</b>vitórias</p><p><b id="od">0</b>derrotas</p><p><b id="om">0</b>mortes</p></div>
+  <div class="numeros"><p><b id="ov">0</b><i>vitórias</i></p><p><b id="od">0</b><i>derrotas</i></p><p><b id="om">0</b><i>mortes</i></p></div>
   <div class="linha" data-passo="mostraPlacar"><span>Os outros veem estes números</span><div class="passo curto"><button aria-label="Não">−</button><b></b><button aria-label="Sim">+</button></div></div>
   <div class="servidor"><p><b id="snome">Servidor 1</b><span id="sgente"></span></p><button data-vai="entrar" id="bentrar" class="cheio" data-foco>Entrar</button><button data-vai="tentar" id="btentar" class="liso" hidden>Tentar de novo</button><button data-vai="atualizarJa" id="bverat" class="cheio" hidden>Atualizar</button></div>
   <div class="fim"><button data-vai="fechaOnline" class="liso">Voltar</button></div>
@@ -89,8 +89,8 @@ document.documentElement.className = window.ESTILO;</script>
   <div class="linha" data-passo="meuSom"><span>Som quando você rebate</span><div class="passo"><button aria-label="Do jogo">−</button><b></b><button aria-label="O meu">+</button></div></div>
   <div class="linha" data-passo="somTodos"><span>Trocar sons no online</span><div class="passo"><button aria-label="Não">−</button><b></b><button aria-label="Sim">+</button></div></div>
   <p class="nota">Com Sim, todos na sala ouvem o seu som e você ouve o deles. A sala é aberta a qualquer jogador.</p>
-  <div class="gravador"><i id="sombarra"><u></u></i><p id="somaviso" class="rotulo"></p></div>
-  <div class="fim"><button id="bgravar" class="cheio" data-foco>Gravar</button><button id="bouvir" class="liso" hidden>Ouvir</button><button id="bapagar" class="liso" hidden>Apagar</button><button data-vai="ajustes" class="liso">Voltar</button></div>
+  <div class="gravador"><i id="sombarra"><u></u></i><div class="provar"><p id="somaviso" class="rotulo"></p><button id="bouvir" class="liso" hidden>Ouvir</button><button id="bapagar" class="liso" hidden>Apagar</button></div></div>
+  <div class="fim"><button id="bgravar" class="cheio" data-foco>Gravar</button><button data-vai="ajustes" class="liso">Voltar</button></div>
 </section>
 
 <section id="visual" class="painel cartaz" hidden>

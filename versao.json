@@ -1,7 +1,21 @@
 {
-  "codigo": 4,
-  "versao": "3.0",
+  "codigo": 5,
+  "versao": "4.0",
   "apk": "Na-Tampa.apk",
-  "sha256": "36905161cc033fa8d40b8a882c95047f769d11266088e1f84fc2e5cd444e1962",
-  "novidades": "Três estilos para escolher (Selva, Laje e o novo Ruínas), espada e arma de fogo, e bola que vem de todos os lados."
+  "sha256": "42375a70200b3a212509a6ee7f50f67b4b1a7e3e2d66af10e95cd1da5c7c541a",
+  "novidades": "Modo online com 1 servidor, armas novas, a bola começa na sua frente, som de parry novo ou gravado por você, CPS na cabeça e capas com física.",
+  "online": {
+    "nome": "Servidor 1",
+    "sala": "natampa/1/servidor1",
+    "servidores": [
+      {
+        "url": "wss://broker.hivemq.com:8884/mqtt",
+        "ritmo": 10
+      },
+      {
+        "url": "wss://broker.emqx.io:8084/mqtt",
+        "ritmo": 4
+      }
+    ]
+  }
 }

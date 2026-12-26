@@ -91,3 +91,6 @@ input { font: 700 calc(var(--u) * 5) / 1.2 var(--texto); color: var(--areia); ba
 .ruinas .lista button:active, .ruinas .lista button.foco { color: #ffe9bd; padding-left: calc(var(--u) * 4); background: linear-gradient(90deg, #c8963f99, #c8963f00 86%); } .ruinas .cheio { font-size: calc(var(--u) * 7.2); } .ruinas #placar b { font: 700 calc(var(--u) * 15) / 1 Alegreya, sans-serif; font-variant-numeric: lining-nums; } .ruinas td, .ruinas th { font-size: calc(var(--u) * 4.5); }
 .ruinas #jogo::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: calc(var(--u) * 34); background: linear-gradient(#0c0a0899, #0c0a0800); }
 .ruinas .numeros b, .ruinas .servidor b { font-family: Alegreya, sans-serif; font-weight: 700; font-size: calc(var(--u) * 7); font-variant-numeric: lining-nums; } .ruinas #sala td { font-variant-numeric: lining-nums tabular-nums; }
+
+.provar { display: flex; align-items: center; gap: calc(var(--u) * 2); } .provar p { flex: 1; min-width: 0; } .provar button { flex: none; }
+.numeros i { font-style: normal; }
