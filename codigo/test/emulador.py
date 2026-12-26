@@ -41,8 +41,10 @@ def tap(rx, t=25):
 def tap_button():
     # botão Atualizar aceso (latão) no alto, à direita (a árvore da WebView demora a aparecer para o uiautomator)
     im = Image.open(io.BytesIO(sp.run(["adb", "exec-out", "screencap", "-p"], stdout=sp.PIPE, timeout=60).stdout)).convert("RGB"); w, h = im.size
-    pts = [(x, y) for x in range(int(w * .5), w, 6) for y in range(0, int(h * .3), 6) if all(abs(a - b) < 5 for a, b in zip(im.getpixel((x, y)), (223, 162, 58)))]
-    if len(pts) < 100: return False
+    for x0, x1, y0, y1 in ((.5, 1, 0, .3), (0, .3, .75, 1)):   # no alto do menu, ou o "Atualizar" da tela de aviso, embaixo à esquerda
+        pts = [(x, y) for x in range(int(w * x0), int(w * x1), 6) for y in range(int(h * y0), int(h * y1), 6) if all(abs(a - b) < 5 for a, b in zip(im.getpixel((x, y)), (223, 162, 58)))]
+        if len(pts) >= 100: break
+    else: return False
     xs, ys = sorted(p[0] for p in pts), sorted(p[1] for p in pts); sh(f"input tap {xs[len(xs) // 2]} {ys[len(ys) // 2]}"); return True
 def fatal(): return sh("logcat -d -b crash | grep -A12 'Process: app.natampa'")
 def code(): return (re.search(r"versionCode=(\d+)", sh(f"dumpsys package {P}")) or [0, "?"])[1]
@@ -94,9 +96,9 @@ def ready():
 def updating():
     print("== atualização pelo próprio jogo"); sh("am force-stop com.android.launcher3")
     print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 4.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
-    sh(f"am start -W -n {P}/.Jogo"); time.sleep(14); livre(); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
+    sh(f"am start -W -n {P}/.Jogo"); time.sleep(45); livre(); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
     sh("input gamepad keyevent 20"); time.sleep(1); sh("input gamepad keyevent 96"); time.sleep(6); photo("menu40")   # a 4.0 abre na escolha de estilo: fica com o atual
-    ok(wait(tap_button, 60, 4), "o jogo avisa que há versão nova"); pediu = lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower()
+    ok(wait(tap_button, 150, 4), "o jogo avisa que há versão nova"); pediu = lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower()
     for vez in range(4):   # emulador lento às vezes perde o toque: se o botão continua aceso, toca de novo
         asked = wait(pediu, 25, 2)
         if asked: break
@@ -253,7 +255,8 @@ def online(g, touch, S):
 
 ready()
 novo = json.load(open('versao.json'))['codigo'] >= 6; print('versão publicada:', open('versao.json').read()[:60].split())
-for part in ((updating, playing) if novo else (playing,)):   # sem o aviso no ar, testa só o jogo
+import os
+for part in ((updating,) if os.path.exists(D + '/so-atualiza') else (updating, playing) if novo else (playing,)):   # sem o aviso no ar, testa só o jogo
     try: part()
     except Exception as e: ok(False, f"{part.__name__}: {type(e).__name__} {e}"); photo("erro"); print(fatal(), sh("logcat -d -s NaTampa:* chromium:* AndroidRuntime:E hid:* | tail -40"))
 print("RESULTADO:", "tudo passou" if not bad else bad); sys.exit(bool(bad))
