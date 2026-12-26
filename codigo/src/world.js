@@ -43,8 +43,10 @@ let ES;
 export const fura = { value: new T.Vector3(1, 1, 0) }; // proporção e altura da tela em pontos, e até que distância abrir
 export const lume = { value: 0 }; // claridade mínima dentro da mata, só para quem explora
 export const noite = { value: 0 }; // 1 = o mundo escurece: só enquanto alguém sai da cova neste aparelho
-const comum = () => ({ uNoite: noite, uLume: lume, uFura: fura, uT: tempo, uAr: { value: ES.ar }, uAr2: { value: ES.ar2 || ES.ar }, uClarao: { value: ES.clarao || ES.sol } }), marca = () => ES.id === 'ruinas' ? { RUINAS: 1 } : {};
+const grao = { value: null }; // o grão de perto: pedra, terra e casca de fotos de verdade (arte/grao.py)
+const comum = () => ({ uGrao: grao, uNoite: noite, uLume: lume, uFura: fura, uT: tempo, uAr: { value: ES.ar }, uAr2: { value: ES.ar2 || ES.ar }, uClarao: { value: ES.clarao || ES.sol } }), marca = () => ES.id === 'ruinas' ? { RUINAS: 1 } : {};
 const pinta = o => new T.ShaderMaterial({ defines: marca(), ...o });
+export const kit = { pinta, comum, NEVOA, FIM, marca }; // para o que é desenhado fora daqui (src/ceu.js, src/onda.js)
 
 const VSOLIDO = /* glsl */`
 attribute vec4 aL; uniform float uT; uniform float uVento; varying vec2 vU; varying vec3 vL; varying float vD; varying vec3 vP; uniform float uLume;
@@ -86,7 +88,7 @@ void main(){
   gl_FragColor = vec4(nevoa(c, vD, vP.y), clamp(a, 0.0, 1.0)); ${FIM}
 }`;
 export const FROCHA = /* glsl */`
-uniform sampler2D map; uniform float uMolha; uniform vec3 uFura; varying vec2 vU; varying vec3 vL; varying float vD; varying vec3 vP; ${NEVOA}
+uniform sampler2D map, uGrao; uniform float uMolha, uGk; uniform vec3 uFura; varying vec2 vU; varying vec3 vL; varying float vD; varying vec3 vP; ${NEVOA}
 #ifdef MODELO
 ${SOME.decl}
 #endif
@@ -96,7 +98,9 @@ void main(){
 #endif
   if (vD < uFura.z - 1.7) { vec2 q = gl_FragCoord.xy / uFura.y - vec2(0.5 * uFura.x, 0.45); if (smoothstep(0.10, 0.30, length(q * vec2(1.0, 0.7))) < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard; } // tronco na frente de quem explora
   vec3 t = texture2D(map, vU).rgb; vec3 c = t * vL;
-  if (uFura.z > 0.0 && uMolha > 0.0) c *= mix(1.0, 0.55 + 1.15 * texture2D(map, vec2(vP.x * 0.8 + vP.z * 0.6, vP.y * 0.9 + vP.z * 0.25 - vP.x * 0.2) * 0.55).g, smoothstep(16.0, 7.0, vD)); // de perto, a pedra mostra o grão
+#ifdef GRAO
+  if (vD < 34.0) { vec3 q = texture2D(uGrao, vU * abs(uGk)).rgb, w = texture2D(uGrao, vU * abs(uGk) * 3.7 + 0.3).rgb; float g = uGk < 0.0 ? q.b * mix(1.0, w.b * 2.0, 0.4) : q.r * mix(1.0, w.r * 2.0, 0.55); c *= mix(1.0, g * g * 3.0 + 0.22, smoothstep(34.0, 16.0, vD)); } // de perto, a pedra mostra o grão e a casca as fibras
+#endif
   if (uMolha > 0.0) { c = mix(c, c * vec3(1.12, 1.0, 0.86), 0.7) * 1.12; c *= mix(0.42, 1.0, smoothstep(-0.38, 0.05, vP.y)); }
   gl_FragColor = vec4(nevoa(c, vD, vP.y), 1.0); ${FIM}
 }`;
@@ -108,7 +112,7 @@ const VCHAO = /* glsl */`
 varying vec3 vP; varying float vD; varying vec2 vM; varying vec3 vN; varying vec3 vL; attribute vec3 aL; uniform float uMapa;
 void main(){ vP = position; vN = normal; vL = aL * aL * 4.0; vM = position.xz / (2.0 * uMapa) + 0.5; vec4 v = viewMatrix * vec4(position, 1.0); vD = -v.z; gl_Position = projectionMatrix * v; }`;
 const FCHAO = /* glsl */`
-varying vec3 vP; varying float vD; varying vec2 vM; varying vec3 vN; varying vec3 vL; uniform sampler2D uRelva; uniform float uLume;
+varying vec3 vP; varying float vD; varying vec2 vM; varying vec3 vN; varying vec3 vL; uniform sampler2D uRelva, uGrao; uniform float uLume;
 #if defined(PISO) || defined(BORDA)
 uniform sampler2D uArena, uLisa;
 #endif
@@ -128,11 +132,17 @@ void main(){
 #ifndef RUINAS
   c *= mix(vec3(1.0), vec3(0.42, 0.40, 0.38), smoothstep(0.02, -0.34, vP.y)) * mix(0.72, 0.9, k);   // areia molhada
 #endif
+#ifdef GRAO
+  if (vD < 30.0) { float g = texture2D(uGrao, p * 0.62).g * mix(1.0, texture2D(uGrao, p * 2.3 + 0.4).g * 2.0, 0.5); c *= mix(1.0, g * g * 2.6 + 0.34, smoothstep(30.0, 13.0, vD) * (1.0 - k * 0.72)); }
+#endif
   L = mix(L, vL * 0.94, smoothstep(41.0, 45.0, max(abs(p.x), abs(p.y)))); L = max(L, L * 0.5 + uLume * 0.9);
 #ifdef ROCHA
   float ing = 1.0 - normalize(vN).y; { vec3 an = abs(vN); vec3 r = mix(texture2D(uParede, vec2(vP.x, vP.y) * 0.095).rgb, texture2D(uParede, vec2(vP.z, vP.y) * 0.095 + 0.4).rgb, smoothstep(0.35, 0.65, an.x / (an.x + an.z + 1e-4)));
   #ifndef RUINAS
   r *= 0.72;
+  #endif
+  #ifdef GRAO
+  if (vD < 34.0) { float g = texture2D(uGrao, mix(vP.xy, vP.zy, step(0.5, an.x / (an.x + an.z + 1e-4))) * 0.55).r; r *= mix(1.0, g * g * 2.9 + 0.25, smoothstep(34.0, 16.0, vD)); }
   #endif
   c = mix(c, r * 1.15, smoothstep(0.14, 0.34, ing)); L = mix(L, vL, smoothstep(0.14, 0.34, ing)); }
 #endif
@@ -156,15 +166,15 @@ void main(){
 }`;
 
 const VAGUA = /* glsl */`
-attribute float aD; varying float vF; varying vec3 vP; varying float vD;
-void main(){ vF = aD; vP = position; vec4 v = viewMatrix * vec4(position, 1.0); vD = -v.z; gl_Position = projectionMatrix * v; }`;
+attribute float aD; uniform sampler2D uOnda; uniform vec4 uOndaR; uniform float uOn; varying float vF; varying vec3 vP; varying float vD;
+void main(){ vF = aD; vP = position; if (uOn > 0.5) { float h = texture2D(uOnda, (position.xz - uOndaR.xy) * uOndaR.zw).b * 2.0 - 1.0; vP.y += h; vF += h; } vec4 v = viewMatrix * vec4(vP, 1.0); vD = -v.z; gl_Position = projectionMatrix * v; }`;
 const FAGUA = /* glsl */`
-uniform sampler2D uOndas, uEspuma, uMapaT; uniform samplerCube uCeu; uniform float uT, uMapa; uniform vec3 uSol; uniform vec2 uQueda; varying float vF; varying vec3 vP; varying float vD; ${NEVOA}
+uniform sampler2D uOndas, uEspuma, uMapaT, uOnda; uniform vec4 uOndaR; uniform float uOn; uniform samplerCube uCeu; uniform float uT, uMapa; uniform vec3 uSol; uniform vec2 uQueda; varying float vF; varying vec3 vP; varying float vD; ${NEVOA}
 void main(){
   vec2 p = vP.xz; vec2 q = p - uQueda; float dq = length(q), perto = exp(-dq * 0.13);
   vec2 fl = normalize(q + vec2(0.0, 0.01)) * uT * 0.55 * perto + vec2(0.015, 0.05) * uT;
   vec3 n1 = texture2D(uOndas, p * 0.115 - fl * 0.12 + vec2(uT * 0.011, 0.0)).xyz * 2.0 - 1.0, n2 = texture2D(uOndas, p.yx * 0.27 + vec2(-uT * 0.021, uT * 0.017)).xyz * 2.0 - 1.0;
-  vec2 s = (n1.xy * 0.9 + n2.xy * 0.55) * (0.16 + 0.55 * perto) * mix(1.0, 0.35, smoothstep(10.0, 70.0, vD)); vec3 n = normalize(vec3(s.x, 1.0, s.y));
+  vec2 s = (n1.xy * 0.9 + n2.xy * 0.55) * (0.16 + 0.55 * perto) * mix(1.0, 0.35, smoothstep(10.0, 70.0, vD)); vec4 o = vec4(0.5, 0.5, 0.5, 0.0); if (uOn > 0.5) { o = texture2D(uOnda, (p - uOndaR.xy) * uOndaR.zw); s += (o.xy * 2.0 - 1.0 - 0.004) * 1.15; } vec3 n = normalize(vec3(s.x, 1.0, s.y));
   vec3 e = normalize(vP - cameraPosition); float fr = 0.03 + 0.97 * pow(1.0 - max(dot(-e, n), 0.0), 5.0); fr = min(fr, 0.75);
   vec3 r = reflect(e, n); r.y = abs(r.y) + 0.02; vec3 refl = textureCube(uCeu, vec3(-r.x, r.y, r.z)).rgb; refl = min(refl, vec3(4.0));
   vec4 m = texture2D(uMapaT, p / (2.0 * uMapa) + 0.5); vec3 L = m.rgb * m.rgb * 4.0; float luz = clamp(dot(L, vec3(0.33)) / 2.4, 0.12, 1.1);
@@ -172,7 +182,7 @@ void main(){
   c = mix(c, refl, fr); c += vec3(1.0, 0.92, 0.75) * pow(max(dot(r, uSol), 0.0), 520.0) * 7.0 * luz;
   vec3 es = texture2D(uEspuma, p * 0.16 - fl * 0.5).rgb; float beira = smoothstep(0.20, 0.0, f - (es.g - 0.5) * 0.22 - 0.035 * sin(uT * 0.9 + p.x)) * 0.55;
   float quebra = smoothstep(0.30, 0.95, es.g * 0.7 + texture2D(uEspuma, p * 0.41 - fl).g * 0.5 + 1.5 * exp(-dq * dq * 0.030) - 0.62);
-  float w = clamp(beira * es.g * 1.4 + quebra, 0.0, 1.0); c = mix(c, vec3(0.86, 0.93, 0.95) * (0.25 + 1.15 * luz), w);
+  quebra += smoothstep(0.92, 0.25, es.g + texture2D(uEspuma, p * 0.55).r * 0.35 - o.a * 0.9 + 0.12) * smoothstep(0.02, 0.22, o.a); c *= 1.0 + 0.55 * clamp(dot(s, uSol.xz) * 1.4, -0.6, 1.2) * uOn; float w = clamp(beira * es.g * 1.4 + quebra, 0.0, 1.0); c = mix(c, vec3(0.86, 0.93, 0.95) * (0.25 + 1.15 * luz), w);
   float a = smoothstep(-0.02, 0.10, vF) ; a = clamp(a * mix(0.72, 1.0, clamp(vF * 1.6 + fr, 0.0, 1.0)) + w, 0.0, 1.0);
   gl_FragColor = vec4(nevoa(c, vD, 0.0), a); ${FIM}
 }`;
@@ -197,15 +207,15 @@ void main(){ vec3 d = normalize(vN); float u = atan(d.x, d.z) / 6.2831853 + 0.5,
 export const QUEDA = new T.Vector2(1.5, -59.2);
 
 export function makeWorld(scene, gl, E0) {
-  ES = E0; const ruinas = ES.id === 'ruinas', SOL = ES.sol;
-  const cena = abreCena(bytes('cena')), E = cena.E, dadosMata = bytes('mata'); let mata = null;
+  ES = E0; grao.value = tex('grao', { srgb: false }); const ruinas = ES.id === 'ruinas', SOL = ES.sol;
+  const cena = abreCena(bytes('cena'), ES.id), E = cena.E, dadosMata = bytes('mata'); let mata = null, graoOn = false;
   const mapaT = tex('chao', { srgb: false, repeat: false }), mat = {
     folha: pinta({ uniforms: { ...comum(), map: { value: tex('folhas', { repeat: false, flip: true }) }, uVento: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FFOLHA, side: T.DoubleSide, alphaToCoverage: true }),
     longe: pinta({ uniforms: { ...comum(), map: { value: tex('longe', { repeat: false, flip: true }) }, uVento: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FFOLHA, side: T.DoubleSide, alphaToCoverage: true }),
-    casca: pinta({ uniforms: { ...comum(), map: { value: tex('casca', { flip: true }) }, uVento: { value: 1 }, uMolha: { value: 0 } }, vertexShader: VSOLIDO, fragmentShader: FROCHA }),
-    rocha: pinta({ uniforms: { ...comum(), map: { value: tex('rochas', { flip: true }) }, uVento: { value: 0 }, uMolha: { value: 1 } }, vertexShader: VSOLIDO, fragmentShader: FROCHA }),
+    casca: pinta({ uniforms: { ...comum(), map: { value: tex('casca', { flip: true }) }, uVento: { value: 1 }, uMolha: { value: 0 }, uGk: { value: -0.9 } }, vertexShader: VSOLIDO, fragmentShader: FROCHA }),
+    rocha: pinta({ uniforms: { ...comum(), map: { value: tex('rochas', { flip: true }) }, uVento: { value: 0 }, uMolha: { value: 1 }, uGk: { value: 1.9 } }, vertexShader: VSOLIDO, fragmentShader: FROCHA }),
   };
-  if (ruinas) for (const k of ['pedra', 'lisa']) mat[k] = pinta({ uniforms: { ...comum(), map: { value: tex(k === 'pedra' ? 'blocos' : 'lisa', { flip: true }) }, uVento: { value: 0 }, uMolha: { value: 0 } }, vertexShader: VSOLIDO.replace('vU = uv;', `vU = uv * ${k === 'pedra' ? '45.0' : '60.0'};`), fragmentShader: FROCHA });
+  if (ruinas) for (const k of ['pedra', 'lisa']) mat[k] = pinta({ uniforms: { ...comum(), map: { value: tex(k === 'pedra' ? 'blocos' : 'lisa', { flip: true }) }, uVento: { value: 0 }, uMolha: { value: 0 }, uGk: { value: k === 'pedra' ? 1.3 : 1.6 } }, vertexShader: VSOLIDO.replace('vU = uv;', `vU = uv * ${k === 'pedra' ? '45.0' : '60.0'};`), fragmentShader: FROCHA });
   const cart = f => ({ uE: { value: E }, uAnda: anda, uFaixa: f }); mat.menu = mat.folha; mat.capim = pinta({ defines: { ...marca(), CARTAO: 1 }, uniforms: { ...mat.folha.uniforms, ...cart(faixas.tufo) }, vertexShader: VSOLIDO, fragmentShader: FFOLHA, side: T.DoubleSide, alphaToCoverage: true }); mat.longe.defines.CARTAO = 1; Object.assign(mat.longe.uniforms, cart(faixas.arv)); const root = new T.Group(); scene.add(root); const grama = [], frente = [];
   cena.solidos = cena.grupos.filter(g => /casca|rocha|pedra|lisa/.test(g.g)).map(g => ({ p: g.p, i: g.i })); const some = function () { this.array = null; }, sobra = []; // depois que o vídeo recebe os pontos, a memória comum é devolvida
   { // quanto mato baixo há em cada metro quadrado: a cova procura um lugar limpo
@@ -223,8 +233,8 @@ export function makeWorld(scene, gl, E0) {
 
   const t = cena.terreno, tg = new T.BufferGeometry(), nitidas = []; tg.setAttribute('position', new T.BufferAttribute(t.v, 3)); tg.setAttribute('aL', new T.BufferAttribute(t.l, 3, true)); tg.setAttribute('normal', new T.BufferAttribute(t.n, 3));
   const nit = (n, o) => { const x = tex(n, o); nitidas.push(x); return x; }, uChao = { ...comum(), uMapa: { value: t.mapa }, uMapaT: { value: tex('solo', { srgb: false, repeat: false }) }, uTerra: { value: nit('terra', { aniso: 8 }) }, uRelva: { value: nit('relva', { aniso: 8 }) }, uParede: { value: tex('parede', { aniso: 4, flip: true }) }, ...(ruinas ? { uArena: { value: nit('arena', { srgb: false, repeat: false, aniso: 8 }) }, uLisa: { value: tex('lisa', { aniso: 4 }) } } : {}) };
-  const partes = { PLANO: [], ROCHA: [], PISO: [], BORDA: [] }, pisos = []; for (let i = 0; i < t.i.length; i += 3) { let r0 = 1e9, r1 = 0, g = 0; for (let k = 0; k < 3; k++) { const q = t.i[i + k] * 3, r = Math.hypot(t.v[q], t.v[q + 2]); r0 = Math.min(r0, r); r1 = Math.max(r1, r); g = Math.max(g, 1 - t.n[q + 1]); } partes[ruinas && r1 < 22.7 ? 'PISO' : ruinas && r0 < 23 ? 'BORDA' : g > 0.13 ? 'ROCHA' : 'PLANO'].push(t.i[i], t.i[i + 1], t.i[i + 2]); }
-  for (const k in partes) { if (!partes[k].length) continue; const q = new T.BufferGeometry(); for (const n in tg.attributes) q.setAttribute(n, tg.attributes[n]); q.setIndex(partes[k]); const m = new T.Mesh(q, pinta({ uniforms: uChao, vertexShader: VCHAO, fragmentShader: FCHAO })); m.material.defines[k] = 1; if (k === 'PISO') pisos.push(m.material); m.frustumCulled = false; m.renderOrder = 1.6; root.add(m); }
+  const partes = { PLANO: [], ROCHA: [], PISO: [], BORDA: [] }, pisos = [], granula = [mat.casca, mat.rocha, ...(ruinas ? [mat.pedra, mat.lisa] : [])]; for (let i = 0; i < t.i.length; i += 3) { let r0 = 1e9, r1 = 0, g = 0; for (let k = 0; k < 3; k++) { const q = t.i[i + k] * 3, r = Math.hypot(t.v[q], t.v[q + 2]); r0 = Math.min(r0, r); r1 = Math.max(r1, r); g = Math.max(g, 1 - t.n[q + 1]); } partes[ruinas && r1 < 22.7 ? 'PISO' : ruinas && r0 < 23 ? 'BORDA' : g > 0.13 ? 'ROCHA' : 'PLANO'].push(t.i[i], t.i[i + 1], t.i[i + 2]); }
+  for (const k in partes) { if (!partes[k].length) continue; const q = new T.BufferGeometry(); for (const n in tg.attributes) q.setAttribute(n, tg.attributes[n]); q.setIndex(partes[k]); const m = new T.Mesh(q, pinta({ uniforms: uChao, vertexShader: VCHAO, fragmentShader: FCHAO })); m.material.defines[k] = 1; if (k === 'PISO') pisos.push(m.material); else granula.push(m.material); m.frustumCulled = false; m.renderOrder = 1.6; root.add(m); }
 
   const ceu = new T.Mesh(new T.SphereGeometry(1, 48, 24), new T.ShaderMaterial({ uniforms: { map: { value: tex('ceu', { srgb: false, aniso: 1 }) }, uAlt: { value: 100 }, uNoite: noite }, vertexShader: VCEU, fragmentShader: FCEU, side: T.BackSide, depthWrite: false }));
   ceu.frustumCulled = false; ceu.renderOrder = 3; root.add(ceu); // depois do que tapa, para não pintar à toa
@@ -249,7 +259,7 @@ export function makeWorld(scene, gl, E0) {
   if (!ruinas) {
   const a = cena.agua, wg = new T.PlaneGeometry(1, 1, a.nx - 1, a.nz - 1), wp = wg.attributes.position; for (let j = 0; j < a.nz; j++) for (let i = 0; i < a.nx; i++) wp.setXYZ(j * a.nx + i, a.x[0] + (a.x[1] - a.x[0]) * i / (a.nx - 1), a.y, a.z[0] + (a.z[1] - a.z[0]) * j / (a.nz - 1));
   wg.setAttribute('aD', new T.BufferAttribute(a.d, 1));
-  agua = new T.Mesh(wg, pinta({ uniforms: { ...comum(), uOndas: { value: tex('ondas', { srgb: false, aniso: 8 }) }, uEspuma: { value: espuma }, uMapaT: { value: mapaT }, uCeu: { value: cubo.texture }, uMapa: { value: t.mapa }, uSol: { value: SOL }, uQueda: { value: QUEDA } }, vertexShader: VAGUA, fragmentShader: FAGUA, transparent: true, depthWrite: false, side: T.DoubleSide }));
+  agua = new T.Mesh(wg, pinta({ uniforms: { ...comum(), uOndas: { value: tex('ondas', { srgb: false, aniso: 8 }) }, uEspuma: { value: espuma }, uMapaT: { value: mapaT }, uCeu: { value: cubo.texture }, uMapa: { value: t.mapa }, uSol: { value: SOL }, uQueda: { value: QUEDA }, uOnda: { value: null }, uOndaR: { value: new T.Vector4() }, uOn: { value: 0 } }, vertexShader: VAGUA, fragmentShader: FAGUA, transparent: true, depthWrite: false, side: T.DoubleSide }));
   agua.frustumCulled = false; agua.renderOrder = 4; root.add(agua);
 
   }
@@ -262,9 +272,11 @@ export function makeWorld(scene, gl, E0) {
   polen.frustumCulled = false; polen.renderOrder = 7; root.add(polen);
 
   return {
-    root, cubo, polen, lume, get terra() { return uChao.uTerra.value; },
+    root, cubo, polen, lume, agua, cena, get terra() { return uChao.uTerra.value; },
     /** O mundo de quem explora: chão, colisão e a mata em 3D. Montado na primeira vez que alguém sai da rodada. */
-    explora() { return mata || (mata = new Mata({ cena, gl, root, ruinas, mata: dadosMata, sol: SOL, pinta, comum, marca, FFOLHA, FROCHA, NEVOA, FIM, tex: { folha: mat.folha.uniforms.map.value, casca: mat.casca.uniforms.map.value, rocha: mat.rocha.uniforms.map.value } })); }, get mata() { return mata; }, folhas(v) { for (const g of sobra) g.setDrawRange(0, v ? g.userData.tudo : g.userData.perto); }, imagemChao: images.chao, chaoFino(v) { for (const m of pisos) if (!!m.defines.FINO !== v) { if (v) m.defines.FINO = 1; else delete m.defines.FINO; m.needsUpdate = true; } },
+    explora() { if (mata) return mata; mata = new Mata({ cena, gl, root, ruinas, mata: dadosMata, sol: SOL, pinta, comum, marca, FFOLHA, FROCHA, NEVOA, FIM, tex: { folha: mat.folha.uniforms.map.value, casca: mat.casca.uniforms.map.value, rocha: mat.rocha.uniforms.map.value } }); this.grao(graoOn); return mata; }, get mata() { return mata; }, folhas(v) { for (const g of sobra) g.setDrawRange(0, v ? g.userData.tudo : g.userData.perto); }, imagemChao: images.chao, chaoFino(v) { for (const m of pisos) if (!!m.defines.FINO !== v) { if (v) m.defines.FINO = 1; else delete m.defines.FINO; m.needsUpdate = true; } },
+    /** O grão de foto na pedra, na terra e na casca: duas leituras a mais por ponto, então celular fraco fica sem. */
+    grao(v) { graoOn = v; for (const m of [...granula, ...(mata ? mata.mats : [])]) if (!!m.defines.GRAO !== v) { if (v) m.defines.GRAO = 1; else delete m.defines.GRAO; m.needsUpdate = true; } },
     /** Leituras extras para o chão ficar nítido de lado: caras em celular fraco. */
     nitidez(n) { const c = gl.getContext(), x = gl.extensions.get('EXT_texture_filter_anisotropic'); if (!x) return; for (const t of nitidas) { t.anisotropy = n; const w = gl.properties.get(t).__webglTexture; if (w) { gl.state.bindTexture(c.TEXTURE_2D, w); c.texParameterf(c.TEXTURE_2D, x.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(n, gl.capabilities.getMaxAnisotropy())); } } gl.state.unbindTexture(); }, px(v) { polen.material.uniforms.uPx.value = v * 1.6; for (const f of vivos) if (f.px) f.px(v); }, capim(v) { for (const m of grama) m.visible = v; }, menu(v) { for (const m of frente) m.visible = v; },
     update(dt) {

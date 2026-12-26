@@ -14,7 +14,7 @@ def ate(t,js,s=20,a=None):
     return None
 painel=lambda t:t.e('__teste.panel'); txt=lambda t,s:t.e("s=>document.querySelector(s).textContent",s); vis=lambda t,s:t.e("s=>{const e=document.querySelector(s);return !!e&&e.getClientRects().length>0}",s)
 with sync_playwright() as p:
-    b=navegador(p); L=lambda nome,**k: Tela(b,dict(estilo=E,viu=1,gfx='auto',qv=6,q=3,learned=9,**k),nova=dict(codigo=8,versao='7.0',online=dict(servidor=f'http://127.0.0.1:{P}')),tam=(800,360),escala=1.5,extra=ANDA)
+    b=navegador(p); L=lambda nome,**k: Tela(b,dict(estilo=E,viu=1,gfx='auto',qv=6,q=3,learned=9,**k),nova=dict(codigo=9,versao='8.0',online=dict(servidor=f'http://127.0.0.1:{P}')),tam=(800,360),escala=1.5,extra=ANDA)
     def conta(t,nome,senha=SENHA,botao='#bcriar'):
         t.g.click('[data-vai=online]'); ate(t,"__teste.panel==='conta'"); t.g.fill('#cnome',nome); t.g.fill('#csenha',senha); t.g.click(botao)
     K=L('Kuro'); K.g.click('[data-vai=online]'); ok(ate(K,"__teste.panel==='conta'"),'sem conta, pede para criar',painel(K)); K.foto('/tmp/t0.png'); K.g.click('#bcriar'); ok('6 characters' in txt(K,'#caviso') or '2 letters' in txt(K,'#caviso'),'avisa o que falta',txt(K,'#caviso')); K.g.fill('#cnome','Kuro'); K.g.fill('#csenha',SENHA); K.g.click('#bcriar'); ok(ate(K,"__teste.panel==='online'&&__teste.online.estado==='porta'",15),'conta criada',[painel(K),txt(K,'#caviso')]); ok(vis(K,'#bdono') and vis(K,'#btorneio'),'a primeira conta vê o painel do dono'); K.foto('/tmp/t1.png')

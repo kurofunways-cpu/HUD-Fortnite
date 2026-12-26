@@ -33,7 +33,7 @@ export class Online {
   }
   novaSala(fio) {
     const s = this.store, meu = s.arma, E = this.conta; if (E) s.eu = E.id; return new Sala({ eu: { id: s.eu, nome: s.nome, cor: s.cor, arma: [meu.tipo, meu[meu.tipo]], v: s.mostraPlacar ? [s.on.v, s.on.d, s.on.m] : null, bots: s.botsOn }, fio, on: {
-      comeca: opt => { this.poe('dentro'); return this.on.comeca(opt); }, gente: () => this.on.mudou(), chegou: q => this.compartilha(q), foi: q => this.on.foi && this.on.foi(q), fim: r => { if (r.vale) { r.venci ? s.on.v++ : s.on.d++; this.save(); this.atualiza(); } this.on.fim(r); }, morri: () => { s.on.m++; this.save(); this.atualiza(); }, cheia: () => { this.desliga(); this.poe('cheia'); }, som: (id, d) => { if (s.somTodos) this.on.som(id, d); }, voz: (id, k, d) => this.on.voz && this.on.voz(id, k, d), passeio: () => this.on.passeio ? this.on.passeio() : null, anda: (id, a) => this.on.anda && this.on.anda(id, a), duelo: r => this.casa && this.casa.pede({ k: 'resultado', ...r }),
+      comeca: opt => { this.poe('dentro'); return this.on.comeca(opt); }, gente: () => this.on.mudou(), chegou: q => this.compartilha(q), foi: q => this.on.foi && this.on.foi(q), fim: r => { if (r.vale) { r.venci ? s.on.v++ : s.on.d++; this.save(); this.atualiza(); } this.on.fim(r); }, morri: () => { s.on.m++; this.save(); this.atualiza(); }, cheia: () => { this.desliga(); this.poe('cheia'); }, som: (id, d) => { if (s.somTodos) this.on.som(id, d); }, voz: (id, k, d) => this.on.voz && this.on.voz(id, k, d), passeio: () => this.on.passeio ? this.on.passeio() : null, passeioBots: () => this.on.passeioBots ? this.on.passeioBots() : null, anda: (id, a) => this.on.anda && this.on.anda(id, a), duelo: r => this.casa && this.casa.pede({ k: 'resultado', ...r }),
     } });
   }
 

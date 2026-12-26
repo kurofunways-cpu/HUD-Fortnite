@@ -25,8 +25,10 @@ function anota(g, m, o, uk, E, cena) {
   else if (nv !== 4 || v < 0.31 || v > 0.51 || u < 0.43 || u > 0.76) o.cx = o.cz = undefined; // flor: fica como está
   else if (nv === 4 && v > 0.31 && v < 0.51 && u > 0.43 && u < 0.76) { const q = Math.round(X * 8) + ',' + Math.round(Z * 8); if (!cena.vt.has(q)) { cena.vt.add(q); cena.tufos.push([X, Y, Z, alt, ...L]); } }
 }
-export function abreCena(comprimido) {
-  const raw = inflateSync(new Uint8Array(comprimido)), nj = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), man = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + nj))), F = new Fluxos(raw, 4 + nj, man.s), E = man.e, grupos = [], nota = { retratos: [], tufos: [], vt: new Set() };
+/** Peças que estavam no ar ou com uma árvore dentro (test/mapa.mjs acha e mede): quanto cada uma anda, em metros. */
+const AJUSTE = { selva: {"1331":[0,-50,0],"1388":[0,-0.29,0],"1405":[0,-0.39,0],"1413":[0,-1.51,0],"1420":[0,-1.57,0],"1422":[0,-1.18,0],"1423":[0,-1.4,0],"1424":[0,-1.4,0]}, ruinas: {"9":[0,-1.14,3.4],"10":[1.4,0.16,0],"42":[1.4,0.16,0],"101":[1.4,0.16,0],"114":[0,-0.57,3.8],"144":[1.4,0.16,0],"145":[1.4,0.16,0],"155":[0,-1.14,3.4],"156":[1.4,0.16,0],"168":[0,0.2,1.8],"172":[0,-0.57,3.8]} };
+export function abreCena(comprimido, tema, copias) { // copias: lista que recebe cada peça do cenário, só para conferir o mapa nos testes
+  const raw = inflateSync(new Uint8Array(comprimido)), nj = new DataView(raw.buffer, raw.byteOffset).getUint32(0, true), man = JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + nj))), F = new Fluxos(raw, 4 + nj, man.s), E = man.e, grupos = [], nota = { retratos: [], tufos: [], vt: new Set() }, aj = AJUSTE[tema] || {}; let conta = 0;
   for (const [g, L] of man.g) {
     const pedra = lado[g], cartao = g === 'longe' || g === 'capim', us = esc[g] || 1, uk = 65535 / (us === 1 ? 4095 : 16383), NS = g === 'capim' ? 5 : g === 'menu' ? 1 : 10, S = Array.from({ length: NS }, () => []);
     // 1) lê moldes e cópias
@@ -37,10 +39,10 @@ export function abreCena(comprimido) {
       if (tem) { const d = F.b('s', nv), s = m.s = new Float32Array(nv); let v = 0; for (let i = 0; i < nv; i++) { v = v + d[i] & 255; s[i] = v / 255; } }
       if (g === 'folha' && nt > 400) m.resto = cartoes(m); // árvores: metade das folhas pode ficar de fora
       for (let c = 0; c < nc; c++) {
-        const e = F.f('ce', 1)[0] / 32767, q = F.i('cm', 9), p = F.i('cp', 3), A = new Float32Array(9); for (let i = 0; i < 9; i++) A[i] = q[i] * e; const o = { m, A, p, x: p[0] * E, z: p[2] * E };
+        const e = F.f('ce', 1)[0] / 32767, q = F.i('cm', 9), p = F.i('cp', 3), A = new Float32Array(9), mu = cartao ? null : aj[conta++]; if (mu) for (let i = 0; i < 3; i++) p[i] += Math.round(mu[i] / E); for (let i = 0; i < 9; i++) A[i] = q[i] * e; const o = { m, A, p, x: p[0] * E, z: p[2] * E };
         if (tem) o.cs = F.f('cs', 2); if (F.b('k', 1)[0]) o.kb = F.b('kb', nt + 7 >> 3); let nl = nv; if (pedra) { nl = F.b('n0', 1)[0] | F.b('n1', 1)[0] << 8; let kt = nt; if (o.kb) { kt = 0; for (let i = 0; i < nt; i++) kt += o.kb[i >> 3] >> (i & 7) & 1; } o.ax = F.b('ax', kt + 3 >> 2); o.uo = F.f('uo', 2); }
         o.c0 = F.b('c0', 3); o.c1 = F.b('c1', 3); o.l = F.b('l', nl); o.nl = nl;
-        let cx = 0, cz = 0; for (let i = 0; i < nv; i += 1 + (nv >> 5)) { cx += P[i * 3] * A[0] + P[i * 3 + 1] * A[3] + P[i * 3 + 2] * A[6]; cz += P[i * 3] * A[2] + P[i * 3 + 1] * A[5] + P[i * 3 + 2] * A[8]; } const k = Math.ceil(nv / (1 + (nv >> 5))); o.x = p[0] * E + cx / k; o.z = p[2] * E + cz / k; o.r = Math.hypot(o.x, o.z); if (cartao) anota(g, m, o, uk, E, nota); S[Math.min(NS - 1, Math.floor((Math.atan2(o.x, o.z) / 6.2831853 + 1) % 1 * NS))].push(o);
+        let cx = 0, cz = 0; for (let i = 0; i < nv; i += 1 + (nv >> 5)) { cx += P[i * 3] * A[0] + P[i * 3 + 1] * A[3] + P[i * 3 + 2] * A[6]; cz += P[i * 3] * A[2] + P[i * 3 + 1] * A[5] + P[i * 3 + 2] * A[8]; } const k = Math.ceil(nv / (1 + (nv >> 5))); o.x = p[0] * E + cx / k; o.z = p[2] * E + cz / k; o.r = Math.hypot(o.x, o.z); if (cartao) anota(g, m, o, uk, E, nota); if (copias && !cartao) copias.push({ g, m, A, p, kb: o.kb }); S[Math.min(NS - 1, Math.floor((Math.atan2(o.x, o.z) / 6.2831853 + 1) % 1 * NS))].push(o);
       }
     }
     // 2) escreve cada setor, de perto para longe

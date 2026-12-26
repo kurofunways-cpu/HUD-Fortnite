@@ -55,7 +55,7 @@ export class Sala {
     if (!q) { if (this.t - this.pediu > 1.5 && this.entrou >= 0) { this.pediu = this.t; this.manda('oi', this.cartao()); } return; } // alguém que ainda não conheço
     if (m.t === 'b') { const g = int(m.g, 0, 1e6, 0); if (g !== q.lugar) { q.lugar = g; this.on.gente && this.on.gente(); } q.rtt = num(m.r, 0.005, 1, 0.15); return; }
     if (m.t === 'z') { if (typeof m.d === 'string' && m.d.length < 3000 && this.on.voz && q.lugar > 0) this.on.voz(q.id, int(m.k, 0, 1e9, 0), m.d); return; } // um pedacinho de voz
-    if (m.t === 'g') { if (q.lugar > 0 && this.on.anda) this.on.anda(q.id, m.p); return; } // andando em volta da arena
+    if (m.t === 'g') { if (q.lugar > 0 && this.on.anda) { this.on.anda(q.id, m.p); if (q === this.chefe && Array.isArray(m.b)) for (const a of m.b.slice(0, 8)) if (Array.isArray(a) && /^bot\d$/.test(a[0])) this.on.anda(a[0], a.slice(1)); } return; } // andando em volta da arena
     if (m.t === 'som') { if (typeof m.d === 'string' && m.d.length < 50000 && this.on.som) this.on.som(q.id, m.d); return; }
     if (this.jogada[m.t]) try { this.jogada[m.t].call(this, m, q); } catch { this.erro++; } // mensagem torta de outra pessoa não derruba o jogo
   }
@@ -108,7 +108,7 @@ export class Sala {
       else if (this.apressa && this.t > this.apressa && this.humanos(this.rod.L) < 2) { this.apressa = 0; this.acabou(null, 3); this.manda('f', { r: this.rod.r, w: '', nova: 1 }); }
       if (this.t - this.te > 1) { this.te = this.t; this.conta('e'); }
     } else if (!jogo && !this.esperando) this.falta = Math.max(0, this.falta - dt);
-    if (s && this.on.passeio && this.t - (this.tg || 0) > (this.fio.ritmo ? this.fio.ritmo() : 0.1)) { const c = this.on.passeio(); if (c) { this.tg = this.t; const parado = this.ug && c.every((v, i) => v === this.ug[i]); if (!parado || this.t - this.tgg > 1) { this.ug = c; this.tgg = this.t; this.manda('g', { p: c }, true); } } } // fora da rodada: onde você anda
+    if (s && this.on.passeio && this.t - (this.tg || 0) > (this.fio.ritmo ? this.fio.ritmo() : 0.1)) { const c = this.on.passeio(); if (c) { this.tg = this.t; const parado = this.ug && c.every((v, i) => v === this.ug[i]); if (!parado || this.t - this.tgg > 1) { this.ug = c; this.tgg = this.t; const b = this.on.passeioBots && this.on.passeioBots(); this.manda('g', b ? { p: c, b } : { p: c }, true); } } else { const b = this.on.passeioBots && this.on.passeioBots(); if (b) { this.tg = this.t; this.manda('g', { p: 0, b }, true); } } } // fora da rodada: onde você anda
     if (this.fase === 'jogo' && s && !s.over) {
       if (this.t - this.tp > (this.fio.ritmo ? this.fio.ritmo() : 0.1)) { this.tp = this.t; const e = s.people[0]; if (e.alive) this.manda('p', { p: this.corpo(e) }, true); if (mando) { const B = s.people.filter(p => p.bot && p.alive); if (B.length) this.manda('q', { q: B.map(p => [p.net, ...this.corpo(p)]) }, true); } }
     }

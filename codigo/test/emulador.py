@@ -95,7 +95,7 @@ def ready():
 
 def updating():
     print("== atualização pelo próprio jogo"); sh("am force-stop com.android.launcher3")
-    print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 6.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
+    print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 7.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(45); livre(); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
     sh("input gamepad keyevent 20"); time.sleep(1); sh("input gamepad keyevent 96"); time.sleep(6); photo("menu50")   # a versão anterior pode abrir na escolha de estilo: fica com o atual
     ok(wait(tap_button, 150, 4), "o jogo avisa que há versão nova"); pediu = lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower()
@@ -108,7 +108,7 @@ def updating():
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
         return code() == "8"
-    ok(wait(confirm, 60, 2), "foi para a versão 7.0", code())
+    ok(wait(confirm, 60, 2), "foi para a versão 8.0", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(25); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam
@@ -234,7 +234,7 @@ def layout(g, toca, S):
 
 def online(g, touch, S):
     print("== online pelos servidores públicos, com um segundo jogador fora do emulador"); sala = f"natampa/teste/{int(time.time())}{sh('getprop ro.build.version.sdk')}"; T = "__teste."
-    info = {"codigo": 8, "versao": "7.0", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
+    info = {"codigo": 9, "versao": "8.0", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
     g("window.nov=[];const n0=window.novidade;window.novidade=(k,t)=>{if(k==='conferida'){nov.push(t);t=window.INFO||t}n0(k,t)}"); g("window.INFO=" + json.dumps(json.dumps(info))); g(f"{T}piloto(false);{T}store.nome='Kuro';{T}store.cps=true;{T}store.mostraPlacar=true")
     V = sp.Popen(["node", "test/rede/visita.mjs", sala, "400", "Visita"], cwd="codigo", stdout=open("/tmp/visita.txt", "w"), stderr=sp.STDOUT); visita = lambda: [json.loads(l) for l in open("/tmp/visita.txt") if l.startswith("{") and l.endswith("}\n")]
     touch('[data-vai=online]'); ok(wait(lambda: g("nov.length"), 40, 1), "o jogo confere a versão publicada antes de abrir o online"); print("publicado:", (g("nov[0]") or "vazio")[:120]); E = lambda: g(f"{T}online.estado")
@@ -259,7 +259,7 @@ def torneio(g, touch, S):
         for _ in range(3):
             if S()["panel"] == "menu": break
             sh("input keyevent 4"); time.sleep(1.5); touch('#pausa [data-vai=sairJogo]') if S()["panel"] == "pausa" else None
-    info = {"codigo": 8, "versao": "7.0", "online": {"nome": "Server 1", "servidor": U}}; g("window.INFO=" + json.dumps(json.dumps(info))); E = lambda: g(f"{T}online.estado"); tx = lambda q: g(f"document.querySelector('{q}').textContent")
+    info = {"codigo": 9, "versao": "8.0", "online": {"nome": "Server 1", "servidor": U}}; g("window.INFO=" + json.dumps(json.dumps(info))); E = lambda: g(f"{T}online.estado"); tx = lambda q: g(f"document.querySelector('{q}').textContent")
     def ate(f, m, x=lambda: "", t=30): return ok(wait(f, t, .5), m, x())
     def toca(q, f, n=3):
         for _ in range(n):
@@ -273,7 +273,7 @@ def torneio(g, touch, S):
     toca("#btorneio", lambda: S()["panel"] == "torneio"); toca("#btcria", lambda: g(f"!!{T}online.tor")); cod = g(f"{T}online.tor&&{T}online.tor.cod"); ok(cod, "torneio criado", cod); time.sleep(1); photo("torneio1")
     L = [sp.Popen(["node", "test/rede/amigo.mjs", U, n, cod or "x", "400", r], cwd="codigo", stdout=open(f"/tmp/{n}.txt", "w"), stderr=sp.STDOUT) for n, r in (("Ana", ""), ("Bia", "1"))]
     ate(lambda: g(f"{T}online.tor.gente.length") == 2, "os dois entraram pelo código", lambda: open("/tmp/Ana.txt").read()[-400:]); time.sleep(3); photo("torneio2"); toca("#btcomeca", lambda: g(f"{T}online.tor.estado") != "aberto"); ate(lambda: S()["mode"] == "online" and S()["panel"] is None, "o duelo começa e o dono assiste", lambda: [E(), S()], 40)
-    ate(lambda: g(f"!!{T}passeio.eu"), "quem não luta aparece fora da arena"); time.sleep(2); photo("covaduelo"); touch("#bpular"); ate(lambda: g(f"{T}passeio.eu&&{T}passeio.eu.modo") == 0, "pular devolve o controle", lambda: g(f"{T}passeio.eu&&{T}passeio.eu.nasce")); time.sleep(1.5); g(f"{T}store.fps=true"); w = lambda: g(f"(()=>{{const w={T}passeio.eu;return w&&[w.x,w.z,w.y]}})()"); a = w(); W = max(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .22)} {int(H * .5)} 4000"); b = w(); ok(a and b and ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5 > .5, "o dedo faz andar em volta da arena", [a, b]); photo("passeio"); time.sleep(1.5); photo("passeio2"); f = tx("#fps"); print("FPS na tela:", f); ok(re.fullmatch(r"\d+ FPS", f or ""), "o contador de FPS aparece", f); g(f"{T}store.fps=false")
+    g(f"{T}destino=0"); ate(lambda: g(f"!!{T}passeio.eu"), "quem não luta aparece fora da arena"); time.sleep(2); photo("covaduelo"); touch("#bpular"); ate(lambda: g(f"{T}passeio.eu&&{T}passeio.eu.modo") == 0, "pular devolve o controle", lambda: g(f"{T}passeio.eu&&{T}passeio.eu.nasce")); time.sleep(1.5); g(f"{T}store.fps=true"); w = lambda: g(f"(()=>{{const w={T}passeio.eu;return w&&[w.x,w.z,w.y]}})()"); a = w(); W = max(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .22)} {int(H * .5)} 4000"); b = w(); ok(a and b and ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5 > .5, "o dedo faz andar em volta da arena", [a, b]); photo("passeio"); time.sleep(1.5); photo("passeio2"); f = tx("#fps"); print("FPS na tela:", f); ok(re.fullmatch(r"\d+ FPS", f or ""), "o contador de FPS aparece", f); g(f"{T}store.fps=false")
     ate(lambda: g(f"{T}online.tor.estado") == "fim", "o torneio chega ao fim", lambda: g(f"JSON.stringify({T}online.tor)"), 240); ate(lambda: S()["panel"] == "torneio", "a tela mostra quem ganhou"); time.sleep(1); photo("campeao"); toca("#btsai", lambda: S()["panel"] == "online"); ate(lambda: E() == "porta", "volta para o Online", E); toca("#bdono", lambda: S()["panel"] == "dono"); ate(lambda: "Discord: " in tx("#dlista"), "o dono lê o contato do vencedor", lambda: tx("#dlista")); time.sleep(.5); photo("dono")
     for n in ("Ana", "Bia"): print(n, open(f"/tmp/{n}.txt").read()[-500:])
     for q in L: q.kill()
@@ -283,21 +283,29 @@ def torneio(g, touch, S):
 
 
 def explora(g, touch, S):
-    print("== sair da cova e explorar, sem internet"); T = "__teste."
+    print("== sair da cova e explorar, sem internet"); T = "__teste."; g("__teste.destino=undefined")
     for _ in range(4):
         if S()["panel"] == "menu": break
         sh("input keyevent 4"); time.sleep(1.5); touch('#pausa [data-vai=sairJogo]') if S()["panel"] == "pausa" else None; time.sleep(1)
     W, H = [f(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))) for f in (max, min)]; M = lambda: g(f"{T}passeio.eu?{T}passeio.eu.modo:-1"); N = lambda: g(f"{T}passeio.eu?{T}passeio.eu.nasce:-1")
-    g(f"{T}piloto(false);{T}comecar({{mode:'treino'}})"); time.sleep(1); g(f"{T}sim.people[0].lives=1"); ok(wait(lambda: S()["panel"] == "final", 120, 1), "perde no treino", S()); time.sleep(.6); photo("final7"); touch("#bexplora"); ok(wait(lambda: M() == 4, 15), "a cova começa a se abrir", [M(), S()]); t0 = time.time()
+    g(f"{T}piloto(false);{T}comecar({{mode:'treino'}})"); time.sleep(1); g(f"{T}sim.people[0].lives=1"); ok(wait(lambda: S()["panel"] == "final", 120, 1), "perde no treino", S()); time.sleep(.6); photo("final7"); touch("#bexplora"); ok(wait(lambda: g(f"{T}dep.escolhendo"), 15, .3), "a escolha aparece"); time.sleep(.8); photo("escolha"); touch("#bzumbi"); ok(wait(lambda: M() == 4, 15), "a cova começa a se abrir", [M(), S()]); t0 = time.time()
     for n in (1.0, 1.8, 2.9, 4.2, 5.3, 6.6): wait(lambda: N() >= n or M() != 4, 60, .1); photo(f"cova{n}")
     ok(wait(lambda: M() == 0, 60), "sai da cova e o controle volta", [M(), N()]); print("a cena durou", round(time.time() - t0, 1), "s neste emulador"); time.sleep(2); g(f"{T}store.fps=true"); photo("explora1")
     p = lambda: g(f"(()=>{{const w={T}passeio.eu;return w&&[w.x,w.z,w.y]}})()"); a = p(); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .15)} {int(H * .45)} 6000"); b = p(); ok(a and b and ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5 > 2, "o dedo faz andar", [a, b]); photo("explora2")
     g(f"(()=>{{const w={T}passeio.eu,M={T}mundo();w.x=0;w.z=45;w.y=M.solido.chao(0,60,45).h;w.modo=0;Object.assign({T}vista,{{x:0,z:45,y:w.y+1.6,yaw:3.14}})}})()"); time.sleep(3); photo("explora3"); print("FPS na tela:", g("document.querySelector('#fps').textContent"), "quadro:", g(f"JSON.stringify({T}info())"), "memória:", re.findall(r"TOTAL(?: PSS)?:?\s+(\d+)", sh(f"dumpsys meminfo {P}"))[:1]); g(f"{T}store.fps=false")
+    n = g(f"{T}passeio.eu.atq"); touch("#bbloqueio"); ok(wait(lambda: g(f"{T}passeio.eu.atq") != n, 8, .2), "o botão grande dá o bote"); photo("bote")
+    if g("document.body.classList.contains('ruinas')||document.documentElement.classList.contains('ruinas')") is not True:
+        g(f"(()=>{{const w={T}passeio.eu,M={T}mundo();w.x=6;w.z=-38;w.y=M.agua+11;w.vy=3;w.vx=w.vz=0;w.modo=1;Object.assign({T}vista,{{x:6,z:-38,y:w.y,yaw:3.0,pitch:.3}})}})()"); wait(lambda: M() == 6, 8, .1); photo("mergulho"); ok(wait(lambda: M() == 3, 30, .1), "pula do alto e cai na água", M()); time.sleep(.5); photo("agua1"); time.sleep(1.5); photo("agua2")
+    for k, quando in ((1, 3.0), (2, 3.9), (0, 3.0)):
+        g(f"(()=>{{const P={T}passeio,w=P.eu,M={T}mundo();P.saco.f=[{k}];w.x=78.9;w.z=0;w.y=M.solido.chao(78.9,60,0).h;w.modo=0;P.passou(w,M)}})()"); wait(lambda: M() != 7 or (g(f"{T}passeio.eu.fim?{T}passeio.eu.fim.t:9") or 9) >= quando, 60, .1); photo(f"fim{k}"); ok(wait(lambda: M() == 0, 60, .3), f"a queda {k} acaba dentro do mapa", M())
+    sh("input keyevent 4"); wait(lambda: S()["panel"] == "pausa", 10); touch('#pausa [data-vai=sairJogo]'); wait(lambda: S()["panel"] == "menu", 10); g("document.querySelector('[data-vai=explorar]').onclick()"); wait(lambda: g(f"{T}dep.escolhendo"), 10, .3); time.sleep(.6); touch("#bvida"); ok(wait(lambda: M() == 4 and g(f"{T}passeio.eu.papel") == 1, 10, .2), "escolhe voltar à vida", M())
+    for n in (2.6, 4.3, 5.2, 6.8): wait(lambda: N() >= n or M() != 4, 60, .1); photo(f"vida{n}")
+    ok(wait(lambda: M() == 0, 60), "volta à vida e o controle volta", [M(), N()]); time.sleep(1); photo("vivo"); n = g(f"{T}passeio.eu.emp"); touch("#bbloqueio"); ok(wait(lambda: g(f"{T}passeio.eu.emp") != n, 8, .2), "o botão grande empurra")
     ok(front() and not fatal(), "sem falhas explorando", fatal()); sh("input keyevent 4"); wait(lambda: S()["panel"] == "pausa", 10); touch('#pausa [data-vai=sairJogo]'); ok(wait(lambda: S()["panel"] == "menu" and M() == -1, 10), "volta ao menu", S())
 
 
 ready()
-novo = json.load(open('versao.json'))['codigo'] >= 8; print('versão publicada:', open('versao.json').read()[:60].split())
+novo = json.load(open('versao.json'))['codigo'] >= 9; print('versão publicada:', open('versao.json').read()[:60].split())
 import os
 for part in ((updating,) if os.path.exists(D + '/so-atualiza') else (updating, playing) if novo else (playing,)):   # sem o aviso no ar, testa só o jogo
     try: part()

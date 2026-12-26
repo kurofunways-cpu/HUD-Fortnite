@@ -289,3 +289,6 @@ https://datatracker.ietf.org/ipr/1914/
 
 Broadcom Corporation:
 https://datatracker.ietf.org/ipr/1526/
+
+=== Poly Haven ===
+The close-up detail of rocks, soil and bark comes from Poly Haven photo scans (polyhaven.com), released to the public domain under CC0 1.0.

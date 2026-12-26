@@ -91,6 +91,43 @@ export const play = {
     if (!ready() || vol < 0.03) return; const t = ctx.currentTime; if (k === 'agua') { hiss(t, 0.5, 0.45 * vol, 900, { to: 2600, q: 0.6 }); hiss(t + 0.06, 0.9, 0.22 * vol, 420, { to: 200, q: 0.8 }); tone(180, t, 0.2, 0.2 * vol, { to: 70 }); for (let i = 0; i < 4; i++) tone(500 + Math.random() * 500, t + 0.25 + i * 0.09, 0.05, 0.05 * vol, { to: 1200 }); }
     else if (k === 'pedra') { hiss(t, 0.12, 0.26 * vol, 1500, { to: 700, q: 1.4 }); hiss(t + 0.16, 0.16, 0.18 * vol, 1100, { to: 500, q: 1.4 }); } else if (k === 'chao') { tone(95, t, 0.14, 0.32 * vol, { to: 42 }); hiss(t, 0.09, 0.2 * vol, 600, { to: 200, q: 0.7 }); } else if (k === 'geme') gemido(t, 1.1 + Math.random() * 0.7, 0.24 * vol, 78 + Math.random() * 26, 58 + Math.random() * 14);
   },
+  /** Água: f é a força da queda. O corpo abre a água, o ar preso borbulha e as gotas caem depois. */
+  agua(f, vol = 1) {
+    if (!ready() || vol < 0.03) return; const t = ctx.currentTime, v = vol * (0.35 + 0.75 * f); if (f < 0.03) { hiss(t, 0.13, 0.16 * vol, 900 + Math.random() * 500, { to: 420, q: 0.9 }); tone(420 + Math.random() * 240, t + 0.03, 0.05, 0.045 * vol, { to: 900 }); return; }
+    tone(150 - 70 * f, t, 0.22 + 0.3 * f, 0.75 * v, { to: 34 }); hiss(t, 0.05, 0.9 * v, 2600, { q: 0.4, to: 1200 }); hiss(t, 0.35 + 0.5 * f, 0.95 * v, 1500, { to: 380, q: 0.45 }); hiss(t + 0.10, 0.7 + 0.9 * f, 0.40 * v, 3200, { to: 1500, q: 0.6 }); hiss(t + 0.26 + 0.12 * f, 0.4 + 0.5 * f, 0.55 * v, 620, { to: 240, q: 0.7 }); tone(88, t + 0.28 + 0.12 * f, 0.26, 0.45 * v, { to: 150 });
+    for (let i = 0; i < 5 + f * 12; i++) { const q = t + 0.4 + 0.3 * f + Math.random() * (0.5 + f), b = 380 + Math.random() * 900; tone(b, q, 0.045 + Math.random() * 0.04, 0.075 * v, { to: b * 1.7 }); }
+  },
+  /** A caçada: o bote do zumbi, a mordida, o empurrão, a transformação. */
+  caca(k, vol = 1) {
+    if (!ready() || vol < 0.03) return; const t = ctx.currentTime;
+    if (k === 'golpe') { hiss(t, 0.16, 0.45 * vol, 1500, { to: 420, q: 0.9 }); gemido(t, 0.42, 0.34 * vol, 118, 74); }
+    else if (k === 'mordida') { tone(190, t, 0.22, 0.8 * vol, { to: 48, type: 'triangle' }); hiss(t, 0.09, 0.8 * vol, 1300, { to: 300, q: 0.6 }); for (let i = 0; i < 3; i++) hiss(t + 0.02 + i * 0.035, 0.03, 0.4 * vol, 2600 - i * 500, { q: 4 }); }
+    else if (k === 'empurra') { hiss(t, 0.18, 0.4 * vol, 700, { to: 1900, q: 0.8 }); tone(130, t, 0.12, 0.3 * vol, { to: 240 }); } else if (k === 'caiu') { tone(120, t, 0.25, 0.8 * vol, { to: 40 }); hiss(t, 0.12, 0.5 * vol, 500, { to: 160, q: 0.7 }); gemido(t + 0.05, 0.5, 0.3 * vol, 104, 62); }
+    else if (k === 'virou') { gemido(t + 0.15, 1.9, 0.85 * vol, 88, 62, true); ronco(t, 1.6, 0.25 * vol); for (let i = 0; i < 9; i++) hiss(t + 0.2 + i * 0.13 + Math.random() * 0.05, 0.03, 0.34 * vol, 2400 - i * 120, { q: 5 }); }
+    else if (k === 'peito') { tone(62, t, 0.13, 0.62 * vol, { to: 38 }); tone(54, t + 0.19, 0.15, 0.46 * vol, { to: 34 }); }
+  },
+  /** Voltar à vida e o fim do mundo. */
+  ceu(k, vol = 1) {
+    if (!ready() || vol < 0.03) return; const t = ctx.currentTime, coro = (L, q, dur, v, a = 0.35) => { for (const f of L) for (const d of [0.996, 1, 1.005]) tone(f * d, t + q, dur, v * vol, { type: 'triangle', attack: dur * a }); }, vento = (q, dur, v, f0 = 500, f1 = 1900) => { hiss(t + q, dur, v * vol, f0, { to: f1, q: 0.7 }); hiss(t + q, dur, v * 0.6 * vol, f0 * 0.5, { to: f1 * 0.4, q: 0.9 }); };
+    if (k === 'feixe') { coro([146.8, 220, 293.7], 0, 4.8, 0.055, 0.6); coro([440, 587.3], 1.4, 3.4, 0.022, 0.7); hiss(t, 4.2, 0.05 * vol, 5200, { to: 7600, q: 2 }); }
+    else if (k === 'desce') { ronco(t, 2.9, 0.42 * vol); coro([110, 164.8], 0.1, 3.0, 0.07, 0.8); vento(0, 2.6, 0.14, 260, 700); }
+    else if (k === 'toque') { for (const [m, d, v] of [[1, 5.5, 0.34], [2.01, 4.2, 0.20], [2.76, 3.0, 0.14], [4.07, 2.2, 0.09], [5.4, 1.4, 0.05]]) tone(220 * m, t, d, v * vol, { attack: 0.004 }); tone(70, t, 0.9, 1.0 * vol, { to: 30 }); hiss(t, 0.5, 0.5 * vol, 5200, { to: 900, q: 0.4 }); coro([293.7, 370, 440, 587.3], 0.05, 3.6, 0.050, 0.08); for (let i = 0; i < 14; i++) tone([1175, 1480, 1760, 2349][i % 4] * (1 + (i > 7 ? 1 : 0)), t + 0.08 + i * 0.055, 0.5, 0.035 * vol); }
+    else if (k === 'acorda') { hiss(t, 0.55, 0.32 * vol, 900, { to: 2600, q: 1.4 }); tone(587.3, t + 0.1, 1.2, 0.07 * vol); play.caca('peito', vol); }
+    else if (k === 'beira') { vento(0, 1.9, 0.8); tone(330, t, 1.6, 0.10 * vol, { to: 120, type: 'sawtooth', attack: 0.1 }); } else if (k === 'nuvem') { hiss(t, 1.0, 0.5 * vol, 900, { to: 5200, q: 0.4 }); coro([392, 523.3], 0, 1.0, 0.04, 0.5); } else if (k === 'cai') vento(0, 2.7, 1.0, 400, 3200);
+    else if (k === 'palma') { tone(95, t, 0.5, 1.0 * vol, { to: 36 }); hiss(t, 0.28, 0.6 * vol, 700, { to: 180, q: 0.5 }); coro([196, 293.7], 0.2, 1.8, 0.05, 0.4); } else if (k === 'joga') { vento(0, 1.2, 0.5, 600, 2600); tone(160, t, 0.5, 0.4 * vol, { to: 640, type: 'triangle' }); }
+    else if (k === 'rugido') { for (const [f, d] of [[47, 1.9], [63, 1.6]]) gemido(t, d, 1.0 * vol, f, f * 0.7, true); ronco(t, 1.9, 0.6 * vol); hiss(t, 1.5, 0.35 * vol, 420, { to: 160, q: 0.6 }); } else if (k === 'engole') { tone(110, t, 0.35, 1.1 * vol, { to: 30 }); hiss(t, 0.10, 1.0 * vol, 1800, { to: 300, q: 0.5 }); for (let i = 0; i < 5; i++) tone(150 + i * 20, t + 0.35 + i * 0.13, 0.12, 0.3 * vol, { to: 70 }); }
+    else if (k === 'cospe') { gemido(t, 0.8, 1.0 * vol, 72, 130, true); hiss(t + 0.05, 0.5, 0.8 * vol, 500, { to: 2400, q: 0.5 }); tone(80, t, 0.4, 0.8 * vol, { to: 200 }); } else if (k === 'chao') { tone(78, t, 0.6, 1.2 * vol, { to: 26 }); hiss(t, 0.4, 0.9 * vol, 420, { to: 90, q: 0.5 }); for (let i = 0; i < 6; i++) hiss(t + 0.1 + i * 0.06, 0.12, 0.25 * vol, 700 + Math.random() * 700, { to: 300, q: 1.2 }); }
+  },
+  /** Alguém saiu da rodada: um tiro de canhão longe e quatro notas de trompa, só deste jogo. */
+  canhao(vol = 1) {
+    if (!ready() || vol < 0.03) return; const t = ctx.currentTime; tone(92, t, 1.1, 1.25 * vol, { to: 24 }); tone(180, t, 0.16, 0.6 * vol, { to: 50, type: 'triangle' }); hiss(t, 0.10, 0.9 * vol, 900, { to: 200, q: 0.4 }); hiss(t + 0.02, 1.5, 0.55 * vol, 260, { to: 60, q: 0.5, type: 'lowpass' }); for (const [q, v] of [[0.42, 0.30], [0.86, 0.17], [1.4, 0.09]]) { tone(74, t + q, 0.8, v * vol, { to: 30 }); hiss(t + q, 0.8, v * 0.7 * vol, 240, { to: 90, q: 0.6 }); }
+    [[0.75, 146.8, 0.55], [1.30, 174.6, 0.45], [1.75, 164.8, 0.45], [2.20, 110, 1.5]].forEach(([q, f, d]) => { for (const [m, v] of [[1, 0.105], [2, 0.055], [3, 0.030], [4, 0.012]]) for (const e of [0.997, 1.003]) tone(f * m * e, t + q, d * 1.25, v * vol, { attack: 0.07 }); });
+  },
+  /** O duelo de almas: sair do corpo, socos muito rápidos, voltar. */
+  alma(k, vol = 1) {
+    if (!ready() || vol < 0.03) return; const t = ctx.currentTime; if (k === 'soco') { const f = 150 + Math.random() * 90; tone(f, t, 0.055, 0.26 * vol, { to: 55, type: 'triangle' }); hiss(t, 0.030, 0.24 * vol, 1500 + Math.random() * 1200, { q: 0.8 }); }
+    else if (k === 'sai') { tone(196, t, 0.55, 0.22 * vol, { to: 784, type: 'triangle', attack: 0.05 }); hiss(t, 0.55, 0.32 * vol, 500, { to: 4200, q: 0.8 }); for (const f of [392, 466.2, 587.3]) tone(f, t + 0.28, 0.8, 0.05 * vol, { type: 'sawtooth', attack: 0.05 }); } else { tone(784, t, 0.6, 0.16 * vol, { to: 165, type: 'triangle' }); hiss(t, 0.6, 0.25 * vol, 3600, { to: 400, q: 0.8 }); }
+  },
   toque() { if (ready()) tone(840, ctx.currentTime, 0.05, 0.14, { type: 'triangle' }); },
   venceu() { if (!ready()) return; const t = ctx.currentTime; [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, t + i * 0.11, 0.24, 0.24, { type: 'triangle' })); },
   perdeu() { if (!ready()) return; const t = ctx.currentTime; [440, 392, 330, 262].forEach((f, i) => tone(f, t + i * 0.15, 0.26, 0.22, { type: 'triangle' })); },

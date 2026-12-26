@@ -22,9 +22,15 @@ export class Solido {
     for (let id = 0; id < n; id++) { const [a, b, c, d] = cx(id); for (let z = c; z <= d; z++) for (let x = a; x <= b; x++) L[w[z * N + x]++] = id; }
     this.TC = new Map(); for (const t of troncos) for (let z = cel(t[1] - t[2] - 1); z <= cel(t[1] + t[2] + 1); z++) for (let x = cel(t[0] - t[2] - 1); x <= cel(t[0] + t[2] + 1); x++) { const k = z * N + x; (this.TC.get(k) || this.TC.set(k, []).get(k)).push(t); }
   }
+  /** Segunda camada, montada depois: pedras soltas (9 números por triângulo) e troncos. */
+  mais(extra, troncos) {
+    this.X = extra; const n0 = this.nx, m = extra.length / 9; this.n = n0 + m; const vz = new Uint16Array(this.n); vz.set(this.vez.subarray(0, n0)); this.vez = vz; const q = new Uint32Array(N * N + 1), v = this.v, cx = id => { this.tri(id); return [cel(Math.min(v[0], v[3], v[6])), cel(Math.max(v[0], v[3], v[6])), cel(Math.min(v[2], v[5], v[8])), cel(Math.max(v[2], v[5], v[8]))]; };
+    for (let id = n0; id < this.n; id++) { const [a, b, c, d] = cx(id); for (let z = c; z <= d; z++) for (let x = a; x <= b; x++) q[z * N + x + 1]++; } for (let i = 0; i < N * N; i++) q[i + 1] += q[i]; this.q2 = q; const L = this.L2 = new Uint32Array(q[N * N]), w = q.slice(0, N * N); for (let id = n0; id < this.n; id++) { const [a, b, c, d] = cx(id); for (let z = c; z <= d; z++) for (let x = a; x <= b; x++) L[w[z * N + x]++] = id; }
+    for (const t of troncos) for (let z = cel(t[1] - t[2] - 1); z <= cel(t[1] + t[2] + 1); z++) for (let x = cel(t[0] - t[2] - 1); x <= cel(t[0] + t[2] + 1); x++) { const k = z * N + x; (this.TC.get(k) || this.TC.set(k, []).get(k)).push(t); }
+  }
   tri(id) { const v = this.v; if (id >= this.nx) { const k = (id - this.nx) * 9; for (let j = 0; j < 9; j++) v[j] = this.X[k + j]; return; } let g = 0; while (g + 1 < this.ini.length && this.ini[g + 1] <= id) g++; const G = this.G[g], k = (id - this.ini[g]) * 3, E = this.E; for (let j = 0; j < 3; j++) { const a = G.i[k + j] * 4; v[j * 3] = G.p[a] * E; v[j * 3 + 1] = G.p[a + 1] * E; v[j * 3 + 2] = G.p[a + 2] * E; } }
   /** Chama f para cada triângulo das células da caixa, uma vez só. */
-  cada(x0, z0, x1, z1, f) { if (++this.k > 65000) { this.k = 1; this.vez.fill(0); } const k = this.k, vz = this.vez; for (let z = cel(z0), z9 = cel(z1); z <= z9; z++) for (let x = cel(x0), x9 = cel(x1); x <= x9; x++) { const c = z * N + x; for (let i = this.q[c], e = this.q[c + 1]; i < e; i++) { const id = this.L[i]; if (vz[id] === k) continue; vz[id] = k; this.tri(id); f(this.v); } } }
+  cada(x0, z0, x1, z1, f) { if (++this.k > 65000) { this.k = 1; this.vez.fill(0); } const k = this.k, vz = this.vez; for (let z = cel(z0), z9 = cel(z1); z <= z9; z++) for (let x = cel(x0), x9 = cel(x1); x <= x9; x++) { const c = z * N + x; for (let i = this.q[c], e = this.q[c + 1]; i < e; i++) { const id = this.L[i]; if (vz[id] === k) continue; vz[id] = k; this.tri(id); f(this.v); } if (this.q2) for (let i = this.q2[c], e = this.q2[c + 1]; i < e; i++) { const id = this.L2[i]; if (vz[id] === k) continue; vz[id] = k; this.tri(id); f(this.v); } } }
 
   /** O que está embaixo do ponto: a superfície mais alta que não passa de y. ny: 1 é plano, 0 é parede. */
   chao(x, y, z) {

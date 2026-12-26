@@ -61,7 +61,7 @@ export class Input {
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     if (p.rx || p.ry || k.KeyQ || k.KeyE) this.lastLook = performance.now();
     const turn = this.turn - (p.rx * 3.4 + (k.KeyE ? 2 : 0) - (k.KeyQ ? 2 : 0)) * dt * this.sens, tilt = this.tilt + p.ry * 1.5 * dt * this.sens; this.turn = this.tilt = 0;
-    return { x, y, turn, tilt, block: !!(t.block || p.hit.x || p.hit.rt || p.hit.rb || h.KeyF || h.KeyJ || h.Enter), jump: !!(t.jump || p.hit.a || h.Space), dash: !!(t.dash || p.hit.b || p.hit.lb || p.hit.lt || h.ShiftLeft || h.KeyK), pause: !!(t.pause || p.hit.start || h.Escape || h.KeyP), mic: !!(t.mic || p.hit.select || h.KeyM) };
+    return { x, y, turn, tilt, block: !!(t.block || p.hit.x || p.hit.rt || p.hit.rb || h.KeyF || h.KeyJ || h.Enter), jump: !!(t.jump || p.hit.a || h.Space), dash: !!(t.dash || p.hit.b || p.hit.lb || p.hit.lt || h.ShiftLeft || h.KeyK), pause: !!(t.pause || p.hit.start || h.Escape || h.KeyP), olho: !!(t.olho || p.hit.y || h.KeyV), mic: !!(t.mic || p.hit.select || h.KeyM) };
   }
 }
 /** onde: 1 celular, 2 controle, 3 os dois */
