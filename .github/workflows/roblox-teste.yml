@@ -1,0 +1,16 @@
+name: Na Tampa • testa dentro do Roblox
+on:
+  push:
+    branches: [roblox]
+    paths: ['teste/**', .github/workflows/roblox-teste.yml]
+permissions:
+  contents: read
+jobs:
+  testa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ROBLOX_KEY: ${{ secrets.ROBLOX_KEY }}
+        run: python3 teste/roda.py
