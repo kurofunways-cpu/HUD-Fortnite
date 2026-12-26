@@ -27,7 +27,7 @@ const $ = s => document.querySelector(s), N = window.Nativo, clamp = (v, a, b) =
 const VERSAO = N && N.versao ? N.versao() : 'web';
 
 // ---------- o que fica guardado no aparelho
-const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, fps: false, assist: true, jojo: 2, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0, skin: 0, idioma: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
+const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, fps: false, assist: true, jojo: 2, nome: '', on: { v: 0, d: 0, m: 0 }, mortos: 0, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0, skin: 0, idioma: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
 // quem vem das versões antigas continua com o que tinha escolhido e liberado
 if (store.lid) { store.arma.escudo = Math.max(0, ['panela', 'calota', 'pandeiro', 'bueiro', 'vinil'].indexOf(store.lid)); store.q = 0; store.learned = 0; delete store.lid; }
 if (store.shield) { store.arma.escudo = Math.max(0, ['madeira', 'bronze', 'pedra', 'jade', 'ouro'].indexOf(store.shield)); delete store.shield; }
@@ -122,7 +122,7 @@ const visto = () => passeando() ? passeio.eu : sim.people[foco()], passeando = (
 /** Onde está a pessoa i: na arena ou, se saiu da rodada, andando em volta. */
 const corpo = i => { const p = sim.people[i]; return p.alive ? p : passeio.de(i ? idDe(i) : 'eu') || p; };
 let volta = 0, pedePulo = 0, renasci = 0; const nascendo = () => passeando() && passeio.eu.modo === MODO.nasce, renasce = () => nascendo() && passeio.eu.papel === VIVO;
-const dep = depois({ $, scene, cam, gl, E, world, passeio, mundo, snd, store, save, input, v3: view3, dust, sparks, flash, gigante, fumo: ball.fumo, on: { get sala() { return on.sala; } }, say: t => say(t), buzz: (a, b) => buzz(a, b), recado: t => { mudo = [t, clock + 3.2]; }, corpo: i => corpo(i), pessoa: id => { const i = sim.people.findIndex((p, k) => idDe(k) === id); return i >= 0 ? people[i] : extras.get(id) || null; }, idDe: i => idDe(i), nomeDe: i => nomeDe(i), online: () => online(), solo: () => solo(), passeando: () => passeando(), elenco: () => elenco, sim: () => sim, people: () => people, minha: () => minha(), visual: (i, L) => visual(i, L), longe: () => longeDoJogo(), balanca: v => { shake = Math.max(shake, v); }, leve: () => store.gfx === 'baixo' || quality > 2, destino: () => window.__teste && window.__teste.destino, sou: () => on.casa ? on.dono : !!store.sou, teclado: () => keyNav, agua: o => { ondaA = (x, z) => o.altura(x, z); }, treme: v => { shake = Math.max(shake, v * 0.8); } }); let mudo = null;
+const dep = depois({ $, scene, cam, gl, E, world, passeio, mundo, snd, store, save, input, v3: view3, dust, sparks, flash, gigante, fumo: ball.fumo, on: { get sala() { return on.sala; } }, say: t => say(t), buzz: (a, b) => buzz(a, b), recado: t => { mudo = [t, clock + 3.2]; }, corpo: i => corpo(i), pessoa: id => { const i = sim.people.findIndex((p, k) => idDe(k) === id); return i >= 0 ? people[i] : extras.get(id) || null; }, idDe: i => idDe(i), nomeDe: i => nomeDe(i), online: () => online(), solo: () => solo(), passeando: () => passeando(), elenco: () => elenco, sim: () => sim, people: () => people, minha: () => minha(), visual: (i, L) => visual(i, L), longe: () => longeDoJogo(), longeDe: (x, z) => longeDe(x, z), balanca: v => { shake = Math.max(shake, v); }, leve: () => store.gfx === 'baixo' || quality > 2, destino: () => window.__teste && window.__teste.destino, sou: () => on.casa ? on.dono : !!store.sou, teclado: () => keyNav, agua: o => { ondaA = (x, z) => o.altura(x, z); }, treme: v => { shake = Math.max(shake, v * 0.8); } }); let mudo = null;
 /** Saiu da rodada no online: escolhe entre voltar à vida e sair da cova, do lado de fora. Antes: aparece do lado de fora e pode andar. O botão grande troca entre andar e acompanhar a bola. */
 function passeia(dt, cmd) {
   const p = sim.people[0], pode = online() && !p.alive && !p.retorno && (p.fora || p.gone > 1.7); if (!pode) { if (passeio.eu) { passeio.sai('eu'); assiste = false; } if (p.alive && (dep.papel !== null || dep.escolhendo)) dep.novo(false); } else if (!passeio.eu && dep.decide(dt, cmd, !!panel) === null) { passeio.passo(dt); return; } else {
@@ -254,6 +254,7 @@ function hud(reset) {
   }
   if (put('n', $('#pontos'), String(arena ? sim.hits : p.blocks)) && !reset) { const b = $('#pontos'); b.classList.remove('bate'); void b.offsetWidth; b.classList.add('bate'); }
   put('l', $('#legenda'), (arena ? sim.hits : p.blocks) === 1 ? 'block' : 'blocks'); put('k', $('#kmh'), Math.round(sim.ball.speed * 3.6) + ' km/h');
+  { const m = $('#mortos'), v = online() && !solo(); if (shown.mv !== v) { shown.mv = v; m.hidden = !v; } if (v && put('m', m.querySelector('b'), plural(store.mortos || 0, 'bot', 'bots')) && !reset) { m.classList.remove('bate'); void m.offsetWidth; m.classList.add('bate'); } }
   if (shown.vm !== p.max) { shown.vm = p.max; shown.v = -1; $('#vidas').innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/></svg>'.repeat(p.max > 5 ? 1 : p.max) + (p.max > 5 ? '<b></b>' : ''); }
   if (shown.v !== p.lives) { shown.v = p.lives; if (p.max > 5) $('#vidas b').textContent = Math.max(0, p.lives); else[...$('#vidas').children].forEach((e, i) => e.classList.toggle('foi', i >= p.lives)); }
   if (arena) sim.people.slice(1).filter(q => !q.fora).forEach((q, i) => { const e = $('#vivos').children[i]; if (put('b' + i, e, nomeDe(q.id) + (q.lives > 0 ? ' ' + q.lives : ''))) e.classList.toggle('foi', !q.alive); });
@@ -271,6 +272,8 @@ const buzz = (ms, f = 200) => { const o = { tudo: 3, celular: 1, controle: 2 }[s
 /** Uma queda em 200 é especial. No online a conta sai da rodada e do voo da bola: dá o mesmo em todos os aparelhos. */
 const RARA = 200, raridade = i => { if (window.__teste && window.__teste.raro) return true; const S = online() && on.sala && on.sala.rod; if (!S) return Math.random() * RARA < 1; let h = (S.r ^ sim.flight * 2654435761) >>> 0; for (const c of String(sim.people[i].net || i)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; h ^= h >>> 15; return (h >>> 0) % RARA === 0; };
 const longeDoJogo = () => nascendo() ? 0.07 : passeando() ? 1 / (1 + Math.max(0, Math.hypot(passeio.eu.x, passeio.eu.z) - 24) * 0.05) : 1;
+/** O volume de um som que acontece em (x, z): 1 do seu lado, metade a 9 m, um sexto a 20 m, quase nada do outro lado da arena. Quem ouve é quem você está vendo. */
+const longeDe = (x, z) => { if (nascendo()) return 0.07; const o = passeando() ? passeio.eu : sim.people[foco()]; const v = o ? 1 / (1 + ((x - o.x) ** 2 + (z - o.z) ** 2) / 80) : 1; return v >= 0 ? v : 0; }, volumeDe = i => { const p = sim.people[i]; return i === 0 && !passeando() ? 1 : p ? longeDe(p.x, p.z) : 1; };
 function events() {
   const game = state === 'jogo', me = game ? 0 : -1;
   for (const e of sim.events) {
@@ -279,18 +282,19 @@ function events() {
       const q = people[e.who], tipo = q.arma.tipo; q.vazio = false; q.acerta();
       sparks.burst(fx, fy, fz, E.faisca[mine ? 0 : 1], mine ? 26 : 12, mine ? 9 : 6); flash.at(fx, fy, fz, E.brilho[mine ? 0 : 1], mine ? 1.9 : 1.2); dust.burst(w.x, 0.15, w.z, E.poeira, mine ? 7 : 4, 2.4, 0.15, 0.4);
       if (tipo === 'espada') golpes.corte(w, w.yaw, mine ? CORTE : COOL, mine); else if (tipo === 'fogo') tiros.push({ who: e.who, x: e.x, y: e.y, z: e.z, mine });
-      dep.rebateu(e); ball.impacto(); if (game) snd.play.golpe(tipo, w.blocks, mine ? 1 : 0.42 * longeDoJogo(), idDe(e.who));
+      dep.rebateu(e); ball.impacto(); if (game) snd.play.golpe(tipo, w.blocks, mine ? 1 : 0.9 * volumeDe(e.who), idDe(e.who));
       if (mine) { shake = Math.max(shake, tipo === 'fogo' ? 0.26 : 0.13); buzz(tipo === 'fogo' ? 75 : 55, tipo === 'fogo' ? 255 : 220); if (e.type === 'lance') continue; if (store.learned < 3) { store.learned++; save(); } best(w.blocks); }
     } else if (e.type === 'acerto') {
-      sparks.burst(e.x, e.y, e.z, '#ff5a3c', 40, 10); flash.at(e.x, e.y, e.z, '#ff4a2a', 2.8); people[e.who].hurt(); if (game) morte.acerta(e, sim.people[e.who], people[e.who], sim.ball, e.who === me, nascendo() ? 0 : e.who === me ? 1 : 0.6 * longeDoJogo(), e.lives <= 0 && raridade(e.who)); if (game && e.lives <= 0 && sim.mode !== 'treino' && !sim.people[e.who].retorno) dep.anuncia(e, sim); dust.burst(sim.people[e.who].x, 0.2, sim.people[e.who].z, E.poeira, 14, 3.4, 0.25, 0.5);
-      if (game) { if (nascendo()) continue; snd.play.tomou(); if (e.who === me) { shake = 0.55; slow = 0.5; buzz(320, 255); if (e.lives > 0) say(e.lives === 1 ? 'Last life!' : 'Ouch!'); } else if (e.lives <= 0) say(nomeDe(e.who) + (sim.people[e.who].retorno ? ' is down!' : ' is out!')); }
+      sparks.burst(e.x, e.y, e.z, '#ff5a3c', 40, 10); flash.at(e.x, e.y, e.z, '#ff4a2a', 2.8); people[e.who].hurt(); if (game) morte.acerta(e, sim.people[e.who], people[e.who], sim.ball, e.who === me, nascendo() ? 0 : e.who === me ? 1 : 0.9 * volumeDe(e.who), e.lives <= 0 && raridade(e.who)); if (game && e.lives <= 0 && sim.mode !== 'treino' && !sim.people[e.who].retorno) dep.anuncia(e, sim); dust.burst(sim.people[e.who].x, 0.2, sim.people[e.who].z, E.poeira, 14, 3.4, 0.25, 0.5);
+      if (game && e.who > 0 && e.de === 0 && e.lives <= 0 && online() && !solo() && sim.people[e.who].bot) matou();
+      if (game) { if (nascendo()) continue; snd.play.tomou(volumeDe(e.who)); if (e.who === me) { shake = 0.55; slow = 0.5; buzz(320, 255); if (e.lives > 0) say(e.lives === 1 ? 'Last life!' : 'Ouch!'); } else if (e.lives <= 0) say(nomeDe(e.who) + (sim.people[e.who].retorno ? ' is down!' : ' is out!')); }
     } else if (!game) continue;
     else if (e.type === 'voltou') { // o dono deixou voltar: aparece de novo no lugar de onde começou, com roupa nova
-      const p = sim.people[e.who], v = e.who === me ? 1 : 0.7 * longeDoJogo(); passeio.sai(idDe(e.who)); deixaCorpo(e.who, elenco && elenco[e.who]); sparks.burst(p.x, 1.2, p.z, '#ffd070', 60, 9); sparks.burst(p.x, 0.2, p.z, '#fff0c0', 30, 5); flash.at(p.x, 1.6, p.z, '#ffc060', 3.4); dust.burst(p.x, 0.15, p.z, E.poeira, 16, 5, 0.1, 0.6); if (!nascendo()) snd.play.ceu('toque', 0.6 * v);
+      const p = sim.people[e.who], v = volumeDe(e.who); passeio.sai(idDe(e.who)); deixaCorpo(e.who, elenco && elenco[e.who]); sparks.burst(p.x, 1.2, p.z, '#ffd070', 60, 9); sparks.burst(p.x, 0.2, p.z, '#fff0c0', 30, 5); flash.at(p.x, 1.6, p.z, '#ffc060', 3.4); dust.burst(p.x, 0.15, p.z, E.poeira, 16, 5, 0.1, 0.6); if (!nascendo()) snd.play.ceu('toque', 0.6 * v);
       if (e.who === me) { renasci = 0.45; pedePulo = slow = 0; Object.assign(view3, { x: p.x, y: 1.62, z: p.z, yaw: Math.atan2(-p.x, -p.z), pitch: 0.24 }); say('You are back!'); buzz(300, 255); }
     }
-    else if (e.type === 'posse') { ball.reset(sim.ball); if (e.who === me) { say('Your ball!'); snd.play.conta(true); buzz(60, 180); } else if (!nascendo()) snd.play.conta(false); }
-    else if (e.type === 'saque') { ball.impacto(); if (!nascendo()) snd.play.impulso(); }
+    else if (e.type === 'posse') { ball.reset(sim.ball); if (e.who === me) { say('Your ball!'); snd.play.conta(true); buzz(60, 180); } else if (!nascendo()) snd.play.conta(false, volumeDe(e.who)); }
+    else if (e.type === 'saque') { ball.impacto(); if (!nascendo()) snd.play.impulso(volumeDe(e.who)); }
     else if (e.type === 'saiu') say(nomeDe(e.who) + ' left the room');
     else if (e.type === 'bloqueio') { const q = people[e.who]; q.vazio = q.arma.tipo === 'fogo'; if (e.who === me) snd.play.prepara(q.arma.tipo); }
     else if (e.type === 'pulo') { const p = sim.people[e.who]; dust.burst(p.x, 0.08, p.z, E.poeira, e.who === me ? 6 : 3, 2.0, 0.10, 0.30); if (e.who === me) snd.play.pulo(); }
@@ -300,6 +304,8 @@ function events() {
   }
   if (online() && on.sala) on.sala.conta_eventos(sim.events); sim.events.length = 0;
 }
+/** Você derrubou um bot no online: a conta fica guardada no celular e aparece na tela. */
+function matou() { store.mortos = (store.mortos || 0) + 1; save(); }
 let news = []; const tiros = [], boca = new T.Vector3(), alvo = new T.Vector3(), rumo = new T.Vector3(), CORTE = E.id === 'ruinas' ? new T.Color(1.0, 0.62, 0.22) : new T.Color(1.0, 0.72, 0.36);
 /** Depois que os corpos se mexeram: o fogo sai mesmo da boca do cano. Quem apertou e não acertou nada atira no vazio. */
 function disparos(game) {
@@ -398,7 +404,7 @@ function quemFala() {
   $('#bmic').classList.toggle('fala', L.includes('eu')); snd.abaixa(L.some(i => i !== 'eu')); etiq.forEach((q, i) => { if (i && online()) q.e.classList.toggle('fala', L.includes(idDe(i))); });
 }
 function abreLayout() {
-  if (state !== 'jogo') { $('#vidas').innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/></svg>'.repeat(3); $('#vivos').innerHTML = '<span>Player 2 2</span><span>Player 3 1</span>'; $('#pontos').textContent = '12'; $('#legenda').textContent = 'blocks'; $('#kmh').textContent = '64 km/h'; for (const k in shown) delete shown[k]; $('#dica').hidden = $('#etiquetas').hidden = true; }
+  if (state !== 'jogo') { $('#vidas').innerHTML = '<svg viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/></svg>'.repeat(3); $('#vivos').innerHTML = '<span>Player 2 2</span><span>Player 3 1</span>'; $('#pontos').textContent = '12'; $('#legenda').textContent = 'blocks'; $('#kmh').textContent = '64 km/h'; $('#mortos').hidden = false; $('#mortos b').textContent = '12 bots'; for (const k in shown) delete shown[k]; $('#dica').hidden = $('#etiquetas').hidden = true; }
   show('layout');
 }
 const dedoLayout = (t, f) => addEventListener(t, e => { if (panel !== 'layout') return; if (f(e) !== false) { e.preventDefault(); e.stopPropagation(); } }, true);
@@ -421,14 +427,11 @@ function cenaCova(dt) {
   const x = w.x + dx * d * k, z = w.z + dz * d * k; cam.position.set(x + (Math.random() - 0.5) * s, Math.max(S.terreno.altura(x, z) + 0.16, w.y + ly + (h - ly) * k + sobe) + (Math.random() - 0.5) * s, z + (Math.random() - 0.5) * s); cam.lookAt(ax, ay, az); cam.rotateZ(tomba + Math.sin(clock * 27) * shake * 0.03); view3.rec = d * k;
 }
 /** Tela preta e bordas escuras: na morte, durante a cova e na volta. */
-// ---------- "muda muda": quem aperta rápido sem parar grita no ritmo dos golpes. No duelo de almas são duas vozes; fora dele, só a de quem está mais perto de você.
-const FALA = { quem: -1, t: 0, n: 0, dura: 0, t2: 0 };
+// ---------- "muda muda": só enquanto os avatares do duelo de almas trocam socos. Duas vozes, uma mais grossa; param no instante em que eles param.
+const FALA = { t: 0, n: 0, t2: 0 };
 function grita(dt, vale) {
-  const f = FALA, D = dep.duelo.ativo; if (!vale || store.jojo < 2) { f.quem = -1; f.dura = 0; return; } const palavra = k => [0, 3, 1, 4, 2, 5][k % 6];
-  if (D) { f.quem = -1; f.dura = 0; if (D.fim || D.t < 0.35) return; const v = longeDoJogo(); f.t -= dt; f.t2 -= dt; if (f.t <= 0) { f.t = 0.195; snd.play.muda(palavra(f.n++), v); } if (f.t2 <= 0) { f.t2 = 0.232; snd.play.muda(palavra(f.n + 2), v * 0.8, 0.84); } return; }
-  const alto = i => { const q = people[i], p = sim.people[i]; if (!q || !p || !p.alive || !((q.fu || 0) > (f.quem === i ? 0.35 : 0.55))) return 0; const m = sim.people[foco()]; return longeDoJogo() * (i === foco() ? 1 : 0.75 * clamp(1.25 - Math.hypot(p.x - m.x, p.z - m.z) / 16, 0, 1)); };
-  let q = -1, v = 0; for (let i = 0; i < sim.people.length; i++) { const a = alto(i) + (i === f.quem ? 0.05 : 0); if (a > v + 1e-6 && a > 0.06) { v = a; q = i; } }
-  if (q < 0) { if (f.quem >= 0 && f.dura > 2.2 && sim.people[f.quem] && sim.people[f.quem].alive) snd.play.muda(6, f.vol * 0.8, f.quem ? 0.92 : 1); f.quem = -1; f.dura = 0; return; } if (q !== f.quem) { f.quem = q; f.dura = 0; f.t = 0; } f.vol = Math.min(1, v); f.dura += dt; f.t -= dt; if (f.t <= 0) { f.t = Math.max(0, f.t + 0.195); snd.play.muda(palavra(f.n++), f.vol, q ? 0.92 : 1); }
+  const f = FALA, D = dep.duelo.ativo, bate = vale && D && !D.fim && D.t > 0.35 && store.jojo > 1; if (!bate) { f.t = f.t2 = 0; if (!vale || !D || store.jojo < 2 || D.fim && D.perdeu < 0) snd.play.calaMuda(); return; } // se alguém caiu, o grito do golpe final vai até o avatar sumir
+  const v = longeDe(D.mx, D.mz), palavra = k => [0, 3, 1, 4, 2, 5][k % 6]; f.t -= dt; f.t2 -= dt; if (f.t <= 0) { f.t = 0.195; snd.play.muda(palavra(f.n++), v); } if (f.t2 <= 0) { f.t2 = 0.232; snd.play.muda(palavra(f.n + 2), v * 0.8, 0.84); }
 }
 function trevas(dt) {
   const V = state === 'jogo' && online() ? dep.veu() : null; $('#breu').style.background = V && V[1] > V[0] ? '#fff6e2' : ''; if (V) { let b = Math.max(V[0], V[1]), v = V[2]; if (volta > 0) volta -= dt; b = Math.round(b * 50) / 50; v = Math.round(v * 50) / 50; if (shown.breu !== b) { shown.breu = b; const e = $('#breu'); e.style.opacity = b; e.hidden = !b; } if (shown.trevas !== v) { shown.trevas = v; const e = $('#trevas'); e.style.opacity = v; e.hidden = !v; } return; }
@@ -562,5 +565,5 @@ if (N && N.bordas) window.bordas(N.bordas());
 apply(); botao(); toMenu(); if (!store.viu) show('estilo'); fit(); aviso('parado', ''); tick(1 / 60); morte.prepara(gl, scene, cam); dep.duelo.prepara(gl, scene, cam); if (store.ban === 'total') cl.banido('total'); cl.confere(false); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
 // usado só pelos testes automáticos
 $('#bpular').onclick = () => { pular = true; };
-window.__teste = { mostra: show, hint, say, traduz, faltam, cam, morte, sons: som, roupa, covas, dep, corpos, MODO, world, luz, lume, mundo, passeio, extras, vista: view3, voz, tela, sonda: snd.sonda, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, tocaDe: snd.temProprio, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
+window.__teste = { mostra: show, volumeDe: i => volumeDe(i), hint, say, traduz, faltam, cam, morte, sons: som, roupa, covas, dep, corpos, MODO, world, luz, lume, mundo, passeio, extras, vista: view3, voz, tela, sonda: snd.sonda, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, tocaDe: snd.temProprio, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
 })().catch(e => { console.error(e); if (window.onerror) window.onerror(String(e)); });

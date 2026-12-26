@@ -14,7 +14,7 @@ export const LEVELS = {
   facil: { name: 'Easy', base: 0.15, grow: 0.0142, from: 13, react: 0.24 },
   medio: { name: 'Medium', base: 0.10, grow: 0.0106, from: 16, react: 0.17 },
   dificil: { name: 'Hard', base: 0.065, grow: 0.0078, from: 20, react: 0.1 },
-  online: { name: 'Hard', base: 0.045, grow: 0.0062, from: 23, react: 0.075 }, // só no online: um pouco acima do difícil
+  online: { name: 'Hard', base: 0.017, grow: 0.0027, from: 29, react: 0.045 }, // só no online: acima do difícil. Lá a bola acelera mais, então com os números do difícil eles caíam cedo demais
 };
 
 export const RETORNO = 2.8; // segundos até voltar, quando o dono liga essa regra
@@ -282,7 +282,7 @@ export class Sim {
   hit(p) {
     const b = this.ball;
     p.lives--; b.on = false; this.flight++;
-    this.emit('acerto', { who: p.id, x: b.x, y: b.y, z: b.z, lives: p.lives });
+    this.emit('acerto', { who: p.id, de: b.target === p.id ? b.from : -1, x: b.x, y: b.y, z: b.z, lives: p.lives });
     this.depois(p);
   }
   /** Quem caiu e vai voltar: quem comanda a sala chama de volta na hora certa. Nos outros aparelhos, se o chamado não vier, desiste de esperar. */
@@ -314,7 +314,7 @@ export class Sim {
     Object.assign(b, { on: true, posse: -1, from: m.de, target: m.para, kind: m.k, speed: m.v, x: sx, z: sz, y: y0, sx, sz, y0, c1x, c1z, e2x, e2z, arc, n0, s: 0, age: 0, vai: 0, espera: 0 }); this.flight = m.f; this.hits = m.h;
     if (tipo === 'rebate') p.blocks++; p.block = 0; p.swing = 0.3; p.rest = 0; this.ahead(t); this.ajusta(t); this.emit(tipo, { who: m.de, target: m.para, hits: m.h, kind: m.k, speed: m.v, x: sx, y: y0, z: sz }); return true;
   }
-  recebeAcerto(id, vidas, f) { const p = this.people[id]; if (!p || !p.alive) return false; const b = this.ball; b.on = false; this.flight = f; p.lives = vidas; this.emit('acerto', { who: id, x: p.x - b.dx * 0.8, y: p.y + 1.15, z: p.z - b.dz * 0.8, lives: vidas }); this.depois(p); return true; }
+  recebeAcerto(id, vidas, f) { const p = this.people[id]; if (!p || !p.alive) return false; const b = this.ball; const de = b.target === id ? b.from : -1; b.on = false; this.flight = f; p.lives = vidas; this.emit('acerto', { who: id, de, x: p.x - b.dx * 0.8, y: p.y + 1.15, z: p.z - b.dz * 0.8, lives: vidas }); this.depois(p); return true; }
   /** Alguém saiu da sala no meio da partida. */
   sumiu(id) { const p = this.people[id]; if (!p) return; p.retorno = 0; p.foi = true; if (!p.alive) return; p.alive = false; p.lives = 0; p.gone = 1.9; if (this.manda && !this.over) { const left = this.alive(); if (left.length <= 1 && !this.voltam) this.fim(left[0]); else if (this.ball.posse === id || (this.ball.on && this.ball.target === id)) this.serve(0.6); } this.emit('saiu', { who: id }); }
 }

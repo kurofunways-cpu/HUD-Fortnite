@@ -1,7 +1,7 @@
 // O layout do toque: cada peça da tela pode mudar de lugar, tamanho e transparência. Os lugares ficam guardados em fração da tela, então servem em qualquer celular.
 const $ = s => document.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // peça: nome, ponto que fica preso ao lugar escolhido (0 a 1 na largura e na altura) e se é botão de toque
-export const PECAS = { base: ['Joystick', 0.5, 0.5, 1], bbloqueio: ['Block', 0.5, 0.5, 1], bpulo: ['Jump', 0.5, 0.5, 1], bimpulso: ['Dash', 0.5, 0.5, 1], bpausa: ['Pause', 0.5, 0.5, 1], bmic: ['Mic', 0.5, 0.5, 1], vidas: ['Lives', 0, 0.5], vivos: ['Player list', 0, 0], placar: ['Score', 0.5, 0.5], kmh: ['Ball speed', 1, 0.5], falantes: ["Who's talking", 1, 0] };
+export const PECAS = { base: ['Joystick', 0.5, 0.5, 1], bbloqueio: ['Block', 0.5, 0.5, 1], bpulo: ['Jump', 0.5, 0.5, 1], bimpulso: ['Dash', 0.5, 0.5, 1], bpausa: ['Pause', 0.5, 0.5, 1], bmic: ['Mic', 0.5, 0.5, 1], vidas: ['Lives', 0, 0.5], vivos: ['Player list', 0, 0], placar: ['Score', 0.5, 0.5], kmh: ['Ball speed', 1, 0.5], mortos: ['Bots taken down', 1, 0.5], falantes: ["Who's talking", 1, 0] };
 export const vazio = () => ({ s: 1, o: 1, p: {} });
 
 export class Layout {

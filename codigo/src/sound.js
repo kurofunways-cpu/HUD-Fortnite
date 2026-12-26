@@ -1,7 +1,7 @@
 // Todos os sons são feitos na hora, sem arquivos: escudo, espada, tiro, bola, o som de cada lugar e a música.
 import { parry, salaDePedra, PARRY } from './parry.js';
 import { VOZ, PEDACOS } from './muda.js';
-let ctx, master, music, fx, noise, agua, eco, voz, baixa, medidor, onda, topo = -90, vozVol = 1, tema = 'selva'; const batidas = {}, gravados = new Map(); let fala = null;
+let ctx, master, music, fx, noise, agua, eco, voz, baixa, medidor, onda, topo = -90, vozVol = 1, tema = 'selva'; const batidas = {}, gravados = new Map(), falando = new Set(); let fala = null;
 export const estilo = id => { tema = id; };
 const S = { sound: true, music: true };
 
@@ -72,7 +72,7 @@ export const play = {
   },
   armar() { if (ready()) hiss(ctx.currentTime, 0.13, 0.22, 900, { to: 2600, q: 1.4 }); },
   alerta() { if (!ready()) return; const t = ctx.currentTime; tone(196, t, 0.16, 0.30, { to: 392, type: 'triangle' }); tone(784, t + 0.02, 0.10, 0.07); },
-  tomou() { if (!ready()) return; const t = ctx.currentTime; tone(230, t, 0.38, 0.8, { to: 45, type: 'triangle' }); hiss(t, 0.2, 0.7, 700, { to: 160, q: 0.6 }); tone(620, t + 0.05, 0.4, 0.12, { to: 190, type: 'square' }); },
+  tomou(vol = 1) { if (!ready() || vol < 0.03) return; const t = ctx.currentTime; tone(230, t, 0.38, 0.8 * vol, { to: 45, type: 'triangle' }); hiss(t, 0.2, 0.7 * vol, 700, { to: 160, q: 0.6 }); tone(620, t + 0.05, 0.4, 0.12 * vol, { to: 190, type: 'square' }); },
   /** A bola no corpo: pancada seca, pano rasgando e respingo. */
   pancada(f = 1, vol = 1) {
     if (!ready()) return; const t = ctx.currentTime; tone(155, t, 0.34, 0.85 * f * vol, { to: 36 }); hiss(t, 0.11, 0.85 * f * vol, 520, { to: 170, q: 0.5 }); hiss(t, 0.035, 0.55 * f * vol, 2700, { q: 0.5 }); for (let i = 0; i < 7; i++) hiss(t + 0.02 + i * 0.032 * (0.7 + Math.random() * 0.6), 0.03, (0.34 - i * 0.03) * f * vol, 2300 + Math.random() * 2600, { q: 1.1 }); hiss(t + 0.02, 0.36, 0.20 * f * vol, 1500, { to: 520, q: 0.7 });
@@ -83,8 +83,8 @@ export const play = {
   /** Arma solta: cravou no chão (1) ou quicou (0.3). */
   metal(f = 1, vol = 1) { if (!ready()) return; const t = ctx.currentTime; [612, 1387, 2210, 3340].forEach((q, i) => tone(q * (f > 0.6 ? 1.2 : 0.7 + Math.random() * 0.1), t, (f > 0.6 ? 0.8 : 0.22) / (1 + i * 0.4), 0.13 * f * vol / (1 + i * 0.5))); hiss(t, 0.03, 0.4 * f * vol, 3400, { q: 0.6 }); },
   pulo() { if (ready()) tone(260, ctx.currentTime, 0.14, 0.16, { to: 520, type: 'triangle' }); },
-  impulso() { if (ready()) hiss(ctx.currentTime, 0.22, 0.32, 2200, { to: 420, q: 0.9 }); },
-  conta(last) { if (!ready()) return; const t = ctx.currentTime; tone(last ? 1180 : 590, t, last ? 0.35 : 0.12, 0.3, { type: 'triangle' }); },
+  impulso(vol = 1) { if (ready() && vol > 0.03) hiss(ctx.currentTime, 0.22, 0.32 * vol, 2200, { to: 420, q: 0.9 }); },
+  conta(last, vol = 1) { if (!ready() || vol < 0.03) return; const t = ctx.currentTime; tone(last ? 1180 : 590, t, last ? 0.35 : 0.12, 0.3 * vol, { type: 'triangle' }); },
   apito() { if (!ready()) return; const t = ctx.currentTime; for (let i = 0; i < 9; i++) tone(2300 + (i % 2) * 130, t + i * 0.028, 0.035, 0.1, { type: 'square' }); },
   /** Sair da cova: k é o instante (src/cova.js), vol o quanto está perto. */
   cova(k, vol = 1) {
@@ -151,8 +151,10 @@ export const play = {
   },
   /** "Muda!": n de 0 a 5 é uma palavra da rajada, 6 é o grito do fim. vel abaixo de 1: uma voz mais grossa. */
   muda(n, vol = 1, vel = 1) {
-    if (!ready() || !fala || vol < 0.03) return; const [a, d] = PEDACOS[n], t = ctx.currentTime, s = ctx.createBufferSource(), g = ctx.createGain(), e = ctx.createGain(); s.buffer = fala; s.playbackRate.value = vel * (n < 6 ? 0.985 + Math.random() * 0.03 : 1); g.gain.value = 0.54 * vol; e.gain.value = n < 6 ? 0.16 : 0.5; s.connect(g); g.connect(fx); g.connect(e); e.connect(eco); s.start(t, a, d);
+    if (!ready() || !fala || vol < 0.03) return; const [a, d] = PEDACOS[n], t = ctx.currentTime, s = ctx.createBufferSource(), g = ctx.createGain(), u = [s, g]; s.buffer = fala; s.playbackRate.value = vel * (n < 6 ? 0.985 + Math.random() * 0.03 : 1); g.gain.value = 0.54 * vol; s.connect(g); g.connect(fx); falando.add(u); s.onended = () => falando.delete(u); s.start(t, a, d); // sem eco: quando os avatares somem não sobra nada no ar
   },
+  /** Cala a voz na hora, mesmo no meio de uma palavra. */
+  calaMuda() { if (!falando.size) return; const t = ctx.currentTime; for (const [s, g] of falando) { g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.03); s.stop(t + 0.04); } falando.clear(); },
   /** O duelo de almas: sair do corpo, socos muito rápidos, voltar. */
   alma(k, vol = 1) {
     if (!ready() || vol < 0.03) return; const t = ctx.currentTime; if (k === 'soco') { const f = 150 + Math.random() * 90; tone(f, t, 0.055, 0.26 * vol, { to: 55, type: 'triangle' }); hiss(t, 0.030, 0.24 * vol, 1500 + Math.random() * 1200, { q: 0.8 }); }
