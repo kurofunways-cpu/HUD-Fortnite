@@ -23,7 +23,7 @@ export class Golpes {
   }
   /** boca: de onde sai; alvo: onde a bola está (ou null, tiro no vazio); dir: para onde o cano aponta */
   tiro(boca, alvo, dir, forte) {
-    const e = this.estrelas[this.i = (this.i + 1) % 4], l = this.linguas[this.i], g = this.E.filme ? 1 : 1.35; e.position.copy(boca); e.scale.setScalar((forte ? 2.1 : 1.3) * g); e.material.uniforms.g.value = Math.random() * 6; e.userData.t = l.userData.t = 0; e.visible = l.visible = true; l.userData.a = boca.clone(); l.userData.b = boca.clone().addScaledVector(dir, (forte ? 1.25 : 0.85) * g); l.userData.w = (forte ? 0.52 : 0.36) * g;
+    const e = this.estrelas[this.i = (this.i + 1) % 4], l = this.linguas[this.i], g = 1; e.position.copy(boca); e.scale.setScalar((forte ? 2.1 : 1.3) * g); e.material.uniforms.g.value = Math.random() * 6; e.userData.t = l.userData.t = 0; e.visible = l.visible = true; l.userData.a = boca.clone(); l.userData.b = boca.clone().addScaledVector(dir, (forte ? 1.25 : 0.85) * g); l.userData.w = (forte ? 0.52 : 0.36) * g;
     if (alvo) { const r = this.riscos[this.i]; r.userData = { t: 0, a: boca.clone(), b: alvo.clone(), w: 0.13 }; r.visible = true; }
     for (let i = 0; i < 3; i++) this.dust.burst(boca.x + dir.x * 0.25 * i, boca.y, boca.z + dir.z * 0.25 * i, this.E.filme ? '#c9c3b8' : '#ffffff', forte ? 3 : 2, 1.1, 0.5, 0.05);
     const c = this.capsulas[this.i], v = c.userData.v; c.position.copy(boca).addScaledVector(dir, -0.35); v.set(-dir.z * 2.4 + Math.random() - 0.5, 3 + Math.random(), dir.x * 2.4 + Math.random() - 0.5); c.userData.t = 0; c.visible = true;

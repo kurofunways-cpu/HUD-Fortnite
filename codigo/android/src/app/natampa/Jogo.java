@@ -9,6 +9,9 @@ import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.VibrationEffect;
+import android.media.AudioAttributes;
+import android.os.CombinedVibration;
+import android.os.VibrationAttributes;
 import android.os.Vibrator;
 import android.util.Log;
 import android.view.DisplayCutout;
@@ -41,6 +44,7 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
     private Vibrator phone;
     private volatile String edges = "0|0";
     private boolean started;
+    private final Gravador gravador = new Gravador();
     private String nova; // aviso de versão nova: repete quando o jogo reabre em outro estilo
     private static final String PAGINA = "file:///android_asset/index.html";
 
@@ -112,7 +116,7 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
         if (web != null) { web.onResume(); web.resumeTimers(); js("window.retomar&&retomar()"); }
     }
     @Override protected void onPause() {
-        js("window.pausar&&pausar()");
+        js("window.pausar&&pausar()"); gravador.para();
         inputs.unregisterInputDeviceListener(this); pad.release();
         if (web != null) web.onPause();
         super.onPause();
@@ -132,6 +136,9 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
 
     @Override public void say(String kind, String text) { if ("nova".equals(kind)) nova = text; js("window.novidade&&novidade(" + JSONObject.quote(kind) + "," + JSONObject.quote(text) + ")"); }
 
+    private void som(String kind, String data) { runOnUiThread(() -> js("window.gravacao&&gravacao(" + JSONObject.quote(kind) + "," + JSONObject.quote(data) + ")")); }
+    @Override public void onRequestPermissionsResult(int req, String[] p, int[] g) { if (req == Gravador.PEDIDO) gravador.respondeu(g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED, this::som); }
+
     static int code(Context c) {
         try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; } catch (PackageManager.NameNotFoundException e) { return 0; }
     }
@@ -147,12 +154,33 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
         /** Trocar de estilo abre o jogo de novo, só com os arquivos do estilo escolhido. */
         @JavascriptInterface public void reabrir() { runOnUiThread(() -> { if (web != null) web.loadUrl(PAGINA); }); }
         @JavascriptInterface public void atualizar() { runOnUiThread(() -> Updater.update(Jogo.this, Jogo.this)); }
-        @JavascriptInterface public void vibrar(int ms, int force) {
+        @JavascriptInterface public int codigo() { return code(Jogo.this); }
+        /** Pergunta ao servidor qual é a versão publicada: sem a mais nova, o online não abre. */
+        @JavascriptInterface public void conferir() { Updater.ask(Jogo.this, Jogo.this); }
+        @JavascriptInterface public void gravar(int ms) { runOnUiThread(() -> gravador.gravar(Jogo.this, ms, Jogo.this::som)); }
+        @JavascriptInterface public void pararGravacao() { gravador.para(); }
+        /** O controle conectado diz ter motor de vibração? */
+        @JavascriptInterface public boolean motor() { return motorDo(InputDevice.getDevice(pad.device())); }
+        /** onde: 1 celular, 2 controle, 3 os dois. Se pedir só o controle e o que está ligado não tiver motor, o celular vibra no lugar. */
+        @JavascriptInterface public void vibrar(int ms, int force, int onde) {
             try {
-                InputDevice d = InputDevice.getDevice(pad.device());
-                Vibrator v = d != null && d.getVibrator().hasVibrator() ? d.getVibrator() : phone;
-                if (v != null && v.hasVibrator()) v.vibrate(VibrationEffect.createOneShot(Math.max(1, Math.min(400, ms)), Math.max(1, Math.min(255, force))));
+                InputDevice d = InputDevice.getDevice(pad.device()); boolean tem = motorDo(d); int m = Math.max(12, Math.min(500, ms)), f = Math.max(1, Math.min(255, force));
+                if ((onde & 2) != 0 && tem) {
+                    if (Build.VERSION.SDK_INT >= 31) d.getVibratorManager().vibrate(CombinedVibration.createParallel(VibrationEffect.createOneShot(m, f))); else d.getVibrator().vibrate(VibrationEffect.createOneShot(m, f));
+                }
+                if (((onde & 1) != 0 || (d != null && !tem)) && phone != null && phone.hasVibrator()) celular(m, f);
             } catch (RuntimeException e) { Log.w(TAG, "vibrar", e); }
         }
+    }
+
+    private static boolean motorDo(InputDevice d) {
+        if (d == null) return false;
+        return Build.VERSION.SDK_INT >= 31 ? d.getVibratorManager().getVibratorIds().length > 0 : d.getVibrator().hasVibrator();
+    }
+    /** Motor do celular. Quem manda é a opção do jogo: usa a mesma prioridade do alarme, porque o Android corta a vibração comum com economia de bateria ou com a resposta ao toque desligada. */
+    private void celular(int ms, int force) {
+        VibrationEffect e = phone.hasAmplitudeControl() ? VibrationEffect.createOneShot(ms, force) : VibrationEffect.createOneShot(Math.max(30, Math.round(ms * (0.6f + force / 380f))), VibrationEffect.DEFAULT_AMPLITUDE);
+        if (Build.VERSION.SDK_INT >= 33) phone.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM));
+        else phone.vibrate(e, new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
     }
 }

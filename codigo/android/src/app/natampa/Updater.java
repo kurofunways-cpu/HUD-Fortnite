@@ -48,10 +48,19 @@ final class Updater {
             for (int go = 0; go < 4; go++) try {
                 if (go > 0) Thread.sleep(20000L * go);
                 JSONObject r = latest();
-                if (r.getInt("codigo") > Jogo.code(a)) tell(a, out, "nova", "Atualizar para a versão " + r.getString("versao"));
+                if (r.getInt("codigo") > Jogo.code(a)) tell(a, out, "nova", "Atualizar para a versão " + r.getString("versao") + "\n" + r.optString("novidades"));
                 return;
             } catch (Exception ignored) { } // sem internet: tenta mais um pouco
         }, "procurar").start();
+    }
+
+    /** Resposta completa para o online decidir: o conteúdo de versao.json, ou vazio se não deu para falar com o servidor. */
+    static void ask(Activity a, Out out) {
+        new Thread(() -> {
+            String t = "";
+            for (int go = 0; go < 2 && t.isEmpty(); go++) try { t = latest().toString(); } catch (Exception e) { Log.w(Jogo.TAG, "conferir", e); }
+            tell(a, out, "conferida", t);
+        }, "conferir").start();
     }
 
     static void update(Activity a, Out out) {

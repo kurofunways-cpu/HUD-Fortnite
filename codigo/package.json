@@ -20,5 +20,10 @@
   "esbuild": "^0.28.2",
   "three": "^0.188.0"
  },
- "type": "module"
+ "type": "module",
+ "devDependencies": {
+  "aedes": "^2.2.1",
+  "websocket-stream": "^5.5.2",
+  "ws": "^8.23.4"
+ }
 }

@@ -1,5 +1,6 @@
 // Todos os sons são feitos na hora, sem arquivos: escudo, espada, tiro, bola, o som de cada lugar e a música.
-let ctx, master, music, fx, noise, agua, tema = 'selva';
+import { parry, salaDePedra, PARRY } from './parry.js';
+let ctx, master, music, fx, noise, agua, eco, tema = 'selva'; const batidas = {}, gravados = new Map();
 export const estilo = id => { tema = id; };
 const S = { sound: true, music: true };
 
@@ -11,6 +12,9 @@ export function unlock() {
     noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     // cachoeira: ruído contínuo, mais forte perto da água
     agua = ctx.createGain(); agua.gain.value = 0; for (const [f, q, v] of [[420, 0.5, 0.5], [1500, 0.4, 0.24]]) { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; s.playbackRate.value = f < 900 ? 0.6 : 0.93; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; g.gain.value = v; s.connect(b).connect(g).connect(agua); s.start(); } agua.connect(fx);
+    // as rebatidas são calculadas uma vez só: três versões de cada, para não soar igual toda hora
+    eco = ctx.createConvolver(); { const [a, b] = salaDePedra(ctx.sampleRate), q = ctx.createBuffer(2, a.length, ctx.sampleRate); q.copyToChannel(a, 0); q.copyToChannel(b, 1); eco.normalize = true; eco.buffer = q; const g = ctx.createGain(); g.gain.value = 0.34; eco.connect(g); g.connect(fx); }
+    const L = []; for (const t of ['escudo', 'espada', 'fogo']) for (let i = 0; i < 3; i++) L.push([t, i]); const faz = () => { const q = L.shift(); if (!q || !ctx) return; const [a, b] = parry(q[0], ctx.sampleRate, q[1] + 1, tema === 'ruinas' ? 0.891 : 1), u = ctx.createBuffer(2, a.length, ctx.sampleRate); u.copyToChannel(a, 0); u.copyToChannel(b, 1); (batidas[q[0]] = batidas[q[0]] || [])[q[1]] = u; if (q[1] || L.length > 6) setTimeout(faz, 25); else setTimeout(faz, 60); }; faz(); faz(); faz();
     levels();
   }
   if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
@@ -30,26 +34,19 @@ function hiss(t, dur, vol, freq, { q = 1, to = freq, type = 'bandpass', out = fx
 const ready = () => ctx && ctx.state === 'running';
 
 export const play = {
-  /** a arma acertou a bola */
-  golpe(tipo, streak, vol = 1) { tipo === 'espada' ? play.espada(streak, vol) : tipo === 'fogo' ? play.tiro(vol, true) : tema === 'laje' ? play.tampa(streak, vol) : play.escudo(streak, vol); },
+  /** A rebatida. O tom sobe em escala conforme a sequência; de = de quem é (id do online) e quem gravou o próprio som ouve o seu. */
+  golpe(tipo, streak, vol = 1, de = 'eu') {
+    if (!ready()) return; const t = ctx.currentTime, meu = gravados.get(de), l = batidas[tipo] || batidas.escudo; if (!meu && !l) return; const s = ctx.createBufferSource(), g = ctx.createGain(), e = ctx.createGain(); s.buffer = meu || l.filter(Boolean)[Math.floor(Math.random() * l.filter(Boolean).length)];
+    if (!meu) { const E = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24], k = Math.min(streak, 40) / 4, i = Math.floor(k), semi = E[Math.min(E.length - 1, i)] * 0.5; s.playbackRate.value = 2 ** (semi / 12) * (0.994 + Math.random() * 0.012); }
+    g.gain.value = (meu ? 1.15 : tipo === 'fogo' ? 0.95 : 0.85) * vol; e.gain.value = meu ? 0.15 : vol > 0.6 ? 0.55 : 0.9; s.connect(g); g.connect(fx); g.connect(e); e.connect(eco); s.start(t);
+    if (vol > 0.6 && !meu) { const m = music.gain; m.cancelScheduledValues(t); m.setValueAtTime(S.music ? 0.12 : 0, t); m.linearRampToValueAtTime(S.music ? 0.3 : 0, t + 0.35); } // a música abre espaço para a batida
+  },
   /** apertou o botão */
   prepara(tipo) { if (!ready()) return; const t = ctx.currentTime; if (tipo === 'espada') { hiss(t, 0.20, 0.42, 700, { to: 3600, q: 1.1 }); hiss(t + 0.05, 0.16, 0.20, 2600, { to: 900, q: 1.6 }); } else if (tipo === 'fogo') { hiss(t, 0.022, 0.5, 3400, { q: 2 }); tone(1500, t, 0.025, 0.12, { type: 'square', to: 700 }); hiss(t + 0.035, 0.03, 0.35, 2200, { q: 2.4 }); } else play.armar(); },
-  /** lâmina: choque agudo com cauda de metal */
-  espada(streak, vol = 1) {
-    if (!ready()) return; const t = ctx.currentTime, f = 820 * Math.pow(2, Math.min(streak, 24) / 30) * (tema === 'laje' ? 0.7 : 1); [[1, 0.55, 0.16], [1.47, 0.62, 0.13], [2.09, 0.48, 0.12], [2.76, 0.40, 0.10], [3.63, 0.30, 0.08], [5.1, 0.20, 0.06]].forEach(([k, d, v]) => tone(f * k, t, d, v * vol, { to: f * k * 0.994 }));
-    hiss(t, 0.05, 0.9 * vol, 5200, { q: 0.6 }); tone(170, t, 0.12, 0.6 * vol, { to: 60 }); hiss(t + 0.02, 0.28, 0.13 * vol, 7000, { to: 2600, q: 1.2 });
-  },
-  /** tiro: estalo, corpo grave e o eco que volta; na laje, estouro de festa */
-  tiro(vol = 1, acertou = false) {
-    if (!ready()) return; const t = ctx.currentTime; if (tema === 'laje') { tone(420, t, 0.10, 0.5 * vol, { to: 90, type: 'triangle' }); hiss(t, 0.09, 0.5 * vol, 1500, { to: 500, q: 0.5 }); for (let i = 0; i < 5; i++) hiss(t + 0.05 + i * 0.035, 0.03, 0.12 * vol, 5200 + i * 500, { q: 2 }); if (acertou) tone(980, t + 0.05, 0.16, 0.14 * vol, { type: 'triangle', to: 1480 }); return; }
-    hiss(t, 0.035, 0.46 * vol, 3800, { q: 0.4 }); hiss(t, 0.22, 0.5 * vol, 900, { to: 130, q: 0.4, type: 'lowpass' }); tone(150, t, 0.24, 0.46 * vol, { to: 38 }); hiss(t + 0.10, 0.5, 0.14 * vol, 700, { to: 220, q: 0.7 }); hiss(t + 0.24, 0.6, 0.08 * vol, 480, { to: 160, q: 0.8 }); if (acertou) { tone(1900, t + 0.012, 0.22, 0.10 * vol, { to: 2500 }); tone(2870, t + 0.012, 0.15, 0.06 * vol); }
-  },
-  /** a tampa de panela da laje: o tom sobe conforme a sequência */
-  tampa(streak, vol = 1) { if (!ready()) return; const t = ctx.currentTime, f = 520 * Math.pow(2, Math.min(streak, 24) / 24); [[1, 0.42, 0.24], [1.51, 0.34, 0.2], [2.37, 0.26, 0.15], [3.19, 0.18, 0.11], [4.6, 0.1, 0.08]].forEach(([k, d, v]) => tone(f * k, t, d, v * vol)); hiss(t, 0.05, 0.7 * vol, 3800, { q: 0.7 }); tone(170, t, 0.12, 0.5 * vol, { to: 70 }); },
-  /** o escudo: batida grave com um resto de metal; o tom sobe conforme a sequência */
-  escudo(streak, vol = 1) {
-    if (!ready()) return; const t = ctx.currentTime, f = 250 * Math.pow(2, Math.min(streak, 24) / 24);
-    [[1, 0.38, 0.30], [2.02, 0.26, 0.17], [2.94, 0.34, 0.09], [4.21, 0.24, 0.06], [6.3, 0.12, 0.05]].forEach(([k, d, v]) => tone(f * k, t, d, v * vol)); hiss(t, 0.06, 0.75 * vol, 1500, { q: 0.6 }); tone(130, t, 0.18, 0.85 * vol, { to: 48 }); hiss(t + 0.01, 0.35, 0.10 * vol, 3200, { to: 700, q: 0.8 });
+  /** tiro no vazio */
+  tiro(vol = 1) {
+    if (!ready()) return; const t = ctx.currentTime;
+    hiss(t, 0.035, 0.46 * vol, 3800, { q: 0.4 }); hiss(t, 0.22, 0.5 * vol, 900, { to: 130, q: 0.4, type: 'lowpass' }); tone(150, t, 0.24, 0.46 * vol, { to: 38 }); hiss(t + 0.10, 0.5, 0.14 * vol, 700, { to: 220, q: 0.7 }); hiss(t + 0.24, 0.6, 0.08 * vol, 480, { to: 160, q: 0.8 });
   },
   armar() { if (ready()) hiss(ctx.currentTime, 0.13, 0.22, 900, { to: 2600, q: 1.4 }); },
   alerta() { if (!ready()) return; const t = ctx.currentTime; tone(196, t, 0.16, 0.30, { to: 392, type: 'triangle' }); tone(784, t + 0.02, 0.10, 0.07); },
@@ -63,11 +60,10 @@ export const play = {
   perdeu() { if (!ready()) return; const t = ctx.currentTime; [440, 392, 330, 262].forEach((f, i) => tone(f, t + i * 0.15, 0.26, 0.22, { type: 'triangle' })); },
 };
 
-/** Som do lugar: na selva, água conforme a distância e pássaros; nas ruínas, vento e um sino longe; na laje, nada além da batucada. */
+/** Som do lugar: na selva, água conforme a distância e pássaros; nas ruínas, vento e um sino longe. */
 let bird = 0;
 export function ambiente(dist, calm) {
   if (!ready()) return; const t = ctx.currentTime;
-  if (tema === 'laje') { agua.gain.value = 0; return; }
   if (tema === 'ruinas') {
     agua.gain.setTargetAtTime(0.075 + 0.05 * Math.sin(t * 0.31) + 0.035 * Math.sin(t * 0.83 + 1), t, 0.6); if (t < bird) return;
     if (bird) { const k = Math.random(); if (k < 0.55) { const f = 98 * (k < 0.25 ? 1 : 1.189); [[1, 5, 0.20], [2.0, 4, 0.11], [2.4, 3.2, 0.09], [3.01, 2.4, 0.05], [4.5, 1.2, 0.03]].forEach(([m, d, v]) => tone(f * m, t + 0.05, d, v * (calm ? 1 : 0.55), { attack: 0.012 })); } else for (let i = 0; i < 2 + (k > 0.8); i++) tone(620 - i * 30, t + 0.1 + i * 0.34, 0.20, 0.045, { to: 430, type: 'sawtooth', attack: 0.03 }); }
@@ -77,9 +73,8 @@ export function ambiente(dist, calm) {
   if (t < bird) return; if (bird) { const k = Math.random(), f = 1900 + Math.random() * 1500, v = (calm ? 0.05 : 0.028) * (0.5 + Math.random() * 0.5), n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) { const q = t + 0.05 + i * (k < 0.5 ? 0.13 : 0.21); tone(f * (1 + (i % 2) * 0.12), q, 0.09, v, { to: f * (k < 0.33 ? 1.35 : k < 0.66 ? 0.78 : 1.12), attack: 0.02 }); } } bird = t + 2 + Math.random() * 6;
 }
 
-// selva: tambores. laje: batucada. ruínas: coro grave, tambor de guerra e um fio de cordas. Tudo acelera junto com a bola.
+// selva: tambores. ruínas: coro grave, tambor de guerra e um fio de cordas. Tudo acelera junto com a bola.
 const GRAVE = [1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0], TOM = [0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 1, 1], SEM = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0];
-const TAMB = [1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0], SURDO = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0], AGOGO = [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0, 1, 1, 0, 2];
 const GUERRA = [1, 0, 0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0, 2, 2], ACORDE = [[73.4, 110, 174.6], [73.4, 116.5, 174.6], [65.4, 98, 155.6], [69.3, 110, 164.8]], FIO = [293.7, 311.1, 261.6, 277.2];
 let step = 0, next = 0;
 const TOCA = {
@@ -87,12 +82,6 @@ const TOCA = {
     if (GRAVE[i]) { tone(88, t, 0.42, 0.95, { to: 42, out: music }); hiss(t, 0.05, 0.16, 240, { out: music, q: 0.7 }); }
     if (TOM[i] && (bar % 2 || heat > 0.25)) { const f = TOM[i] === 2 ? 168 : 126; tone(f, t, 0.24, 0.5, { to: f * 0.62, out: music }); hiss(t, 0.03, 0.12, 900, { out: music }); }
     if (SEM[i] && heat > 0.12) hiss(t, 0.045, 0.05 + 0.10 * heat, 6200, { q: 0.9, out: music });
-  },
-  laje(i, t, bar, heat, calm) {
-    if (SURDO[i]) tone(SURDO[i] === 2 ? 66 : 84, t, 0.34, 0.85, { to: 48, out: music });
-    if (TAMB[i] && !calm) { tone(1500, t, 0.035, 0.2, { type: 'triangle', out: music, to: 1100 }); hiss(t, 0.02, 0.22, 5200, { out: music }); }
-    hiss(t, 0.035, i % 4 === 2 ? 0.2 : 0.09, 8200, { q: 0.8, out: music });
-    if (AGOGO[i] && bar > 1 && !calm) { const f = AGOGO[i] === 1 ? 830 : 1110; tone(f, t, 0.12, 0.1, { out: music }); tone(f * 2.68, t, 0.07, 0.05, { out: music }); }
   },
   ruinas(i, t, bar, heat, calm, d) {
     if (i === 0) { const L = d * 16; for (const f of ACORDE[bar]) for (const k of [0.997, 1.004]) tone(f * k, t, L * 1.12, 0.13, { type: 'triangle', attack: L * 0.4, out: music }); if (calm || bar % 2) tone(FIO[bar], t + d * 4, d * 13, 0.055, { attack: d * 5, out: music }); }
@@ -102,6 +91,17 @@ const TOCA = {
 };
 export function beat(speed, calm) {
   if (!ready() || !S.music || (calm && tema === 'selva')) { next = 0; return; }
-  const now = ctx.currentTime; if (next < now - 0.2) next = now + 0.05; const heat = calm ? 0 : Math.min(1, Math.max(0, (speed - 12) / 34)), bpm = tema === 'laje' ? calm ? 92 : Math.min(138, 98 + speed * 0.55) : tema === 'ruinas' ? calm ? 58 : 72 + heat * 42 : 92 + heat * 40, d = 60 / bpm / 4;
-  while (next < now + 0.14) { const i = step % 16; TOCA[tema](i, next, (step >> 4) % 4, heat, calm, d); next += tema === 'laje' ? i % 2 ? d * 0.94 : d * 1.06 : d; step++; }
+  const now = ctx.currentTime; if (next < now - 0.2) next = now + 0.05; const heat = calm ? 0 : Math.min(1, Math.max(0, (speed - 12) / 34)), bpm = tema === 'ruinas' ? calm ? 58 : 72 + heat * 42 : 92 + heat * 40, d = 60 / bpm / 4;
+  while (next < now + 0.14) { const i = step % 16; TOCA[tema](i, next, (step >> 4) % 4, heat, calm, d); next += d; step++; }
 }
+
+// ---------------------------------------------------------------- som gravado pelo jogador
+export { PARRY }; export const TAXA = 22050;
+/** Comprime para guardar e mandar: 8 bits em curva logarítmica (mais ou menos 26 mil letras). */
+export function guarda(f) { let o = ''; for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); o += String.fromCharCode(Math.round((Math.sign(v) * Math.log1p(255 * Math.abs(v)) / Math.log(256) + 1) * 127.5)); } return btoa(o); }
+function abre(t) { const s = atob(t), n = Math.min(s.length, Math.round(TAXA * PARRY)), f = new Float32Array(n); for (let i = 0; i < n; i++) { const v = s.charCodeAt(i) / 127.5 - 1; f[i] = Math.sign(v) * (Math.pow(256, Math.abs(v)) - 1) / 255; } return f; }
+/** Deixa a gravação com o tamanho e o volume de uma rebatida normal. */
+export function prepara(f) { const n = Math.round(TAXA * PARRY), o = new Float32Array(n); let p = 0, m = 0; for (let i = 0; i < f.length; i++) m += f[i] / f.length; for (let i = 0; i < Math.min(n, f.length); i++) { o[i] = f[i] - m; p = Math.max(p, Math.abs(o[i])); } const g = p > 0.004 ? Math.min(30, 0.95 / p) : 0; for (let i = 0; i < n; i++) o[i] = Math.tanh(o[i] * g * 1.1) * Math.min(1, i / (TAXA * 0.003), (n - i) / (TAXA * 0.05)); return o; }
+/** Passa a usar o som gravado (texto de guarda) para esta pessoa; vazio volta ao normal. */
+export function usa(de, texto) { if (!texto) { gravados.delete(de); return true; } if (!ctx) { espera.set(de, texto); return true; } try { const f = abre(texto); if (f.length < TAXA * 0.05) return false; const b = ctx.createBuffer(1, f.length, TAXA); b.copyToChannel(f, 0); gravados.set(de, b); return true; } catch { return false; } }
+const espera = new Map(); export function pendentes() { if (ctx) { for (const [d, t] of espera) usa(d, t); espera.clear(); } }

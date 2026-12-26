@@ -28,8 +28,6 @@ Quaternius (quaternius.com): Stylized Nature MegaKit, Universal Base Characters,
 https://creativecommons.org/publicdomain/zero/1.0/
 
 === Outras fontes, todas com a SIL Open Font License 1.1 (texto completo abaixo) ===
-Chango: Copyright (c) 2011 Fontstage (info@fontstage.com), with Reserved Font Names, 'Chango'
-Rubik: Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik)
 IM Fell DW Pica SC: Copyright (c) 2010, Igino Marini (mail@iginomarini.com)
 Alegreya Sans: Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans)
 

@@ -1,0 +1,11 @@
+// Confere o som da rebatida: ataque imediato, sem estourar, brilho no começo, cauda que some no tempo certo. Grava .wav para ouvir.
+import { parry, PARRY } from '../src/parry.js'; import fs from 'fs';
+const sr = 48000; const ok = (c, m) => { if (!c) process.exitCode = 1; console.log(c ? 'PASSOU' : 'FALHOU', m); };
+const db = v => 20 * Math.log10(Math.max(1e-6, v));
+for (const t of ['escudo', 'espada', 'fogo']) {
+  const t0 = Date.now(), [L, R] = parry(t, sr, 1), ms = Date.now() - t0, m = Float32Array.from(L, (v, i) => (v + R[i]) / 2), rms = (a, b) => Math.sqrt(m.slice(a * sr, b * sr).reduce((s, v) => s + v * v, 0) / ((b - a) * sr)); let pico = 0, ip = 0; m.forEach((v, i) => { if (Math.abs(v) > pico) { pico = Math.abs(v); ip = i; } });
+  const centro = (a, N = 2048) => { let s = 0, w = 0; for (let k = 1; k < N / 2; k += 2) { let re = 0, im = 0; for (let i = 0; i < N; i++) { const h = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N), v = m[Math.round(a * sr) + i] * h; re += v * Math.cos(2 * Math.PI * k * i / N); im += v * Math.sin(2 * Math.PI * k * i / N); } const e = Math.hypot(re, im); s += e * k * sr / N; w += e; } return s / w; };
+  console.log(`${t}: pico em ${(ip / sr * 1000).toFixed(1)} ms, ${[0, .02, .06, .15, .3, .5, .7].map((a, i, A) => db(rms(a, A[i + 1] || .88)).toFixed(0)).join(' ')} dB, brilho ${centro(0).toFixed(0)} Hz no começo e ${centro(0.2).toFixed(0)} Hz depois, feito em ${ms} ms`);
+  ok(ip / sr < 0.012, 'ataque imediato'); ok(L.every(v => Math.abs(v) <= 0.94), 'não estoura'); ok(Math.abs(L[L.length - 1]) < 0.003 && L.length === Math.round(PARRY * sr), 'acaba limpo em ' + PARRY + ' s'); ok(db(rms(0, .02)) - db(rms(.3, .5)) > 12, 'estalo na frente, cauda atrás');
+  const b = Buffer.alloc(44 + L.length * 4); b.write('RIFF', 0); b.writeUInt32LE(36 + L.length * 4, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(L.length * 4, 40); L.forEach((v, i) => { b.writeInt16LE(v * 32767 | 0, 44 + i * 4); b.writeInt16LE(R[i] * 32767 | 0, 46 + i * 4); }); fs.writeFileSync(`/tmp/parry-${t}.wav`, b);
+}

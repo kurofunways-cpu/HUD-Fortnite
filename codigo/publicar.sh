@@ -10,5 +10,5 @@ printf 'chave.jks\nsenha.txt\n*.idsig\nnode_modules/\n' > $D/.gitignore
 python3 - "$D" "$NEWS" <<'P'
 import sys,json,hashlib,re
 d,n=sys.argv[1:]; m=open('android/AndroidManifest.xml').read()
-json.dump({"codigo":int(re.search(r'versionCode="(\d+)"',m)[1]),"versao":re.search(r'versionName="([^"]+)"',m)[1],"apk":"Na-Tampa.apk","sha256":hashlib.sha256(open('android/Na-Tampa.apk','rb').read()).hexdigest(),"novidades":n},open(d+'/versao.json','w'),ensure_ascii=False,indent=2)
+json.dump({"codigo":int(re.search(r'versionCode="(\d+)"',m)[1]),"versao":re.search(r'versionName="([^"]+)"',m)[1],"apk":"Na-Tampa.apk","sha256":hashlib.sha256(open('android/Na-Tampa.apk','rb').read()).hexdigest(),"novidades":n,"online":{"nome":"Servidor 1","sala":"natampa/1/servidor1","servidores":[{"url":"wss://broker.hivemq.com:8884/mqtt","ritmo":10},{"url":"wss://broker.emqx.io:8084/mqtt","ritmo":4}]}},open(d+'/versao.json','w'),ensure_ascii=False,indent=2)
 P

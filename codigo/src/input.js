@@ -9,7 +9,7 @@ export class Input {
   constructor() {
     this.pad = { on: false, name: '', lx: 0, ly: 0, rx: 0, ry: 0, held: {}, hit: {} }; this.prev = {}; this.keys = {}; this.keyHit = {};
     this.stick = { id: null, x: 0, y: 0, ox: 0, oy: 0 }; this.look = { id: null, x: 0, y: 0 }; this.turn = 0; this.tilt = 0; this.tap = {}; this.usingPad = false; this.lastLook = -9; this.sens = 1;
-    addEventListener('keydown', e => { if (!e.repeat) this.keyHit[e.code] = true; this.keys[e.code] = true; if (/Arrow|Space|Tab/.test(e.code)) e.preventDefault(); });
+    addEventListener('keydown', e => { if (e.target && e.target.tagName === 'INPUT') return; if (!e.repeat) this.keyHit[e.code] = true; this.keys[e.code] = true; if (/Arrow|Space|Tab/.test(e.code)) e.preventDefault(); });
     addEventListener('keyup', e => { this.keys[e.code] = false; }); addEventListener('blur', () => { this.keys = {}; });
   }
 
@@ -64,4 +64,5 @@ export class Input {
     return { x, y, turn, tilt, block: !!(t.block || p.hit.x || p.hit.rt || p.hit.rb || h.KeyF || h.KeyJ || h.Enter), jump: !!(t.jump || p.hit.a || h.Space), dash: !!(t.dash || p.hit.b || p.hit.lb || p.hit.lt || h.ShiftLeft || h.KeyK), pause: !!(t.pause || p.hit.start || h.Escape || h.KeyP) };
   }
 }
-export function vibrate(ms, force = 160) { if (N && N.vibrar) N.vibrar(ms, force); else if (navigator.vibrate) navigator.vibrate(ms); }
+/** onde: 1 celular, 2 controle, 3 os dois */
+export function vibrate(ms, force = 160, onde = 3) { if (N && N.vibrar) N.vibrar(ms, force, onde); else if (navigator.vibrate) navigator.vibrate(ms); }

@@ -1,17 +1,16 @@
-# Muitas partidas seguidas: a memória e as peças de vídeo não podem crescer. E fotos de pulo, queda e vitória.
-import sys,json,os; E=sys.argv[1] if len(sys.argv)>1 else 'selva'; INI="if(!localStorage.natampa) localStorage.natampa='%s';"%json.dumps(dict(estilo=E,viu=1,top=20))
-from playwright.sync_api import sync_playwright
+# Muitas partidas seguidas, sozinho e no online: a memória e as peças de vídeo não podem crescer.
+import sys; sys.path.insert(0,'test'); from base import *
+E=sys.argv[1] if len(sys.argv)>1 else 'selva'; servidor()
+MED="(gc(),{heap:+(performance.memory.usedJSHeapSize/1e6).toFixed(1),geo:__teste.gl.info.memory.geometries,tex:__teste.gl.info.memory.textures,prog:__teste.gl.info.programs.length,nos:document.getElementsByTagName('*').length})"
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--js-flags=--expose-gc','--enable-precise-memory-info'])
-    g=b.new_context(viewport={'width':915,'height':412},device_scale_factor=1.6).new_page(); err=[]; g.on('pageerror',lambda e:err.append(str(e))); g.add_init_script(INI+"window.requestAnimationFrame=()=>0")
-    g.goto('file:///home/claude/jogo/www/index.html'); g.wait_for_function('window.__teste',timeout=60000,polling=200); g.wait_for_timeout(600)
-    J="window.J=(n,f)=>{for(let i=0;i<n;i++){__teste.tick(1/60,i==n-1);if(f&&f())break}}"; g.evaluate(J)
-    shot=lambda n:(g.wait_for_timeout(60),g.screenshot(path=f'test/{n}.png'))
-    g.evaluate("__teste.store.learned=3;__teste.store.bots=1;__teste.store.level='facil'"); g.click('[data-vai=arena]'); g.click('[data-vai=jogarArena]'); g.evaluate("J(230)"); g.evaluate("__teste.input.tap.jump=true"); g.evaluate("J(14)"); shot('p1')
-    g.evaluate("const s=__teste.sim;s.people[1].lives=1;__teste.piloto(true);J(6000,()=>s.over||s.people[1].lives<1)"); g.evaluate("J(26)"); shot('p2'); g.evaluate("J(60)"); shot('p3'); g.evaluate("J(200,()=>__teste.panel)"); g.click('#final [data-vai=denovo]')
-    g.evaluate("__teste.piloto(false);J(3000,()=>__teste.sim.people[0].lives<3)"); g.evaluate("J(8)"); shot('p4'); g.evaluate("J(9000,()=>__teste.sim.over)"); g.evaluate("J(45)"); shot('p5')
-    g.evaluate("__teste.piloto(true);__teste.store.bots=5"); m=[]
-    for k in range(60):
-        g.evaluate(f"window.K={k}"); g.evaluate("__teste.store.arma.tipo=['escudo','espada','fogo'][K%3];__teste.comecar({mode:'arena',bots:5,level:'medio'});J(90)")
-        if k in(17,59): m.append(g.evaluate("(gc(),{heap:+(performance.memory.usedJSHeapSize/1e6).toFixed(1),geo:__teste.gl.info.memory.geometries,tex:__teste.gl.info.memory.textures,prog:__teste.gl.info.programs.length})"))
-    print('depois de 18 e de 60 partidas:',m); print('PASSOU' if m[1]['tex']<=m[0]['tex'] and m[1]['geo']<=m[0]['geo'] and m[1]['heap']<m[0]['heap']+3 else 'FALHOU','memória estável'); print('erros:',err or 'nenhum'); b.close()
+    t=Tela(navegador(p),dict(estilo=E,viu=1,top=50,cps=True,nome='Kuro')); m=[]; bom=lambda a,b:b['tex']<=a['tex'] and b['geo']<=a['geo'] and b['heap']<a['heap']+3 and b['nos']<=a['nos']+12
+    t.e('__teste.piloto(true)')
+    for k in range(80):
+        t.e("k=>{__teste.store.arma.tipo=['escudo','espada','fogo'][k%3];__teste.store.arma[__teste.store.arma.tipo]=Math.floor(k/3)%3;__teste.comecar({mode:'arena',bots:5,level:'medio'})}",k); t.tick(240,True)
+        if k in(35,79): m.append(t.e(MED))
+    print('sozinho, depois de 36 e de 80 partidas:',m); print('PASSOU' if bom(*m) else 'FALHOU','memória estável')
+    t.e("window.voltar&&0"); t.e("()=>{__teste.input.tap.pause=true}"); t.tick(2); t.g.click('[data-vai=sairJogo]'); t.g.click('[data-vai=online]'); t.g.wait_for_selector('#bentrar:not([disabled])',timeout=20000); t.g.click('#bentrar'); m=[]; r=0
+    for k in range(400):
+        t.tick(50,k%10==0); t.g.wait_for_timeout(15)
+        if k in(130,399): m.append(t.e(MED))
+    print('online, depois de 130 e de 400 passos:',m,t.e('[__teste.online.estado,__teste.store.on]')); print('PASSOU' if bom(*m) else 'FALHOU','memória estável no online'); print('erros:',t.err or 'nenhum')

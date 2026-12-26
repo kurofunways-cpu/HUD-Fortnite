@@ -9,6 +9,7 @@ const images = {};
 export async function loadImages(names, step) {
   await Promise.all(names.map(n => new Promise((ok, no) => { const im = new Image(); im.onload = () => { images[n] = im; step(); ok(); }; im.onerror = () => no(new Error('imagem ' + n)); im.src = window.DADOS[n]; })));
 }
+export const imagem = n => images[n];
 export function tex(n, { srgb = true, repeat = true, aniso = 4, flip = false } = {}) {
   const t = new T.Texture(images[n]); if (srgb) t.colorSpace = T.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = T.RepeatWrapping;
   t.anisotropy = aniso; t.flipY = flip; t.needsUpdate = true; return t;

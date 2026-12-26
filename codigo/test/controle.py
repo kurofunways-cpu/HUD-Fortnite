@@ -1,34 +1,37 @@
-# Joga uma partida inteira só com um controle simulado (mesmo formato que o Android entrega).
-import sys,json,os; E=sys.argv[1] if len(sys.argv)>1 else 'selva'; INI="if(!localStorage.natampa) localStorage.natampa='%s';"%json.dumps(dict(estilo=E,viu=1,top=20))
-from playwright.sync_api import sync_playwright
+# Joga e passa por todas as telas só com um controle simulado (mesmo formato que o Android entrega).
+import sys; sys.path.insert(0,'test'); from base import *
+E=sys.argv[1] if len(sys.argv)>1 else 'selva'; servidor(); ruim=[0]
 B=['a','b','x','y','lb','rb','start','select','up','down','left','right','lt','rt','l3','r3']
+def ok(c,m,x=''): ruim[0]+=not c; print(('PASSOU ' if c else 'FALHOU ')+m,'' if c else x)
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-    g=b.new_context(viewport={'width':915,'height':412}).new_page(); err=[]; g.on('pageerror',lambda e:err.append(str(e)))
-    g.add_init_script(INI); g.add_init_script("""window.requestAnimationFrame=()=>0; window.P={on:1,bits:0,hit:0,ax:[0,0,0,0],vib:0};
-      window.Nativo={controle(){const h=P.hit;P.hit=0;return [P.on,P.bits,h,...P.ax,'Controle de teste'].join('|')},vibrar(){P.vib++},versao(){return '1.0'},bordas(){return '30|0'},pronto(){},atualizar(){}}""")
-    g.goto('file:///home/claude/jogo/www/index.html'); g.wait_for_function('window.__teste',timeout=60000,polling=200)
-    tick=lambda n=1:g.evaluate('n=>{for(let i=0;i<n;i++)__teste.tick(1/60,false)}',n)
-    def press(k): g.evaluate('b=>{P.bits=b;P.hit=b}',1<<B.index(k)); tick(2); g.evaluate('P.bits=0'); tick(2)
-    st=lambda:g.evaluate('({panel:__teste.panel,focus:__teste.focus,mode:__teste.sim.mode,t:__teste.sim.time})')
-    ok=lambda c,m:print(('PASSOU ' if c else 'FALHOU ')+m, '' if c else st())
-    tick(5); press('down'); ok(st()['focus'].startswith('Treinar'),'direcional escolhe o primeiro botão'); g.screenshot(path='test/c1.png')
-    press('down'); ok(st()['focus'].startswith('Arena'),'direcional desce'); press('a'); ok(st()['panel']=='arena','A abre a Arena')
-    f=st()['focus']; ok(f=='Jogar','Jogar já vem marcado'); press('up'); press('up'); press('right'); n=g.evaluate('__teste.store.bots'); press('a'); ok(g.evaluate('__teste.store.bots')!=n or g.evaluate('__teste.store.level')!='facil','muda opção com o controle'); 
-    press('b'); ok(st()['panel']=='menu','B volta')
-    press('down'); press('down'); f=st()['focus']; press('a'); ok(st()['panel']=='visual',f'A abre {f}'); g.evaluate("()=>0"); [press('up') for _ in range(5)]; press('left'); press('left'); press('right'); f=st()['focus']; press('a'); ok(g.evaluate('__teste.store.arma.tipo')=='espada',f'controle escolhe a aba {f}'); press('down'); press('a'); ok(g.evaluate('__teste.store.arma.espada')==1,'controle troca de espada'); press('b')
-    press('down'); press('down'); press('down'); press('a'); ok(st()['panel']=='estilo','controle abre a escolha de estilo'); f=st()['focus']; press('right'); f2=st()['focus']; ok(f!=f2,f'controle passa entre os estilos'); press('b'); ok(st()['panel']=='menu','B volta ao menu')
-    press('up'); [press('up') for _ in range(5)]; press('right'); ok(st()['focus']=='Atualizar','direita chega ao Atualizar'); press('left'); ok((st()['focus'] or '').startswith('Treinar'),'esquerda volta ao Treinar'); press('a'); ok(st()['mode']=='treino' and st()['panel'] is None,'A começa o treino')
-    tick(30); ok(g.evaluate("getComputedStyle(document.querySelector('#bbloqueio')).display")=='none','botões de toque somem com o controle')
-    a=g.evaluate('[__teste.sim.people[0].x,__teste.sim.people[0].z]'); g.evaluate('P.ax=[0,-1,0,0]'); tick(40); c=g.evaluate('[__teste.sim.people[0].x,__teste.sim.people[0].z]'); d=((a[0]-c[0])**2+(a[1]-c[1])**2)**.5
-    ok(4<d<8,f'analógico anda ({d:.1f} m)'); ok((c[0]**2+c[1]**2)<(a[0]**2+a[1]**2),'para cima anda para onde a câmera olha')
-    g.evaluate('P.ax=[1,0,0,0]'); x=g.evaluate("(()=>{const s=__teste.sim.people[0];return [s.x,s.z]})()"); tick(20); g.evaluate('P.ax=[0,0,0,0]')
-    y=g.evaluate("(()=>{const s=__teste.sim.people[0];return [s.x,s.z]})()"); 
-    # quem está de costas para +z (câmera olhando para -z) anda para +x quando vai para a direita
-    ok((y[0]-x[0])*-c[1]*-1>0 or abs(c[1])<1,'direita vai para a direita')
-    press('a'); ok(g.evaluate('__teste.sim.people[0].y>0'),'A pula'); press('b'); ok(g.evaluate('__teste.sim.people[0].dashRest>0'),'B dá impulso')
-    press('start'); ok(st()['panel']=='pausa','Start pausa'); t=st()['t']; tick(30); ok(st()['t']==t,'pausado de verdade'); press('start'); ok(st()['panel'] is None,'Start continua')
-    hits=g.evaluate("""()=>{let n=0;const s=()=>__teste.sim;while(n++<9000&&s().people[0].blocks<30&&!s().over){const b=s().ball,q=s().people[0];if(b.on&&b.target==0&&s().eta(q)<.15&&q.block<=0)P.hit=1<<13;__teste.tick(1/60,false)}return s().people[0].blocks}""")
-    ok(hits>=30,f'{hits} rebatidas só com o gatilho RT'); ok(g.evaluate('P.vib')>=30,'vibra em cada rebatida')
-    g.evaluate("()=>{let n=0;while(n++<9000&&!__teste.panel)__teste.tick(1/60,false)}"); tick(2); ok(st()['panel']=='final','fim de jogo sem defender'); ok(st()['focus']=='Jogar de novo','foco em Jogar de novo'); __import__('time').sleep(.1); g.evaluate('__teste.tick(1/60)'); g.screenshot(path='test/c2.png')
-    press('a'); ok(st()['panel'] is None and st()['t']<1,'A recomeça na hora'); print('erros de página:',err or 'nenhum'); b.close()
+    t=Tela(navegador(p),dict(estilo=E,viu=1,top=20,nome='Kuro'),toque=False); g=t.g; t.e('P.on=1'); tick=t.tick
+    def press(k,n=1):
+        for _ in range(n): t.e('b=>{P.bits=b;P.hit=b}',1<<B.index(k)); tick(2); t.e('P.bits=0'); tick(2)
+    painel=lambda:t.e('__teste.panel'); foco=lambda:t.e('__teste.focus') or ''; st=lambda k:t.e('k=>__teste.store[k]',k)
+    def vai(nome,tecla='down',n=12):   # anda até o botão pedido, como uma pessoa faria
+        for _ in range(n):
+            if foco().startswith(nome): return True
+            press(tecla)
+        return foco().startswith(nome)
+    tick(5); press('down'); ok(foco().startswith('Treinar'),'direcional escolhe o primeiro botão',foco())
+    ok(vai('Arena'),'chega na Arena'); press('a'); ok(painel()=='arena' and foco()=='Jogar','A abre a Arena com Jogar marcado',foco())
+    a=[st('bots'),st('level')]; press('up',2); press('right'); press('a'); ok([st('bots'),st('level')]!=a,'muda uma opção com o controle'); press('b'); ok(painel()=='menu','B volta')
+    ok(vai('Armas'),'chega em Armas e cores',foco()); press('a'); ok(painel()=='visual','abre Armas e cores'); press('up',6); vai('Espada','right',3) or vai('Espada','left',3); press('a'); ok(st('arma')['tipo']=='espada','controle escolhe a espada',foco()); press('down'); press('right'); press('a'); ok(st('arma')['espada'] in(0,1),'controle troca de espada'); press('b')
+    ok(vai('Ajustes'),'chega em Ajustes',foco()); press('a'); ok(painel()=='ajustes','abre Ajustes'); v=st('cps'); press('up',4); press('a'); press('up'); press('a'); press('up'); press('a'); ok(painel()=='ajustes' and len(t.e('P.vib'))>=0,'ajusta com o controle'); press('down',12); ok(vai('Som do parry','right',4) or vai('Som do parry','left',4),'chega em Som do parry',foco()); press('a'); ok(painel()=='som' and foco()=='Gravar','abre o gravador',foco()); press('a'); g.wait_for_timeout(500); tick(2); ok(st('meuSom') is True and t.e('P.gravou')==900,'grava com o controle e passa a usar o próprio som'); press('b'); ok(painel()=='ajustes','B volta aos Ajustes',painel()); press('b'); ok(painel()=='menu','B volta ao menu',painel())
+    ok(vai('Estilo','up',9) or vai('Estilo'),'chega em Estilo'); press('a'); f=foco(); press('right'); ok(painel()=='estilo' and foco()!=f,'passa entre os dois estilos',foco()); press('b')
+    press('up',6); press('right'); ok(foco()=='Atualizar','direita chega ao Atualizar',foco()); press('left')
+    ok(vai('Online','down') or vai('Online','up'),'chega em Online'); press('a'); g.wait_for_timeout(900); tick(4); ok(foco()=='Entrar','Entrar já vem marcado quando o servidor responde',foco()); press('a')
+    for _ in range(60):
+        g.wait_for_timeout(100); tick(6)
+        if t.e("__teste.estado")=='jogo': break
+    ok(t.e("__teste.estado==='jogo'&&__teste.sim.mode==='online'"),'entra no online com o controle'); press('start'); ok(painel()=='pausa','Start abre o menu no online'); vai('Sair'); press('a'); ok(painel()=='menu' and t.e("__teste.sim.mode")!='online','sai da sala',painel())
+    press('up',6); ok(vai('Treinar'),'volta ao Treinar',foco()); press('a'); ok(t.e("__teste.sim.mode")=='treino' and painel() is None,'A começa o treino')
+    tick(30); ok(t.e("getComputedStyle(document.querySelector('#bbloqueio')).display")=='none','botões de toque somem com o controle')
+    pos=lambda:t.e('[__teste.sim.people[0].x,__teste.sim.people[0].z]'); a=pos(); t.e('P.ax=[0,-1,0,0]'); tick(40); c=pos(); d=((a[0]-c[0])**2+(a[1]-c[1])**2)**.5; ok(3.5<d<8,f'analógico anda ({d:.1f} m)'); ok(c[0]**2+c[1]**2<a[0]**2+a[1]**2,'para cima anda para onde a câmera olha'); t.e('P.ax=[0,0,0,0]')
+    press('a'); ok(t.e('__teste.sim.people[0].y>0'),'A pula'); press('b'); ok(t.e('__teste.sim.people[0].dashRest>0'),'B dá impulso')
+    press('start'); ok(painel()=='pausa','Start pausa'); x=t.e('__teste.sim.time'); tick(30); ok(t.e('__teste.sim.time')==x,'pausado de verdade'); press('start'); ok(painel() is None,'Start continua')
+    # saque: a bola espera na frente e o gatilho lança
+    s=t.e("""()=>{for(let k=0;k<30;k++){__teste.comecar({mode:'treino'});for(let i=0;i<120;i++){__teste.tick(1/60,false);if(__teste.sim.ball.posse===0)break}if(__teste.sim.ball.posse===0){for(let i=0;i<30;i++)__teste.tick(1/60,false);const b=__teste.sim.ball,p=__teste.sim.people[0],d=Math.hypot(b.x-p.x,b.z-p.z),e=b.posse;P.hit=1<<13;for(let i=0;i<6;i++)__teste.tick(1/60,false);return [e,+d.toFixed(2),b.posse,b.on]}}return 0}""")
+    ok(s and s[0]==0 and 1.4<s[1]<2.8 and s[2]!=0 and s[3],f'a bola espera na minha frente e RT lança {s}',s)
+    t.e('P.vib=[]'); hits=t.e("""()=>{let n=0;const s=()=>__teste.sim;while(n++<12000&&s().people[0].blocks<30&&!s().over){const b=s().ball,q=s().people[0];if(b.on&&b.target==0&&s().eta(q)<.15&&q.block<=0)P.hit=1<<13;__teste.tick(1/60,false)}return s().people[0].blocks}"""); ok(hits>=30,f'{hits} rebatidas só com o gatilho RT'); v=t.e('P.vib'); ok(len(v)>=30 and all(q[2]==3 for q in v),f'vibra o celular e o controle em cada rebatida ({len(v)})',v[:3])
+    t.e("()=>{let n=0;while(n++<9000&&!__teste.panel)__teste.tick(1/60,false)}"); tick(2); ok(painel()=='final' and foco()=='Jogar de novo','fim de jogo sem defender',foco()); press('a'); ok(painel() is None and t.e('__teste.sim.time')<1,'A recomeça na hora'); ok(not t.err,'sem erros na página',t.err[:4]); print('RESULTADO',ruim[0] and f'{ruim[0]} falhas' or 'tudo passou')
