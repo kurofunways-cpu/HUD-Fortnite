@@ -27,3 +27,4 @@ etapa("armas", function() M.Modelos.armas() end)
 etapa("monta selva", function() M.Mapa.monta("selva") end)
 etapa("lugar", function() return table.concat({ M.Mapa.lugar("selva", Random.new()) }, ", ") end)
 print("peças", #workspace:GetDescendants())
+-- 1798308466
