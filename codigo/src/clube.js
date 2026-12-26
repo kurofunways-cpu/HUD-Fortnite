@@ -36,7 +36,7 @@ export function clube(j) {
     if (!trocando) { trocando = 1; avisoQ = ''; vendo = false; $('#qnova').value = ''; telaCofre(); if (!j.navega()) $('#qnova').focus(); return; } if (trocando > 1) return; $('#qnova').blur(); if ($('#qnova').value.length < 6) { avisoQ = ERRO.senha; return telaCofre(); }
     trocando = 2; avisoQ = ''; telaCofre(); clearTimeout(trocaSenha.t); trocaSenha.t = setTimeout(() => falhaSenha('No internet, or the server did not answer.'), 25000); if (on.conta && on.casa.aberta) mandaSenha(); else { liguei = !on.dentro; on.abre(); } // sem ligação com o servidor: liga primeiro
   }
-  function mandaSenha() { trocando = 3; digitada = $('#qnova').value; on.casa.senha(digitada).catch(() => falhaSenha(ERRO.server)); }
+  function mandaSenha() { if (!on.casa.novo) { trocando = 2; return falhaSenha('The server still needs an update for this. Try again later.'); } trocando = 3; digitada = $('#qnova').value; on.casa.senha(digitada).catch(() => falhaSenha(ERRO.server)); }
   function falhaSenha(t) { if (trocando < 2) return; clearTimeout(trocaSenha.t); trocando = 1; avisoQ = t; if (j.panel() === 'cofre') telaCofre(); }
   /** A ligação mudou enquanto a pessoa está nesta tela. */
   function cofreMudou() { if (trocando === 2) { if (on.conta && on.casa.aberta) mandaSenha(); else if (on.estado === 'velha') falhaSenha('Update the game first.'); else if (['semrede', 'fechado', 'banido', 'conta'].includes(on.estado)) falhaSenha(on.estado === 'conta' ? 'Log in again first.' : 'No internet, or the server did not answer.'); } if (j.panel() === 'cofre') telaCofre(); }
@@ -89,7 +89,7 @@ export function clube(j) {
   // ---------- regras do dono para a sala
   function regra() { return on.casa ? on.casa.regra : { vidas: 0, volta: 0 }; }
   function poeRegra(o) { const c = on.casa; if (!c || !on.dono) return; c.regra = { ...c.regra, ...o }; clearTimeout(poeRegra.t); poeRegra.t = setTimeout(() => on.casa && on.casa.pede({ k: 'regra', ...on.casa.regra }), 350); telaRegra(); } // vários toques seguidos viram um recado só
-  function telaRegra() { const v = regra().volta; $('#dregra').textContent = v ? (v === 2 ? 'It stops after 3 minutes, so the round can end. ' : '') + 'These rounds do not count as wins or losses.' : 'Normal is 2 lives, or 3 when only two are playing. Not used in tournaments.'; }
+  function telaRegra() { const tem = !!on.casa && on.casa.novo; for (const id of ['[data-passo=vidasOn]', '[data-passo=voltaOn]', '#dregra']) mostra(id, tem); const v = regra().volta; $('#dregra').textContent = v ? (v === 2 ? 'It stops after 3 minutes, so the round can end. ' : '') + 'These rounds do not count as wins or losses.' : 'Normal is 2 lives, or 3 when only two are playing. Not used in tournaments.'; }
   const textoRegra = (r = regra()) => [r.volta === 2 ? 'Everyone comes back after falling.' : r.volta ? 'The owner comes back after falling.' : '', r.vidas ? `Lives: ${r.vidas}.` : ''].filter(Boolean).join(' ');
 
   // ---------- banimento completo: o jogo não abre
