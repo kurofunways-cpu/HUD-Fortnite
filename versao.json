@@ -1,22 +1,21 @@
 {
-  "codigo": 10,
-  "versao": "8.1",
+  "codigo": 11,
+  "versao": "8.2",
   "apk": "Na-Tampa.apk",
-  "sha256": "9fbea5aedf394d1207fea2af864605e2ff82ed519684974218ce6b024a1e789e",
-  "novidades": "The body flies when the ball hits, six characters to pick, clothes and weapons in the middle of a match, and the game in six languages.",
+  "sha256": "ece2eb5e80cf66069ab8c93e50312556f1687f5a47404f5c652c9c67033ac7d0",
+  "novidades": "The duel of souls is huge now: two giants in flames trading punches, with shock waves, lightning and flying rocks, until the final blow. Tap the block button fast and you never stop striking. The faster you tap, the faster the hits.",
   "notas": {
     "add": [
-      "When the ball hits, the body flies, the shirt tears right there and the face changes. The next ball still comes just as fast.",
-      "Pick one of six characters and turn around to see the whole outfit.",
-      "Change clothes, colors and weapons in the middle of a match: Pause, Clothes and weapons.",
-      "The pause screen shows who uses their own weapon sound online. You can block it, and they get a message.",
-      "The game speaks your phone's language: English, Portuguese, Spanish, German, French or Italian.",
-      "New jump, with a real take-off and landing."
+      "The duel of souls is huge now: two giants in flames trading punches, with shock waves, lightning and flying rocks, until the final blow.",
+      "Tap the block button fast and you never stop striking. The faster you tap, the faster the hits.",
+      "Blood stays on the ground until the round ends.",
+      "Settings, Account: see your password and change it.",
+      "The owner can give everyone more lives and let fallen players come back to life in the middle of the round.",
+      "There is a very rare secret in the way someone falls. Good luck."
     ],
     "fix": [
-      "Capes and cloth no longer go through the body, and every piece of clothing moves.",
-      "The clothes color changes the whole outfit right away.",
-      "A jump pressed just before landing is no longer lost."
+      "Capes no longer end up in front of zombies.",
+      "Language is now the first option in Settings."
     ]
   },
   "online": {
