@@ -90,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           pip install -q websocket-client --break-system-packages
-          curl -sfL -o "$RUNNER_TEMP/publicado.apk" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/na-tampa/Na-Tampa.apk"
+          curl -sfL --retry 6 --retry-delay 5 --retry-all-errors -o "$RUNNER_TEMP/publicado.apk" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/na-tampa/Na-Tampa.apk"
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
