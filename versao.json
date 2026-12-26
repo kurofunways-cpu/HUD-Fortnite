@@ -1,16 +1,17 @@
 {
-  "codigo": 13,
-  "versao": "8.4",
+  "codigo": 14,
+  "versao": "8.5",
   "apk": "Na-Tampa.apk",
-  "sha256": "d20eae6b165ae0ff2c213c05ebfb814fa67de492f89275687cc8c6dab7a03906",
-  "novidades": "Tap block fast and hear the shouts: muda muda! Settings, Game: turn the JoJo reference off.",
+  "sha256": "b196e45c518634cd79cc49089d9559d6027da350857ec7649aac3e31bdd14759",
+  "novidades": "Online bots are much harder now. Online, the screen shows how many bots you took down.",
   "notas": {
     "add": [
-      "Tap block fast and hear the shouts: muda muda!",
-      "Settings, Game: turn the JoJo reference off."
+      "Online bots are much harder now.",
+      "Online, the screen shows how many bots you took down.",
+      "Sounds get quieter with distance."
     ],
     "fix": [
-      "The update screen fits on the phone again."
+      "The shouts only play while the souls are punching."
     ]
   },
   "online": {
@@ -29,26 +30,33 @@
     ]
   },
   "textos": {
-    "Tap block fast and hear the shouts: muda muda!": [
-      "Aperte defender bem rápido e ouça os gritos: muda muda!",
-      "Pulsa bloquear muy rápido y oye los gritos: ¡muda muda!",
-      "Tippe schnell auf Blocken und hör die Rufe: Muda Muda!",
-      "Appuie très vite sur parer et écoute les cris : muda muda !",
-      "Tocca parata velocissimo e senti le urla: muda muda!"
+    "Online bots are much harder now.": [
+      "Os bots do online estão bem mais difíceis.",
+      "Los bots en línea son mucho más difíciles.",
+      "Online-Bots sind jetzt viel schwerer.",
+      "Les bots en ligne sont bien plus difficiles.",
+      "I bot online sono molto più difficili."
     ],
-    "Settings, Game: turn the JoJo reference off.": [
-      "Ajustes, Jogo: dá para desligar a referência a JoJo.",
-      "Ajustes, Juego: puedes apagar la referencia a JoJo.",
-      "Einstellungen, Spiel: Die JoJo-Anspielung lässt sich ausschalten.",
-      "Réglages, Jeu : la référence à JoJo peut être désactivée.",
-      "Impostazioni, Gioco: puoi spegnere il riferimento a JoJo."
+    "Online, the screen shows how many bots you took down.": [
+      "No online, a tela mostra quantos bots você derrubou.",
+      "En línea, la pantalla muestra cuántos bots derribaste.",
+      "Online zeigt der Bildschirm, wie viele Bots du besiegt hast.",
+      "En ligne, l'écran montre combien de bots tu as éliminés.",
+      "Online, lo schermo mostra quanti bot hai abbattuto."
     ],
-    "The update screen fits on the phone again.": [
-      "A tela de atualização volta a caber no celular.",
-      "La pantalla de actualización vuelve a caber en el móvil.",
-      "Der Update-Bildschirm passt wieder aufs Handy.",
-      "L'écran de mise à jour tient à nouveau sur le téléphone.",
-      "La schermata di aggiornamento entra di nuovo nel telefono."
+    "Sounds get quieter with distance.": [
+      "Os sons ficam mais baixos com a distância.",
+      "Los sonidos bajan con la distancia.",
+      "Geräusche werden mit der Entfernung leiser.",
+      "Les sons baissent avec la distance.",
+      "I suoni si abbassano con la distanza."
+    ],
+    "The shouts only play while the souls are punching.": [
+      "Os gritos só tocam enquanto as almas trocam socos.",
+      "Los gritos solo suenan mientras las almas se golpean.",
+      "Die Rufe kommen nur, solange die Seelen kämpfen.",
+      "Les cris ne sortent que pendant que les âmes se frappent.",
+      "Le urla si sentono solo mentre le anime si colpiscono."
     ]
   }
 }
