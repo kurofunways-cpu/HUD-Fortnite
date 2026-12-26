@@ -1,20 +1,20 @@
 {
-  "codigo": 11,
-  "versao": "8.2",
+  "codigo": 12,
+  "versao": "8.3",
   "apk": "Na-Tampa.apk",
-  "sha256": "e3d550cd933e2f535bd124965b05ecd6bd9da592b34c7196f71c109d8783f550",
-  "novidades": "The duel of souls is huge now: two giants in flames trading punches, with shock waves, lightning and flying rocks, until the final blow. Tap the block button fast and you never stop striking. The faster you tap, the faster the hits.",
+  "sha256": "01c1016c9bc65d80c5249d1543911e5bc9790a97ff287e808051ecb34d848bbd",
+  "novidades": "Leave the map over the edge: there are ten endings now, five for the living and five for zombies. Five ways to come back to life and five ways to rise as a zombie.",
   "notas": {
     "add": [
-      "The duel of souls is huge now: two giants in flames trading punches, with shock waves, lightning and flying rocks, until the final blow.",
-      "Tap the block button fast and you never stop striking. The faster you tap, the faster the hits.",
-      "Blood stays on the ground until the round ends.",
-      "New Account tab in Settings, where you can see your password.",
-      "There is a very rare secret in the way someone falls. Good luck."
+      "Leave the map over the edge: there are ten endings now, five for the living and five for zombies.",
+      "Five ways to come back to life and five ways to rise as a zombie.",
+      "The first to fall in a round rises as a zombie. Everyone else comes back alive.",
+      "The fallen stay in the arena until the round ends.",
+      "Online bots play better than Hard.",
+      "The owner can change lives, revive someone or change the ball speed during a match."
     ],
     "fix": [
-      "Capes no longer end up in front of zombies.",
-      "Language is now the first option in Settings."
+      "With \"Camera follows the ball\" off, your character no longer turns to the ball alone."
     ]
   },
   "online": {
