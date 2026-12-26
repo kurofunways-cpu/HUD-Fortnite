@@ -10,6 +10,12 @@ def pede(m, u, corpo=None, tipo="application/json"):
         with urllib.request.urlopen(r, timeout=180) as q: return json.loads(q.read() or b"{}")
     except urllib.error.HTTPError as e: sys.exit(f"ERRO {e.code} em {m} {u}: {AJUDA.get(e.code, '')}\n{e.read().decode('utf-8', 'replace')[:600]}")
 if not KEY: sys.exit("ERRO: o segredo ROBLOX_KEY ainda não existe neste repositório.")
+def permissoes():  # só os nomes do que a chave pode fazer; nunca a chave
+    try:
+        r = urllib.request.Request(API + "/api-keys/v1/introspect", data=json.dumps({"apiKey": KEY}).encode(), headers={"Content-Type": "application/json"}); q = json.loads(urllib.request.urlopen(r, timeout=30).read())
+        print("a chave está ligada:", q.get("enabled"), "vencida:", q.get("expired")); print("a chave pode:", "; ".join(f"{x.get('name')}: {', '.join(x.get('operations', []))}{' (todos os jogos)' if '*' in (x.get('universeIds') or []) else ' (jogos escolhidos)' if x.get('universeIds') else ''}" for x in q.get("scopes", [])) or "nada")
+    except Exception as e: print("não deu para ver as permissões:", type(e).__name__)
+permissoes()
 if os.path.exists(NUM): j = json.load(open(NUM))
 else:
     r = pede("POST", "/universes/v1/universes/create", json.dumps({"templatePlaceId": MODELO}).encode()); j = {"universo": r["universeId"], "lugar": r["rootPlaceId"]}
