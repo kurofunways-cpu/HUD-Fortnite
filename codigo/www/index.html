@@ -97,7 +97,7 @@ document.documentElement.className = window.ESTILO;</script>
 <section id="conta" class="painel cartaz" hidden>
   <h2>Your account</h2>
   <label class="linha"><span>Name</span><input id="cnome" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next"></label>
-  <label class="linha"><span>Password</span><input id="csenha" type="password" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+  <div class="linha"><span>Password</span><div class="campo"><input id="csenha" type="password" aria-label="Password" maxlength="60" autocomplete="off" enterkeyhint="done"><button data-olho="#csenha" class="baixo">Show</button></div></div>
   <p class="nota" id="caviso"></p>
   <div class="fim"><button data-vai="criarConta" id="bcriar" class="cheio" data-foco>Create account</button><button data-vai="entrarConta" id="blogar" class="liso">Log in</button><button data-vai="fechaOnline" class="liso">Back</button></div>
 </section>
@@ -117,6 +117,9 @@ document.documentElement.className = window.ESTILO;</script>
 <section id="dono" class="painel cartaz" hidden>
   <h2>Owner panel</h2>
   <div class="linha" data-passo="votoOn"><span>Vote to kick, 90% must agree</span><div class="passo curto"><button aria-label="Off">−</button><b></b><button aria-label="On">+</button></div></div>
+  <div class="linha" data-passo="vidasOn"><span>Lives of each player</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
+  <div class="linha" data-passo="voltaOn"><span>Come back after falling</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
+  <p class="nota" id="dregra"></p>
   <label class="linha"><span>Find a player</span><input id="dbusca" maxlength="14" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
   <div id="dlista" class="rola"></div>
   <div class="fim"><button data-vai="online" class="liso" data-foco>Back</button></div>
@@ -138,6 +141,7 @@ document.documentElement.className = window.ESTILO;</script>
 <section id="sala" class="painel cartaz" hidden>
   <h2 id="stitulo"></h2>
   <p id="squando" class="rotulo"></p>
+  <p id="sregra" class="nota" hidden></p>
   <div class="linha" id="lvoto" hidden><span></span><div><button data-voto="1" class="cheio baixo">Yes</button><button data-voto="0" class="liso baixo">No</button></div></div>
   <table><thead><tr><th>In the room</th><th>Wins</th><th>Losses</th><th>Deaths</th><th>Voice</th></tr></thead><tbody id="quem"></tbody></table>
   <div class="linha" data-passo="botsOn"><span>Play with bots</span><div class="passo curto"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
@@ -163,19 +167,19 @@ document.documentElement.className = window.ESTILO;</script>
 </section>
 
 <section id="ajustes" class="painel cartaz ajuste" hidden>
-  <div class="abas"><button data-vai="ajustes" class="atual">Game</button><button data-vai="som">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz">Voice</button></div>
+  <div class="abas"><button data-vai="ajustes" class="atual">Game</button><button data-vai="som">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz">Voice</button><button data-vai="cofre">Account</button></div>
+  <div class="linha" data-passo="idioma"><span>Language</span><div class="passo largo"><button aria-label="Previous">−</button><b></b><button aria-label="Next">+</button></div></div>
   <div class="linha" data-passo="vibra"><span>Vibration</span><div class="passo largo"><button aria-label="Previous">−</button><b></b><button aria-label="Next">+</button></div></div>
   <div class="linha" data-passo="cps"><span>CPS above heads</span><div class="passo"><button aria-label="Hide">−</button><b></b><button aria-label="Show">+</button></div></div>
   <div class="linha" data-passo="fps"><span>FPS counter</span><div class="passo"><button aria-label="Hide">−</button><b></b><button aria-label="Show">+</button></div></div>
   <div class="linha" data-passo="assist"><span>Camera follows the ball</span><div class="passo"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <div class="linha" data-passo="sens"><span>Camera speed</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
-  <div class="linha" data-passo="idioma"><span>Language</span><div class="passo largo"><button aria-label="Previous">−</button><b></b><button aria-label="Next">+</button></div></div>
   <div class="linha" data-passo="gfx"><span>Graphics</span><div class="passo"><button aria-label="Previous">−</button><b></b><button aria-label="Next">+</button></div></div>
   <div class="fim"><button data-vai="voltarAjustes" class="f1 cheio" data-foco>Done</button><button data-vai="controles" class="liso">How to play</button></div>
 </section>
 
 <section id="som" class="painel cartaz ajuste" hidden>
-  <div class="abas"><button data-vai="ajustes">Game</button><button data-vai="som" class="atual">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz">Voice</button></div>
+  <div class="abas"><button data-vai="ajustes">Game</button><button data-vai="som" class="atual">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz">Voice</button><button data-vai="cofre">Account</button></div>
   <div class="linha" data-passo="music"><span>Music</span><div class="passo"><button aria-label="Off">−</button><b></b><button aria-label="On">+</button></div></div>
   <div class="linha" data-passo="sound"><span>Effects</span><div class="passo"><button aria-label="Off">−</button><b></b><button aria-label="On">+</button></div></div>
   <div class="linha" data-passo="meuSom"><span>Your weapon sound</span><div class="passo"><button aria-label="Game sound">−</button><b></b><button aria-label="My sound">+</button></div></div>
@@ -185,7 +189,7 @@ document.documentElement.className = window.ESTILO;</script>
 </section>
 
 <section id="toque" class="painel cartaz ajuste" hidden>
-  <div class="abas"><button data-vai="ajustes">Game</button><button data-vai="som">Sound</button><button data-vai="toque" class="atual">Touch</button><button data-vai="voz">Voice</button></div>
+  <div class="abas"><button data-vai="ajustes">Game</button><button data-vai="som">Sound</button><button data-vai="toque" class="atual">Touch</button><button data-vai="voz">Voice</button><button data-vai="cofre">Account</button></div>
   <div class="linha" data-passo="toca"><span>Tap the screen to block</span><div class="passo"><button aria-label="Off">−</button><b></b><button aria-label="On">+</button></div></div>
   <div class="linha" data-passo="btam"><span>Size of all buttons</span><div class="passo"><button aria-label="Smaller">−</button><b></b><button aria-label="Bigger">+</button></div></div>
   <div class="linha" data-passo="btra"><span>Transparency of all buttons</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
@@ -194,12 +198,21 @@ document.documentElement.className = window.ESTILO;</script>
 </section>
 
 <section id="voz" class="painel cartaz ajuste" hidden>
-  <div class="abas"><button data-vai="ajustes">Game</button><button data-vai="som">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz" class="atual">Voice</button></div>
+  <div class="abas"><button data-vai="ajustes">Game</button><button data-vai="som">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz" class="atual">Voice</button><button data-vai="cofre">Account</button></div>
   <div class="linha" data-passo="ouve"><span>Hear other players</span><div class="passo"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <div class="linha" data-passo="vozvol"><span>Voice volume</span><div class="passo"><button aria-label="Lower">−</button><b></b><button aria-label="Louder">+</button></div></div>
   <div class="linha" data-passo="micJa"><span>Mic on when you join</span><div class="passo"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <p class="nota">Voice works in the online room. When your mic is on, everyone there can hear you, including people you don't know. You can mute anyone from the player list.</p>
   <div class="fim"><button data-vai="voltarAjustes" class="cheio" data-foco>Done</button></div>
+</section>
+
+<section id="cofre" class="painel cartaz ajuste" hidden>
+  <div class="abas"><button data-vai="ajustes">Game</button><button data-vai="som">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz">Voice</button><button data-vai="cofre" class="atual">Account</button></div>
+  <div class="linha" id="lqnome"><span>Name</span><b id="qnome" translate="no"></b></div>
+  <div class="linha" id="lqsenha"><span>Password</span><div class="campo"><b id="qsenha" translate="no"></b><button data-vai="verSenha" id="bver" class="baixo">Show</button></div></div>
+  <div class="linha" id="lqnova" hidden><span>New password</span><div class="campo"><input id="qnova" type="password" aria-label="New password" maxlength="60" autocomplete="off" enterkeyhint="done"><button data-olho="#qnova" class="baixo">Show</button></div></div>
+  <p class="nota" id="qaviso"></p>
+  <div class="fim"><button data-vai="voltarAjustes" class="cheio" data-foco>Done</button><button data-vai="trocaSenha" id="btroca" class="liso">Change password</button><button data-vai="desisteSenha" id="bdesiste" class="liso" hidden>Cancel</button><button data-vai="online" id="bqentra" class="liso" hidden>Log in</button></div>
 </section>
 
 <section id="layout" class="painel" hidden>

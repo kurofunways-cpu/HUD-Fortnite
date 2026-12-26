@@ -10,7 +10,7 @@ const ARMAS = ['escudo', 'espada', 'fogo'];
 export class Sala {
   constructor({ eu, fio, on, rnd = Math.random }) {
     this.fio = fio; this.on = on; this.rnd = rnd; this.t = 0; this.seq = 0; this.eu = { bots: true, ...eu, nome: limpaNome(eu.nome) || 'Player', lugar: 0, visto: 0, rtt: 0.12 }; this.membros = new Map(); this.sim = null; this.rod = null; this.fase = 'entrando'; this.falta = 0; this.entrou = -1; this.eco = new Map();
-    this.tb = this.tp = this.te = 0; this.pediu = -9; this.ultimo = null; this.erro = 0; this.fora = false; this.vistos = new Map(); this.nomes = null; this.tor = null; this.max = LOTACAO; // nomes: quem é quem, pelo servidor; tor: o torneio desta sala
+    this.tb = this.tp = this.te = 0; this.pediu = -9; this.ultimo = null; this.erro = 0; this.fora = false; this.vistos = new Map(); this.nomes = null; this.tor = null; this.regra = { vidas: 0, volta: 0 }; this.max = LOTACAO; // nomes: quem é quem, pelo servidor; tor: o torneio desta sala
   }
   // ---------------------------------------------------------------- quem está aqui
   /** Quantas pessoas estão na sala, mesmo sem entrar. */
@@ -64,6 +64,14 @@ export class Sala {
     const q = this.membros.get(id); if (!q) return; this.membros.delete(id); if (this.sim && this.rod) { const k = this.meu(id); if (k > 0) this.sim.sumiu(k); } this.on.foi && this.on.foi(q); this.on.gente && this.on.gente();
   }
 
+  // ---------------------------------------------------------------- regras do dono (vêm do servidor; no torneio não valem)
+  /** vidas: 0 é o normal. volta: 0 ninguém, 1 só o dono, 2 todo mundo. */
+  poeRegra(r) { this.regra = { vidas: int(r && r.vidas, 0, 9, 0), volta: int(r && r.volta, 0, 2, 0) }; if (this.tor || this.fase !== 'jogo' || !this.sim) return; if (this.regra.volta) this.rod.valendo = false; this.sim.mudaVidas(this.regra.vidas); }
+  /** Tem gente na sala esperando a próxima rodada? */
+  get fila() { return !!this.rod && this.gente.some(m => m.lugar > 0 && !this.rod.L.some(e => e[0] === m.id)); }
+  /** Esta pessoa retorna depois de cair? Quando vale para todo mundo, para de valer depois de 3 minutos (1, se tem gente esperando): senão a rodada não acaba nunca. */
+  retorna(p) { const v = this.tor ? 0 : this.regra.volta; if (!v || p.bot || p.fora || !this.rod) return false; if (v === 2) return this.sim.time < (this.fila ? 60 : 180); const q = this.nomes && this.nomes.get(this.idDe(p.id)); return !!q && q.dono; }
+
   // ---------------------------------------------------------------- rodadas
   humanos(L) { return L.filter(e => !e[1]).length; }
   meu(id) { return this.rod ? this.rod.ordem.indexOf(id) : -1; }
@@ -76,9 +84,9 @@ export class Sala {
   }
   /** Monta a rodada neste aparelho, com você sempre na posição 0. */
   monta(r, L, meio) {
-    const jogo = L.some(e => e[0] === this.eu.id), ordem = [this.eu.id, ...L.map(e => e[0]).filter(i => i !== this.eu.id)]; this.rod = { r, L, ordem, meio: !!meio, valendo: this.humanos(L) > 1, dentro: jogo, duelo: this.duelo }; this.fase = 'jogo'; this.ultimo = null; this.torto = 0; this.apressa = 0;
+    const jogo = L.some(e => e[0] === this.eu.id), ordem = [this.eu.id, ...L.map(e => e[0]).filter(i => i !== this.eu.id)]; this.rod = { r, L, ordem, meio: !!meio, valendo: this.humanos(L) > 1 && !(this.regra.volta && !this.tor), dentro: jogo, duelo: this.duelo }; this.fase = 'jogo'; this.ultimo = null; this.torto = 0; this.apressa = 0;
     const por = id => L.findIndex(e => e[0] === id), lista = ordem.map(id => { const k = por(id), e = L[k]; return e ? { net: id, bot: !!e[1], remoto: id !== this.eu.id && !(e[1] && this.mando), nome: limpaNome(e[2]), cor: int(e[3], 0, 7, 0), arma: { tipo: ARMAS.includes(e[4]) ? e[4] : 'escudo', mod: int(e[5], 0, e[4] === 'escudo' ? 4 : 2, 0) }, skin: int(e[6], 0, 5, -1), lugar: k } : { net: id, fora: true, lugar: 0, nome: this.eu.nome, cor: this.eu.cor, arma: { tipo: this.eu.arma[0], mod: this.eu.arma[1] } }; });
-    this.sim = this.on.comeca({ mode: 'online', level: 'facil', lista }); this.sim.manda = this.mando; this.sim.lag = (de, para) => { const a = this.quem(de), b = this.quem(para); return ((de === 0 ? this.eu.rtt : 0) + (b ? b.rtt : 0.12)) * (a || b ? 1 : 0); };
+    this.sim = this.on.comeca({ mode: 'online', level: 'facil', lista, vidas: this.tor ? 0 : this.regra.vidas }); this.sim.manda = this.mando; this.sim.volta = p => this.retorna(p); this.sim.lag = (de, para) => { const a = this.quem(de), b = this.quem(para); return ((de === 0 ? this.eu.rtt : 0) + (b ? b.rtt : 0.12)) * (a || b ? 1 : 0); };
   }
   quem(k) { const id = this.rod && this.rod.ordem[k]; if (!id) return null; if (id.startsWith('bot')) return this.chefe; return id === this.eu.id ? this.eu : this.membros.get(id) || null; }
   nova() { const L = this.lista(), r = int(this.rnd() * 1e9, 1, 1e9, 1); this.monta(r, L); this.manda('i', { r, L }); }
@@ -100,7 +108,7 @@ export class Sala {
     if (!this.eu.lugar) return; const s = this.sim, jogo = this.fase === 'jogo', mando = this.mando;
     if (jogo && s && s.manda !== mando) { s.manda = mando; for (const p of s.people) if (p.bot) { p.remoto = !mando; if (!mando) p.alvo = null; } } // assumiu (ou devolveu) o comando no meio da partida
     if (jogo && s && mando && !s.over) { // o anfitrião saiu na hora decisiva: quem assume termina a rodada ou põe a bola em jogo de novo
-      const V = s.alive(), b = s.ball, k = b.posse >= 0 ? b.posse : b.on ? b.target : -1; if (V.length <= 1) s.fim(V[0] || null); else if (k >= 0 && !s.people[k].alive) s.serve(0.6);
+      const V = s.alive(), b = s.ball, k = b.posse >= 0 ? b.posse : b.on ? b.target : -1; if (V.length <= 1 && !s.voltam) s.fim(V[0] || null); else if (k >= 0 && !s.people[k].alive) s.serve(0.6);
     }
     if (mando) {
       if (jogo && this.tor && !s.over) { const D = this.duelo, E = this.rod.duelo; if (!D || !E || D.k !== E.k || D.vez !== E.vez) { this.manda('f', { r: this.rod.r, w: '', nova: 1 }); this.acabou(null, 4); return; } } // o servidor já decidiu este duelo
@@ -127,6 +135,7 @@ export class Sala {
       else if ((e.type === 'saque' || e.type === 'alvo') && s.manda) this.ultimo = this.manda('v', { r: this.rod.r, tp: e.type === 'alvo' ? 'alvo' : 'saque', v: this.voo() });
       else if (e.type === 'posse' && s.manda) this.ultimo = this.manda('s', { r: this.rod.r, f: s.flight, w: p.net });
       else if (e.type === 'acerto' && (s.dono(p) || s.manda)) { this.ultimo = this.manda('h', { r: this.rod.r, f: s.flight, w: p.net, vd: e.lives }); if (e.who === 0 && this.rod.valendo) this.on.morri && this.on.morri(); }
+      else if (e.type === 'voltou' && s.manda) this.manda('rv', { r: this.rod.r, w: p.net, l: e.lives });
       else if (e.type === 'fim' && s.manda) { this.manda('f', { r: this.rod.r, w: e.who >= 0 ? this.idDe(e.who) : '' }); this.acabou(e.who >= 0 ? this.idDe(e.who) : ''); }
     }
   }
@@ -142,6 +151,7 @@ export class Sala {
     v(m) { const s = this.sim; if (!s || !this.rod || m.r !== this.rod.r) return; const v = this.vooDe(m); if (!v || v.f <= s.flight) return; if (s.recebeVoo(v, ['rebate', 'lance', 'saque', 'alvo'].includes(m.tp) ? m.tp : 'alvo')) this.rede(); },
     s(m, q) { const s = this.sim; if (!s || !this.rod || m.r !== this.rod.r || q !== this.chefe) return; const k = this.meu(m.w), f = int(m.f, 0, 1e6, 0); if (k < 0 || f <= s.flight) return; s.chama(k); s.flight = f; this.rede(); },
     h(m, q) { const s = this.sim; if (!s || !this.rod || m.r !== this.rod.r) return; const k = this.meu(m.w), f = int(m.f, 0, 1e6, 0), p = s.people[k]; if (!p || f <= s.flight || (m.w !== q.id && q !== this.chefe)) return; if (s.recebeAcerto(k, int(m.vd, 0, 9, 0), f)) { this.rede(); if (k === 0 && this.rod.valendo) this.on.morri && this.on.morri(); } },
+    rv(m, q) { const s = this.sim; if (!s || !this.rod || m.r !== this.rod.r || q !== this.chefe) return; const k = this.meu(m.w), p = s.people[k]; if (p && !p.alive && s.renasce(k, int(m.l, 1, 9, 1))) this.rede(); },
     i(m, q) { if (q !== this.chefe && this.eu.lugar && this.mando) return; if (!Array.isArray(m.L) || m.L.length > LOTACAO || m.L.some(e => !Array.isArray(e) || typeof e[0] !== 'string')) return; const r = int(m.r, 1, 1e9, 0); if (this.rod && this.rod.r === r && this.fase === 'jogo') return; this.monta(r, m.L, m.m); if (m.m) this.acerta(m, true); },
     f(m, q) { if (!this.rod || m.r !== this.rod.r || q !== this.chefe) return; const k = this.meu(m.w), s = this.sim; if (s && !m.nova) { s.fim(k >= 0 ? s.people[k] : null); this.rede(true); } else if (s) s.over = { win: false, who: -1, hits: s.hits, blocks: 0, place: 0 }; this.acabou(m.nova ? null : String(m.w || ''), m.nova ? 3 : undefined); },
     e(m, q) {
@@ -154,7 +164,7 @@ export class Sala {
   acerta(m, ja) {
     const s = this.sim, b = s.ball, f = int(m.f, 0, 1e6, 0); if (f < s.flight && !ja) { this.torto = 0; if (this.ultimo && this.ultimo.t !== 's' && (this.ultimo.v ? this.ultimo.v.f : this.ultimo.f) === s.flight && ++this.atras > 1) { this.atras = 0; const u = this.ultimo; delete u.i; delete u.n; const t = u.t; delete u.t; this.ultimo = this.manda(t, u); } return; } this.atras = 0;
     const bo = m.bo || {}, v = bo.v ? this.vooDe(bo) : null, w = bo.w ? this.meu(bo.w) : -1, igual = f === s.flight && (v ? b.on && b.target === v.para : w >= 0 ? b.posse === w : !b.on); if (!igual && !ja && ++this.torto < 2) return; const mudou = !igual || ja; this.torto = 0;
-    if (Array.isArray(m.vd)) for (const [id, n] of m.vd) { const p = s.people[this.meu(id)], l = int(n, 0, 9, 0); if (!p || p.fora || p.lives === l) continue; if (l > 0) { p.lives = l; p.alive = true; } else if (p.alive) { p.lives = 0; p.alive = false; p.gone = ja ? 9 : 1.5; } }
+    if (Array.isArray(m.vd)) for (const [id, n] of m.vd) { const p = s.people[this.meu(id)], l = int(n, 0, 9, 0); if (!p || p.fora || p.lives === l) continue; if (l > 0) { if (p.alive) p.lives = l; else s.renasce(p.id, l); } else if (p.alive) { p.lives = 0; p.alive = false; p.gone = ja ? 9 : 1.5; } }
     if (!mudou) return; if (v) { if (s.people[v.para].alive) s.recebeVoo(v, 'alvo'); } else if (w >= 0) { s.chama(w); s.flight = f; b.tempo = num(bo.tt, 0, 3, 3); } else { b.on = false; b.posse = -1; b.wait = 1; } s.flight = f; this.rede();
   }
 }

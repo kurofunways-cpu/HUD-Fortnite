@@ -107,8 +107,8 @@ def updating():
     ok(asked, "Android pede para confirmar")
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
-        return code() == "10"
-    ok(wait(confirm, 60, 2), "foi para a versão 8.1", code())
+        return code() == "11"
+    ok(wait(confirm, 60, 2), "foi para a versão 8.2", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(25); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam
@@ -234,7 +234,7 @@ def layout(g, toca, S):
 
 def online(g, touch, S):
     print("== online pelos servidores públicos, com um segundo jogador fora do emulador"); sala = f"natampa/teste/{int(time.time())}{sh('getprop ro.build.version.sdk')}"; T = "__teste."
-    info = {"codigo": 10, "versao": "8.1", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
+    info = {"codigo": 11, "versao": "8.2", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
     g("window.nov=[];const n0=window.novidade;window.novidade=(k,t)=>{if(k==='conferida'){nov.push(t);t=window.INFO||t}n0(k,t)}"); g("window.INFO=" + json.dumps(json.dumps(info))); g(f"{T}piloto(false);{T}store.nome='Kuro';{T}store.cps=true;{T}store.mostraPlacar=true")
     V = sp.Popen(["node", "test/rede/visita.mjs", sala, "400", "Visita"], cwd="codigo", stdout=open("/tmp/visita.txt", "w"), stderr=sp.STDOUT); visita = lambda: [json.loads(l) for l in open("/tmp/visita.txt") if l.startswith("{") and l.endswith("}\n")]
     touch('[data-vai=online]'); ok(wait(lambda: g("nov.length"), 40, 1), "o jogo confere a versão publicada antes de abrir o online"); print("publicado:", (g("nov[0]") or "vazio")[:120]); E = lambda: g(f"{T}online.estado")
@@ -259,7 +259,7 @@ def torneio(g, touch, S):
         for _ in range(3):
             if S()["panel"] == "menu": break
             sh("input keyevent 4"); time.sleep(1.5); touch('#pausa [data-vai=sairJogo]') if S()["panel"] == "pausa" else None
-    info = {"codigo": 10, "versao": "8.1", "online": {"nome": "Server 1", "servidor": U}}; g("window.INFO=" + json.dumps(json.dumps(info))); E = lambda: g(f"{T}online.estado"); tx = lambda q: g(f"document.querySelector('{q}').textContent")
+    info = {"codigo": 11, "versao": "8.2", "online": {"nome": "Server 1", "servidor": U}}; g("window.INFO=" + json.dumps(json.dumps(info))); E = lambda: g(f"{T}online.estado"); tx = lambda q: g(f"document.querySelector('{q}').textContent")
     def ate(f, m, x=lambda: "", t=30): return ok(wait(f, t, .5), m, x())
     def toca(q, f, n=3):
         for _ in range(n):

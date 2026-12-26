@@ -1,6 +1,6 @@
 name: Na Tampa • APK assinado
 # Gera o APK com a chave guardada nos segredos do repositório. Aqui nada é publicado: o resultado fica no ramo na-tampa-melhorias
-# e só chega ao botão Atualizar quando alguém o leva para o na-tampa, depois do sim do dono.
+# e só chega ao botão Atualizar quando alguém o leva para o na-tampa, depois do sim do dono. No fim, o aplicativo é instalado e aberto num Android de verdade (emulador).
 on:
   push:
     branches: [na-tampa-melhorias]
@@ -66,7 +66,45 @@ jobs:
           novo=$(grep -o 'versionCode="[0-9]*"' codigo/android/AndroidManifest.xml | tr -dc 0-9); velho=$(python3 -c "import json;print(json.load(open('versao.json'))['codigo'])")
           if [ "$novo" -le "$velho" ]; then echo "::notice title=Versão::O código $novo já é o publicado. Foi só um teste, nada mudou."; exit 0; fi
           cp codigo/android/Na-Tampa.apk Na-Tampa.apk; python3 .github/na-tampa-versao.py
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" VARIANTE=teste bash codigo/android/build.sh # a cópia que o robô de teste lê, com uma chave descartável
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Na-Tampa.apk versao.json codigo/www; git commit -qm "APK assinado, código $novo"
+          git add Na-Tampa.apk versao.json codigo/www codigo/test/teste.apk; git commit -qm "APK assinado, código $novo"
           git push "https://x-access-token:$GH@github.com/$GITHUB_REPOSITORY.git" HEAD:refs/heads/na-tampa-melhorias
           echo "::notice title=Versão::APK de código $novo guardado no ramo na-tampa-melhorias."
+  android:
+    # sem a chave e sem poder escrever no repositório: só instala, abre e confere num Android descartável
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: na-tampa-melhorias
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: a cópia de teste e a versão publicada
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq aapt dalvik-exchange libasm-java apksigner zipalign android-framework-res >/dev/null
+          pip install -q websocket-client --break-system-packages
+          (cd codigo && npm ci --ignore-scripts --no-audit --no-fund)
+          ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" VARIANTE=teste bash codigo/android/build.sh
+          curl -sfL -o "$RUNNER_TEMP/publicado.apk" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/na-tampa/Na-Tampa.apk"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: default
+          profile: pixel_4
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          script: python3 codigo/test/emulador_rapido.py "$RUNNER_TEMP/publicado.apk" Na-Tampa.apk codigo/test/teste.apk

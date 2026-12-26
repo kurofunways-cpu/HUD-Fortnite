@@ -37,6 +37,8 @@ export class Casa extends DurableObject {
   fala(w, o) { try { w.send(typeof o === 'string' ? o : JSON.stringify(o)); } catch { /* já caiu */ } }
   cfg(k) { const l = this.uma('SELECT v FROM cfg WHERE k=?', k); return l ? l.v : ''; }
   get votoLigado() { return this.cfg('voto') === '1'; }
+  /** O que o dono liga para a sala: voto, vidas por pessoa (0: o normal) e quem volta depois de cair (0 ninguém, 1 só o dono, 2 todo mundo). */
+  get regras() { return { voto: this.votoLigado, vidas: Math.min(9, +this.cfg('vidas') || 0), volta: Math.min(2, +this.cfg('volta') || 0) }; }
   contaDe(id) { return id ? this.uma('SELECT * FROM conta WHERE id=?', id) : null; }
   ehDono(c) { return !!c && (c.dono === 1 || (!!this.env.DONO && chaveDe(this.env.DONO) === c.chave)); }
   banDe(conta, ap) { const L = [conta && 'c:' + conta, ap && 'a:' + ap].filter(Boolean).map(k => this.uma('SELECT tipo FROM ban WHERE alvo=?', k)).filter(Boolean); return L.some(l => l.tipo === 'total') ? 'total' : L.length ? 'online' : null; }
@@ -119,11 +121,12 @@ export class Casa extends DurableObject {
   // ---------------------------------------------------------------- o que o aplicativo pode pedir
   async abreSessao(w, a, c, m) { const tk = sorteia(32), t = agora(); this.sql.exec('INSERT INTO sessao VALUES(?,?,?)', await sha(tk), c.id, t); this.sql.exec('DELETE FROM sessao WHERE conta=? AND tk NOT IN (SELECT tk FROM sessao WHERE conta=? ORDER BY quando DESC LIMIT 6)', c.id, c.id); this.liga(w, a, c); this.fala(w, { k: 'conta', tk, ...this.perfil(a, c) }); }
   liga(w, a, c) { const t = agora(); Object.assign(a, { c: c.id, n: c.nome, d: this.ehDono(c) }); this.grava(w, a); this.sql.exec('UPDATE conta SET vista=? WHERE id=?', t, c.id); if (a.ap) this.sql.exec('INSERT OR REPLACE INTO aparelho VALUES(?,?,?)', a.ap, c.id, t); }
-  perfil(a, c) { const P = c && [...this.T.values()].find(T => T.estado === 'fim' && T.venc === c.id && !T.contato), V = c && [...this.T.values()].find(T => T.estado === 'valendo' && T.gente.some(g => g.id === c.id)); return { eu: c ? { id: c.id, nome: c.nome, dono: this.ehDono(c) } : null, ban: this.banDe(c && c.id, a.ap), voto: this.votoLigado, pend: P ? { cod: P.cod, premio: P.premio } : null, meu: V ? V.cod : null }; }
+  perfil(a, c) { const P = c && [...this.T.values()].find(T => T.estado === 'fim' && T.venc === c.id && !T.contato), V = c && [...this.T.values()].find(T => T.estado === 'valendo' && T.gente.some(g => g.id === c.id)); return { eu: c ? { id: c.id, nome: c.nome, dono: this.ehDono(c) } : null, ban: this.banDe(c && c.id, a.ap), ...this.regras, pend: P ? { cod: P.cod, premio: P.premio } : null, meu: V ? V.cod : null }; }
   painel(q = '') {
     const k = chaveDe(limpa(q, 20)), L = k ? this.linhas("SELECT id,nome,vista,dono,chave FROM conta WHERE instr(chave,?)>0 ORDER BY vista DESC LIMIT 40", k) : this.linhas('SELECT id,nome,vista,dono,chave FROM conta ORDER BY vista DESC LIMIT 40'), on = new Map(); for (const w of this.ctx.getWebSockets()) { const a = this.de(w); if (a && a.c) on.set(a.c, a.r ? 2 : 1); }
-    return { k: 'painel', voto: this.votoLigado, total: this.uma('SELECT count(*) n FROM conta').n, contas: L.map(c => [c.id, c.nome, on.get(c.id) || 0, this.ehDono(c) ? 1 : 0, this.banDe(c.id, '') || '']), bans: this.linhas("SELECT conta,nome,tipo FROM ban WHERE alvo LIKE 'c:%' ORDER BY quando DESC LIMIT 60").map(b => [b.conta, b.nome, b.tipo]), tors: [...this.T.values()].sort((x, y) => y.quando - x.quando).slice(0, 8).map(T => this.vista(T, true)) };
+    return { k: 'painel', ...this.regras, total: this.uma('SELECT count(*) n FROM conta').n, contas: L.map(c => [c.id, c.nome, on.get(c.id) || 0, this.ehDono(c) ? 1 : 0, this.banDe(c.id, '') || '']), bans: this.linhas("SELECT conta,nome,tipo FROM ban WHERE alvo LIKE 'c:%' ORDER BY quando DESC LIMIT 60").map(b => [b.conta, b.nome, b.tipo]), tors: [...this.T.values()].sort((x, y) => y.quando - x.quando).slice(0, 8).map(T => this.vista(T, true)) };
   }
+  regrasNovas(w) { const o = { k: 'cfg', ...this.regras }; for (const q of this.ctx.getWebSockets()) this.fala(q, o); this.fala(w, this.painel()); }
   soDono(w, a) { const c = this.contaDe(a.c); if (this.ehDono(c)) return true; this.fala(w, { k: 'erro', de: 'dono', m: 'dono' }); return false; }
 
   pedidos = {
@@ -141,6 +144,12 @@ export class Casa extends DurableObject {
     async entrar(w, a, m) {
       const k = chaveDe(limpa(m.n, 14)), er = x => this.fala(w, { k: 'erro', de: 'conta', m: x }); if (!k || !HASH.test(m.h)) return er('errada'); if (!this.tenta('l:' + k + ':' + (a.ap || a.ip), 8, 10) || !this.tenta('L:' + k, 40, 60)) return er('calma');
       const c = this.uma('SELECT * FROM conta WHERE chave=?', k), h = await sha((c ? c.sal : 'x') + m.h); if (!c || !igual(h, c.senha)) return er('errada'); this.sql.exec('DELETE FROM tent WHERE k=?', 'l:' + k + ':' + (a.ap || a.ip)); await this.abreSessao(w, a, c);
+    },
+    /** Trocar a senha: basta estar com a conta aberta neste aparelho (não há e-mail para recuperar). Os outros aparelhos saem da conta. O nome não muda nunca. */
+    async senha(w, a, m) {
+      const er = x => this.fala(w, { k: 'erro', de: 'senha', m: x }), c = this.contaDe(a.c); if (!c || !HASH.test(m.tk) || !HASH.test(m.h)) return er('server'); const tk = await sha(m.tk), s = this.uma('SELECT conta FROM sessao WHERE tk=?', tk); if (!s || s.conta !== c.id) return er('server'); if (!this.tenta('s:' + c.id, 6, 60)) return er('calma');
+      const sal = sorteia(16), senha = await sha(sal + m.h); this.sql.exec('UPDATE conta SET sal=?, senha=? WHERE id=?', sal, senha, c.id); this.sql.exec('DELETE FROM sessao WHERE conta=? AND tk<>?', c.id, tk);
+      for (const o of [...this.ctx.getWebSockets()]) { const b = this.de(o); if (o === w || !b || b.c !== c.id) continue; if (b.r) this.saiDaSala(o, b); Object.assign(b, { c: null, n: '', d: false }); this.grava(o, b); this.fala(o, { k: 'ola', ...this.perfil(b, null) }); } this.fala(w, { k: 'senhaOk' });
     },
     async sair(w, a, m) { if (HASH.test(m.tk)) this.sql.exec('DELETE FROM sessao WHERE tk=?', await sha(m.tk)); if (a.r) this.saiDaSala(w, a); Object.assign(a, { c: null, n: '', d: false }); this.grava(w, a); this.fala(w, { k: 'ola', ...this.perfil(a, null) }); },
 
@@ -172,7 +181,8 @@ export class Casa extends DurableObject {
 
     // só o dono
     painel(w, a, m) { if (this.soDono(w, a)) this.fala(w, this.painel(m.q)); },
-    voto(w, a, m) { if (!this.soDono(w, a)) return; this.sql.exec('INSERT OR REPLACE INTO cfg VALUES(?,?)', 'voto', m.v ? '1' : '0'); if (!m.v) for (const r of [...this.votos.keys()]) this.fechaVoto(r, false); for (const o of this.ctx.getWebSockets()) this.fala(o, { k: 'cfg', voto: !!m.v }); this.fala(w, this.painel()); },
+    voto(w, a, m) { if (!this.soDono(w, a)) return; this.sql.exec('INSERT OR REPLACE INTO cfg VALUES(?,?)', 'voto', m.v ? '1' : '0'); if (!m.v) for (const r of [...this.votos.keys()]) this.fechaVoto(r, false); this.regrasNovas(w); },
+    regra(w, a, m) { if (!this.soDono(w, a)) return; for (const [k, max] of [['vidas', 9], ['volta', 2]]) if (Number.isInteger(m[k]) && m[k] >= 0 && m[k] <= max) this.sql.exec('INSERT OR REPLACE INTO cfg VALUES(?,?)', k, String(m[k])); this.regrasNovas(w); },
     tira(w, a, m) { if (!this.soDono(w, a)) return; const c = this.contaDe(m.id); if (!c || this.ehDono(c)) return; this.tira(c.id, FORA_MS / 1000, 'dono'); this.fala(w, this.painel()); },
     bane(w, a, m) {
       if (!this.soDono(w, a)) return; const c = this.contaDe(m.id); if (!c || this.ehDono(c)) return; const tipo = m.tipo === 'total' ? 'total' : 'online', t = agora(); this.sql.exec('INSERT OR REPLACE INTO ban VALUES(?,?,?,?,?)', 'c:' + c.id, tipo, c.id, c.nome, t);

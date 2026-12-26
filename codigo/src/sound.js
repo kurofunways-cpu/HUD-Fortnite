@@ -135,7 +135,11 @@ export const play = {
   /** O duelo de almas: sair do corpo, socos muito rápidos, voltar. */
   alma(k, vol = 1) {
     if (!ready() || vol < 0.03) return; const t = ctx.currentTime; if (k === 'soco') { const f = 150 + Math.random() * 90; tone(f, t, 0.055, 0.26 * vol, { to: 55, type: 'triangle' }); hiss(t, 0.030, 0.24 * vol, 1500 + Math.random() * 1200, { q: 0.8 }); }
-    else if (k === 'sai') { tone(196, t, 0.55, 0.22 * vol, { to: 784, type: 'triangle', attack: 0.05 }); hiss(t, 0.55, 0.32 * vol, 500, { to: 4200, q: 0.8 }); for (const f of [392, 466.2, 587.3]) tone(f, t + 0.28, 0.8, 0.05 * vol, { type: 'sawtooth', attack: 0.05 }); } else { tone(784, t, 0.6, 0.16 * vol, { to: 165, type: 'triangle' }); hiss(t, 0.6, 0.25 * vol, 3600, { to: 400, q: 0.8 }); }
+    else if (k === 'zumbe') { for (const [f, v] of [[55, 0.20], [82.5, 0.12], [110.6, 0.09]]) tone(f, t, 0.62, v * vol, { type: 'sawtooth', attack: 0.12, to: f * 1.03 }); }
+    else if (k === 'forte') { tone(120, t, 0.42, 0.75 * vol, { to: 32 }); hiss(t, 0.09, 0.6 * vol, 900, { to: 200, q: 0.5 }); hiss(t + 0.02, 0.5, 0.20 * vol, 380, { to: 120, q: 0.6 }); tone(880 + Math.random() * 180, t, 0.5, 0.09 * vol, { type: 'triangle', to: 420 }); }
+    else if (k === 'arma') { tone(70, t, 0.32, 0.4 * vol, { to: 320, type: 'sawtooth', attack: 0.2 }); hiss(t, 0.33, 0.4 * vol, 300, { to: 5200, q: 1.2 }); }
+    else if (k === 'final') { tone(170, t, 1.1, 1.0 * vol, { to: 24 }); tone(58, t + 0.03, 1.4, 0.6 * vol, { to: 30 }); hiss(t, 0.16, 0.95 * vol, 2600, { to: 300, q: 0.5 }); hiss(t + 0.05, 1.3, 0.42 * vol, 700, { to: 90, q: 0.5 }); for (const f of [220, 277.2, 329.6, 440]) tone(f, t + 0.02, 1.3, 0.06 * vol, { type: 'sawtooth' }); }
+    else if (k === 'sai') { tone(41, t, 1.0, 0.55 * vol, { to: 82, attack: 0.1 }); tone(196, t, 0.55, 0.22 * vol, { to: 784, type: 'triangle', attack: 0.05 }); hiss(t, 0.55, 0.32 * vol, 500, { to: 4200, q: 0.8 }); for (const f of [392, 466.2, 587.3]) tone(f, t + 0.28, 0.8, 0.05 * vol, { type: 'sawtooth', attack: 0.05 }); } else { tone(784, t, 0.6, 0.16 * vol, { to: 165, type: 'triangle' }); hiss(t, 0.6, 0.25 * vol, 3600, { to: 400, q: 0.8 }); }
   },
   toque() { if (ready()) tone(840, ctx.currentTime, 0.05, 0.14, { type: 'triangle' }); },
   venceu() { if (!ready()) return; const t = ctx.currentTime; [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, t + i * 0.11, 0.24, 0.24, { type: 'triangle' })); },

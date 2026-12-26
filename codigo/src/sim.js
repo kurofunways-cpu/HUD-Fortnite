@@ -16,6 +16,7 @@ export const LEVELS = {
   dificil: { name: 'Hard', base: 0.065, grow: 0.0078, from: 20, react: 0.1 },
 };
 
+export const RETORNO = 2.8; // segundos até voltar, quando o dono liga essa regra
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -30,14 +31,14 @@ const JEITOS = [
 
 export class Sim {
   /** mode: treino (um parceiro que sempre rebate), arena ou online (com lista de quem joga). */
-  constructor({ mode = 'treino', bots = 1, level = 'medio', rnd = Math.random, lives = 3, lista = null } = {}) {
+  constructor({ mode = 'treino', bots = 1, level = 'medio', rnd = Math.random, lives = 3, lista = null, vidas = 0 } = {}) {
     Object.assign(this, { mode, rnd, level: LEVELS[level] || LEVELS.medio });
-    this.time = 0; this.hits = 0; this.events = []; this.over = null; this.flight = 0; this.manda = true; this.lag = null;
+    this.time = 0; this.hits = 0; this.events = []; this.over = null; this.flight = 0; this.manda = true; this.lag = null; this.volta = null; // volta(p): esta pessoa cai e retorna? (regra do dono, no online)
     const n = mode === 'treino' ? 1 : clamp(bots, 1, 5), L = lista || Array.from({ length: n + 1 }, (_, i) => ({ bot: i > 0 })), total = lista ? lista.filter(q => !q.fora).length : L.length;
     this.people = L.map((q, i) => {
       const k = q.lugar === undefined ? i : q.lugar, a = (k / Math.max(1, total)) * Math.PI * 2, d = total === 2 ? 8 : 12, j = JEITOS[Math.floor(rnd() * JEITOS.length)];
       return {
-        id: i, net: q.net || null, human: !q.bot && !q.remoto, remoto: !!q.remoto, bot: !!q.bot, partner: mode === 'treino' && i > 0, alive: !q.fora, fora: !!q.fora, lives: 0, max: mode === 'treino' ? lives : total === 2 ? 3 : 2,
+        id: i, lugar: k, net: q.net || null, human: !q.bot && !q.remoto, remoto: !!q.remoto, bot: !!q.bot, partner: mode === 'treino' && i > 0, alive: !q.fora, fora: !!q.fora, lives: 0, max: mode === 'treino' ? lives : vidas || (total === 2 ? 3 : 2), retorno: 0,
         x: Math.sin(a) * d, y: 0, z: Math.cos(a) * d, vx: 0, vy: 0, vz: 0, yaw: a + Math.PI, ground: true,
         block: 0, rest: 0, dash: 0, dashRest: 0, ddx: Math.sin(a + Math.PI), ddz: Math.cos(a + Math.PI), blocks: 0, plan: null, swing: 0, gone: q.fora ? 9 : 0, toques: [], cpsRede: 0,
         jeito: j, ia: { lado: rnd() < 0.5 ? -1 : 1, t: rnd() * 2, mx: 0, mz: 0, f: rnd() * 9, para: 0, solta: 0.6 + rnd() * 1.3, dedo: 0 },
@@ -64,7 +65,7 @@ export class Sim {
     this.time += dt;
     if (this.over) { for (const p of this.people) this.body(p, dt, 0, 0); return; }
     for (const p of this.people) {
-      if (!p.alive) { p.gone += dt; if (!p.fora) this.body(p, dt, 0, 0); continue; }
+      if (!p.alive) { p.gone += dt; if (!p.fora) this.body(p, dt, 0, 0); if (p.retorno) this.espera(p, dt); continue; }
       if (p.remoto) { this.longe(p, dt); continue; }
       const b = this.ball, i = p.human ? input || {} : this.think(p, dt);
       if (i.jump && p.ground) { p.vy = JUMP; p.ground = false; this.emit('pulo', { who: p.id }); }
@@ -283,15 +284,26 @@ export class Sim {
     this.emit('acerto', { who: p.id, x: b.x, y: b.y, z: b.z, lives: p.lives });
     this.depois(p);
   }
+  /** Quem caiu e vai voltar: quem comanda a sala chama de volta na hora certa. Nos outros aparelhos, se o chamado não vier, desiste de esperar. */
+  espera(p, dt) { p.retorno -= dt; if (this.manda && p.retorno <= 0) this.renasce(p.id, p.max); else if (p.retorno < -2.5) p.retorno = 0; else if (!p.retorno) p.retorno = -1e-3; }
+  /** Falta alguém voltar? Então a rodada ainda não acabou. */
+  get voltam() { return this.people.some(p => p.retorno); }
+  /** De volta à arena, no lugar de onde a pessoa começou. */
+  renasce(id, vidas) {
+    const p = this.people[id]; if (!p || p.fora || this.over) return false; const n = this.people.filter(q => !q.fora).length, k = p.lugar, a = k / Math.max(1, n) * Math.PI * 2, d = n === 2 ? 8 : 12;
+    Object.assign(p, { alive: true, lives: vidas || p.max, retorno: 0, gone: 0, x: Math.sin(a) * d, y: 0, z: Math.cos(a) * d, vx: 0, vy: 0, vz: 0, yaw: angle(a + Math.PI), ground: true, block: 0, rest: 0, dash: 0, dashRest: 0, swing: 0, plan: null, alvo: null }); this.emit('voltou', { who: id, lives: p.lives }); return true;
+  }
+  /** O dono mudou as vidas no meio da partida: quem está de pé ganha ou perde a diferença, sem cair por isso. */
+  mudaVidas(v) { const total = this.people.filter(p => !p.fora).length, max = v || (total === 2 ? 3 : 2); for (const p of this.people) { if (p.fora || p.max === max) continue; const d = max - p.max; p.max = max; if (p.alive) p.lives = clamp(p.lives + d, 1, max); } }
   /** O que vem depois de alguém levar a bola: outra vida, saída da partida ou fim. */
   depois(p) {
     const b = this.ball;
     if (p.lives > 0) { this.serve(1.3); return; }
-    p.alive = false; p.vx = b.dx * 9; p.vz = b.dz * 9; p.vy = 8; p.ground = false; this.serve(1.4); const left = this.alive();
-    if (this.mode === 'online') { if (this.manda && left.length <= 1) this.fim(left[0]); return; }
+    p.alive = false; p.vx = b.dx * 9; p.vz = b.dz * 9; p.vy = 8; p.ground = false; this.serve(1.4); const left = this.alive(); if (this.volta && this.mode === 'online' && this.volta(p)) p.retorno = RETORNO;
+    if (this.mode === 'online') { if (this.manda && left.length <= 1 && !this.voltam) this.fim(left[0]); return; }
     if (p.human || left.length <= 1) { this.over = { win: !p.human, hits: this.hits, blocks: this.people[0].blocks, place: left.length + 1 }; this.emit('fim', this.over); }
   }
-  fim(v) { if (this.over) return; const eu = this.people[0]; this.over = { win: !!v && v.id === 0 && !eu.fora, who: v ? v.id : -1, hits: this.hits, blocks: eu.blocks, place: 0 }; this.serve(9); this.emit('fim', this.over); }
+  fim(v) { if (this.over) return; for (const p of this.people) p.retorno = 0; const eu = this.people[0]; this.over = { win: !!v && v.id === 0 && !eu.fora, who: v ? v.id : -1, hits: this.hits, blocks: eu.blocks, place: 0 }; this.serve(9); this.emit('fim', this.over); }
 
   // ---------------------------------------------------------------- o que chega dos outros aparelhos
   /** Tudo o que define o voo atual, para outro aparelho repetir igual. */
@@ -303,5 +315,5 @@ export class Sim {
   }
   recebeAcerto(id, vidas, f) { const p = this.people[id]; if (!p || !p.alive) return false; const b = this.ball; b.on = false; this.flight = f; p.lives = vidas; this.emit('acerto', { who: id, x: p.x - b.dx * 0.8, y: p.y + 1.15, z: p.z - b.dz * 0.8, lives: vidas }); this.depois(p); return true; }
   /** Alguém saiu da sala no meio da partida. */
-  sumiu(id) { const p = this.people[id]; if (!p || !p.alive) return; p.alive = false; p.lives = 0; p.gone = 1.9; if (this.manda && !this.over) { const left = this.alive(); if (left.length <= 1) this.fim(left[0]); else if (this.ball.posse === id || (this.ball.on && this.ball.target === id)) this.serve(0.6); } this.emit('saiu', { who: id }); }
+  sumiu(id) { const p = this.people[id]; if (!p) return; p.retorno = 0; if (!p.alive) return; p.alive = false; p.lives = 0; p.gone = 1.9; if (this.manda && !this.over) { const left = this.alive(); if (left.length <= 1 && !this.voltam) this.fim(left[0]); else if (this.ball.posse === id || (this.ball.on && this.ball.target === id)) this.serve(0.6); } this.emit('saiu', { who: id }); }
 }

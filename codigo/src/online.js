@@ -48,18 +48,18 @@ export class Online {
     const c = this.casa = new Casa({ url, store: this.store, save: this.save, ap: this.aparelho, on: {
       ola: m => {
         if (c.ban) { if (this.sala) this.solta(); this.poe('banido'); this.on.banido(c.ban); return this.on.mudou(); } if (!c.eu) { if (this.sala) this.solta(); this.poe('conta'); return this.on.mudou(); }
-        if (this.sala && this.quer) c.pede(this.quer); else { this.poe('porta'); c.pede({ k: 'olha' }); this.on.mudou(); if (m.k === 'conta' || !this.jaVi) { this.jaVi = 1; this.on.entrou && this.on.entrou(); } }
+        if (this.sala) this.sala.poeRegra(c.regra); if (this.sala && this.quer) c.pede(this.quer); else { this.poe('porta'); c.pede({ k: 'olha' }); this.on.mudou(); if (m.k === 'conta' || !this.jaVi) { this.jaVi = 1; this.on.entrou && this.on.entrou(); } }
       },
       caiu: () => { if (this.dentro) this.poe('caiu'); else if (this.estado === 'porta' || this.estado === 'conta') this.poe('ligando'); }, porta: m => { this.portaN = m.n; this.on.mudou(); },
       sala: () => { const S = this.sala; if (!S) return; if (S.entrou >= 0) { S.abriu(); this.poe(S.rod ? 'dentro' : 'entrando'); } else { S.entra(); this.compartilha(); this.poe('entrando'); } this.on.mudou(); },
       gente: m => { if (this.sala) this.sala.chamada(m.L); }, msg: (x, de) => { if (this.sala && this.sala.entrou >= 0) this.sala.recebe(x, de); },
       fora: m => { if (m.m === 'ban') { this.solta(); this.store.ban = c.ban = m.tipo; this.save(); this.poe('banido'); this.on.banido(m.tipo); return; } const era = !!this.tor; this.solta(); if (m.m === 'cheia') return this.poe('cheia'); if (m.m === 'conta') return this.poe('conta'); this.recado = { outro: 'This account joined from another phone.', voto: 'The room voted you out for 5 minutes.', dono: 'The owner took you out for 5 minutes.', fora: `You can come back in ${min(m.seg || 60)}.`, torneio: 'This tournament was closed.' }[m.m] || 'You left the room.'; this.estado = 'fora'; this.poe('porta'); c.pede({ k: 'olha' }); this.on.expulso(this.recado, era); },
-      tor: m => { this.tor = m.T; if (this.sala) this.sala.tor = m.T; this.on.torneio(m.T); }, voto: m => this.on.voto(m), votoFim: m => this.on.votoFim(m), cfg: () => this.on.mudou(), painel: m => this.on.painel(m), mudou: () => this.on.painelMudou && this.on.painelMudou(), erro: m => { if (m.de === 'tor' && this.sala && this.sala.entrou < 0) { this.solta(); this.poe('porta'); } this.on.erro(m); }, criado: m => this.on.criado(m.cod), contatoOk: () => { c.pend = null; this.on.contatoOk(); },
+      tor: m => { this.tor = m.T; if (this.sala) this.sala.tor = m.T; this.on.torneio(m.T); }, voto: m => this.on.voto(m), votoFim: m => this.on.votoFim(m), cfg: m => { if (this.sala) this.sala.poeRegra(c.regra); this.on.regra && this.on.regra(m.antes, c.regra); this.on.mudou(); }, senhaOk: () => this.on.senhaOk && this.on.senhaOk(), painel: m => this.on.painel(m), mudou: () => this.on.painelMudou && this.on.painelMudou(), erro: m => { if (m.de === 'tor' && this.sala && this.sala.entrou < 0) { this.solta(); this.poe('porta'); } this.on.erro(m); }, criado: m => this.on.criado(m.cod), contatoOk: () => { c.pend = null; this.on.contatoOk(); },
     } });
   }
   /** Larga a sala, mas continua com a conta aberta. */
   solta() { if (this.sala) this.sala.fora = true; this.sala = this.tor = this.quer = null; this.fio = null; }
-  montaSala(pedido, max) { this.solta(); this.recado = ''; const c = this.casa; this.quer = pedido; this.sala = this.novaSala({ publica: x => c.manda(x), ritmo: () => 0.1 }); this.sala.max = max; this.sala.eu.rtt = c.rtt; this.fio = { temVoz: true }; c.pede(pedido); }
+  montaSala(pedido, max) { this.solta(); this.recado = ''; const c = this.casa; this.quer = pedido; this.sala = this.novaSala({ publica: x => c.manda(x), ritmo: () => 0.1 }); this.sala.max = max; this.sala.regra = c.regra; this.sala.eu.rtt = c.rtt; this.fio = { temVoz: true }; c.pede(pedido); }
   /** joga: 1 ou 0 só interessa para o dono, que pode só assistir. */
   torneio(cod, joga) { if (!this.conta || !this.casa.aberta) return; if (this.sala && this.tor && this.tor.cod === cod) { this.quer = { k: 'torEntra', cod, joga }; return this.casa.pede(this.quer); } this.montaSala({ k: 'torEntra', cod, joga }, LOTACAO + 4); }
 

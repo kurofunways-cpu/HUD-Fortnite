@@ -53,6 +53,8 @@ export function rosto(q, vivo, dt) { const u = q.mat.userData; q.caraT += dt; co
 // ---------- boneco solto: 22 pontos ligados por varetas. Tudo em listas de números, sem criar objetos a cada passo
 const IX = [0, 2, 4, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21], [P0, S2, NK, SL, EL, WL, SR, ER, WR, HL, KL, AL, TL, HR, KR, AR, TR] = IX.map((_, i) => i), HD = 17, CF = 18, PF = 19, ML = 20, MR = 21, NP = 22;
 const RAIO = [0.12, 0.13, 0.08, 0.10, 0.06, 0.045, 0.10, 0.06, 0.045, 0.10, 0.075, 0.07, 0.035, 0.10, 0.075, 0.07, 0.035, 0.10, 0.02, 0.02, 0.03, 0.03], DOBRA = [[HL, KL, AL, 1, 0.5], [HR, KR, AR, 1, 0.5], [SL, EL, WL, -1, 0.35], [SR, ER, WR, -1, 0.35]], PESO = new Set([P0, S2, SL, SR, HD]), H = 1 / 200;
+// [para o lado do rosto (negativo), para a cabeça, altura], na ordem dos pontos do boneco
+const CAIDO = [[0, 0, 0.20], [-0.02, 0.30, 0.21], [-0.07, 0.50, 0.17], [0.06, 0.45, 0.30], [-0.17, 0.58, 0.20], [-0.40, 0.66, 0.06], [-0.14, 0.40, 0.08], [-0.38, 0.30, 0.05], [-0.60, 0.36, 0.04], [0.03, -0.06, 0.29], [-0.16, -0.44, 0.22], [0.06, -0.78, 0.09], [0.02, -0.92, 0.05], [-0.04, -0.03, 0.11], [-0.33, -0.33, 0.08], [-0.27, -0.74, 0.07], [-0.36, -0.86, 0.04], [-0.18, 0.62, 0.12], [-0.13, 0.33, 0.14], [-0.11, -0.01, 0.15], [-0.52, 0.62, 0.04], [-0.72, 0.42, 0.03]];
 const todos = L => L.flatMap((a, i) => L.slice(i + 1).map(b => [a, b]));
 class Boneco {
   constructor(q, dir, forca) {
@@ -66,15 +68,11 @@ class Boneco {
     P.forEach((x, i) => { const peso = i === CF || i === S2 ? 1.42 : i === NK || i === SL || i === SR ? 1.16 : i === P0 || i === PF ? 1.12 : i === HL || i === HR ? 1.0 : i === HD ? 0.62 : 0.60, r = x.clone().sub(c), v = dir.clone().multiplyScalar(V0 * peso).add(new V(0, up * (0.8 + 0.25 * R()), 0)).add(eixo.clone().cross(r)).add(tw.clone().cross(r)); x.toArray(this.X, i * 3); v.toArray(this.L, i * 3); });
   }
   passo(dt) {
-    this.t += dt; if (this.t < 0.045) return; this.resto += dt; const { X, L, A, ia, ib, mi, ma } = this, N = ia.length; let n = 0; // um instante parado na pancada, depois voa
+    this.t += dt; if (this.t < 0.045) return; this.resto += dt; const { X, L, A } = this; let n = 0; // um instante parado na pancada, depois voa
     while (this.resto >= H && n++ < 24) {
       this.resto -= H; A.set(X); for (let i = 0; i < NP * 3; i += 3) { L[i + 1] -= 19 * H; X[i] += L[i] * H; X[i + 1] += L[i + 1] * H; X[i + 2] += L[i + 2] * H; }
       for (let k = 0; k < 9; k++) {
-        for (let j = 0; j < N; j++) { const a = ia[j], b = ib[j], x = X[b] - X[a], y = X[b + 1] - X[a + 1], z = X[b + 2] - X[a + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6, u = l < mi[j] ? mi[j] : l > ma[j] ? ma[j] : l; if (u === l) continue; const f = (l - u) / l * 0.5; X[a] += x * f; X[a + 1] += y * f; X[a + 2] += z * f; X[b] -= x * f; X[b + 1] -= y * f; X[b + 2] -= z * f; }
-        for (const [a0, b0, c0, f, s] of DOBRA) { // joelho dobra para trás, cotovelo para a frente
-          const a = a0 * 3, b = b0 * 3, c = c0 * 3, g = (f > 0 ? PF : CF) * 3, h = (f > 0 ? P0 : NK) * 3; let x = X[g] - X[h], y = f > 0 ? X[g + 1] - X[h + 1] : 0, z = X[g + 2] - X[h + 2]; const l = f / (Math.sqrt(x * x + y * y + z * z) || 1e-6); x *= l; y *= l; z *= l;
-          const e = (X[b] - (X[a] + X[c]) / 2) * x + (X[b + 1] - (X[a + 1] + X[c + 1]) / 2) * y + (X[b + 2] - (X[a + 2] + X[c + 2]) / 2) * z; if (e < 0.012) { const p = (0.012 - e) * s; X[b] += x * p; X[b + 1] += y * p; X[b + 2] += z * p; const m = p * 0.5; X[a] -= x * m; X[a + 1] -= y * m; X[a + 2] -= z * m; X[c] -= x * m; X[c + 1] -= y * m; X[c + 2] -= z * m; } }
-        for (let i = 0; i < NP; i++) if (X[i * 3 + 1] < RAIO[i]) X[i * 3 + 1] = RAIO[i];
+        this.aperta();
       }
       for (let i = 0; i < NP; i++) {
         const o = i * 3, vy = L[o + 1], q = 1 - 0.35 * H; for (let j = 0; j < 3; j++) L[o + j] = (X[o + j] - A[o + j]) / H * q;
@@ -82,6 +80,20 @@ class Boneco {
         const r = Math.hypot(X[o], X[o + 2]); if (r > 21.6) { X[o] *= 21.6 / r; X[o + 2] *= 21.6 / r; }
       }
     }
+  }
+  /** Uma volta de contas: cada vareta volta ao seu tamanho, joelhos e cotovelos dobram para o lado certo e nada entra no chão. */
+  aperta() {
+    const { X, ia, ib, mi, ma } = this, N = ia.length;
+    for (let j = 0; j < N; j++) { const a = ia[j], b = ib[j], x = X[b] - X[a], y = X[b + 1] - X[a + 1], z = X[b + 2] - X[a + 2], l = Math.sqrt(x * x + y * y + z * z) || 1e-6, u = l < mi[j] ? mi[j] : l > ma[j] ? ma[j] : l; if (u === l) continue; const f = (l - u) / l * 0.5; X[a] += x * f; X[a + 1] += y * f; X[a + 2] += z * f; X[b] -= x * f; X[b + 1] -= y * f; X[b + 2] -= z * f; }
+    for (const [a0, b0, c0, f, s] of DOBRA) { // joelho dobra para trás, cotovelo para a frente
+      const a = a0 * 3, b = b0 * 3, c = c0 * 3, g = (f > 0 ? PF : CF) * 3, h = (f > 0 ? P0 : NK) * 3; let x = X[g] - X[h], y = f > 0 ? X[g + 1] - X[h + 1] : 0, z = X[g + 2] - X[h + 2]; const l = f / (Math.sqrt(x * x + y * y + z * z) || 1e-6); x *= l; y *= l; z *= l;
+      const e = (X[b] - (X[a] + X[c]) / 2) * x + (X[b + 1] - (X[a + 1] + X[c + 1]) / 2) * y + (X[b + 2] - (X[a + 2] + X[c + 2]) / 2) * z; if (e < 0.012) { const p = (0.012 - e) * s; X[b] += x * p; X[b + 1] += y * p; X[b + 2] += z * p; const m = p * 0.5; X[a] -= x * m; X[a + 1] -= y * m; X[a + 2] -= z * m; X[c] -= x * m; X[c + 1] -= y * m; X[c + 2] -= z * m; } }
+    for (let i = 0; i < NP; i++) if (X[i * 3 + 1] < RAIO[i]) X[i * 3 + 1] = RAIO[i];
+  }
+  /** A posição rara: caído de lado, meio de bruços, joelhos dobrados e um braço esticado. T: onde cada ponto vai, em volta da bacia. */
+  acomoda(dt) {
+    const { X, L } = this; if (!this.alvo) { const i = P0 * 3, h = HD * 3; let wx = X[h] - X[i], wz = X[h + 2] - X[i + 2]; const l = Math.hypot(wx, wz); if (l < 0.15) { wx = 0; wz = 1; } else { wx /= l; wz /= l; } this.ca = 0; const k = this.rest[HD].y / 1.62; this.alvo = CAIDO.map(([u, w, y]) => [X[i] + (wz * u + wx * w) * k, y * k, X[i + 2] + (-wx * u + wz * w) * k]).flat(); }
+    if ((this.ca += dt) > 1.6) return; const k = 1 - Math.exp(-dt * (this.ca < 0.12 ? 5 : 13)); for (let i = 0; i < NP * 3; i++) { X[i] += (this.alvo[i] - X[i]) * k; L[i] = 0; } for (let n = 0; n < 14; n++) this.aperta();
   }
   get rapidez() { return Math.hypot(this.L[0], this.L[2]); }
   /** Dos pontos para os ossos. */
@@ -103,7 +115,7 @@ export class Morte {
     { const n = 11, p = [0, 0, 0], ix = []; for (let i = 0; i < n; i++) { const a = i / n * 6.283 + 0.25 * Math.sin(i * 5.1), r = (i % 2 ? 0.55 : 1.05) + 0.4 * Math.sin(i * 2.7); p.push(Math.cos(a) * r, Math.sin(a) * r, Math.sin(a * 2) * 0.28); ix.push(0, i + 1, (i + 1) % n + 1); } const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(p, 3)); q.setIndex(ix); q.computeVertexNormals(); this.rm = new T.InstancedMesh(q, new T.MeshStandardMaterial({ roughness: 0.95, side: T.DoubleSide }), 72); this.rm.setColorAt(0, new T.Color('#fff')); }
     // manchas no chão: quatro desenhos numa imagem só, cada uma com a própria transparência
     const c = this.mancha = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#fff'; for (let m = 0; m < 4; m++) { x.save(); x.translate(128 + (m % 2) * 256, 128 + (m >> 1) * 256); x.beginPath(); const f = m * 2.3 + 0.7; for (let i = 0; i <= 40; i++) { const a = i / 40 * 6.2832, r = 44 + 13 * Math.sin(a * 3 + f) + 9 * Math.sin(a * 5 + f * 2) + 6 * Math.sin(a * 9 + f * 3); x.lineTo(Math.cos(a) * r, Math.sin(a) * r); } x.fill(); for (let i = 0; i < 26; i++) { const a = R() * 6.283, d = 52 + R() * 56, s = (1 - (d - 52) / 80) * 11 * (0.4 + R()); x.save(); x.rotate(a); x.beginPath(); x.ellipse(d, 0, s * (1.2 + R()), s * 0.7, 0, 0, 7); x.fill(); x.restore(); } x.restore(); }
-    const mt = new T.MeshBasicMaterial({ color: '#6b0c0a', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), tx = { value: new T.CanvasTexture(c) }; mt.onBeforeCompile = s => { s.uniforms.uM = tx; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aI; varying vec3 vI;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vI = vec3((uv + vec2(mod(aI.x, 2.), floor(aI.x / 2.))) * .5, aI.y);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uM; varying vec3 vI;').replace('#include <map_fragment>', 'diffuseColor.a *= texture2D(uM, vI.xy).a * vI.z;'); }; this.NM = 60; this.marcas = []; this.mi = 0;
+    const mt = new T.MeshBasicMaterial({ color: '#6b0c0a', transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }), tx = { value: new T.CanvasTexture(c) }; mt.onBeforeCompile = s => { s.uniforms.uM = tx; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aI; varying vec3 vI;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vI = vec3((uv + vec2(mod(aI.x, 2.), floor(aI.x / 2.))) * .5, aI.y);'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uM; varying vec3 vI;').replace('#include <map_fragment>', 'diffuseColor.a *= texture2D(uM, vI.xy).a * vI.z;'); }; this.NM = 260; this.marcas = []; this.mi = 0;
     const pg = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2); this.aI = new T.InstancedBufferAttribute(new Float32Array(this.NM * 2), 2); pg.setAttribute('aI', this.aI); this.mm = new T.InstancedMesh(pg, mt, this.NM); this.mm.renderOrder = 4;
     for (const m of [this.gm, this.rm, this.mm]) { m.frustumCulled = false; m.count = 0; g.add(m); }
     // névoa rápida na hora da batida
@@ -121,18 +133,18 @@ export class Morte {
     [[70, 90, 230], [1190, 610, 270], [1160, 70, 170], [250, 690, 200], [30, 470, 150], [830, 20, 120]].forEach(([a, b, s], i) => { const c = document.createElement('canvas'), y = c.getContext('2d'); c.width = c.height = 256; y.drawImage(this.mancha, (i % 2) * 256, (i >> 1) % 2 * 256, 256, 256, 0, 0, 256, 256); y.globalCompositeOperation = 'source-in'; const l = y.createLinearGradient(0, 40, 0, 220); l.addColorStop(0, '#8d0c0c'); l.addColorStop(1, '#4a0303'); y.fillStyle = l; y.fillRect(0, 0, 256, 256); x.save(); x.translate(a, b); x.rotate(i * 1.9); x.globalAlpha = 0.88; x.drawImage(c, -s / 2, -s / 2, s, s); x.restore(); }); const p = document.querySelector('#perigo'); p && p.after(t);
   }
   nada() { this.to = -1; this.ta = 0; this.te.style.opacity = 0; this.te.hidden = true; }
-  limpa() { for (const s of this.soltos.splice(0)) this.g.remove(s.o); this.gotas.length = this.ret.length = this.marcas.length = 0; this.gm.count = this.rm.count = this.mm.count = 0; this.mi = 0; for (const m of this.nv) { m.visible = false; m.t = 9; } this.bon.clear(); this.nada(); }
-  marca(x, z, s) { this.marcas[this.mi++ % this.NM] = { x, z, s, t: 0, r: R() * 6.28, d: this.mi % 4, y: 0.036 + (this.mi % 30) * 0.0004 }; }
+  limpa() { for (const s of this.soltos.splice(0)) this.g.remove(s.o); this.gotas.length = this.ret.length = this.marcas.length = 0; this.gm.count = this.rm.count = this.mm.count = 0; this.mi = 0; this.suja = false; for (const m of this.nv) { m.visible = false; m.t = 9; } this.bon.clear(); this.nada(); }
+  marca(x, z, s) { this.marcas[this.mi++ % this.NM] = { x, z, s, t: 0, r: R() * 6.28, d: this.mi % 4, y: 0.036 + (this.mi % 64) * 0.0004, novo: true }; this.suja = true; }
 
   /** e: o acerto; p: a pessoa nas regras; q: a pessoa desenhada; b: a bola; eu: foi comigo; vol: o quanto está perto. */
-  acerta(e, p, q, b, eu, vol) {
+  acerta(e, p, q, b, eu, vol, raro) {
     const dir = new V(b.dx, 0, b.dz); if (dir.lengthSq() < 0.1) dir.set(-Math.sin(p.yaw), 0, -Math.cos(p.yaw)); dir.normalize(); const fim = e.lives <= 0, f = fim ? 1.45 : 1, menos = [1, 1, 0.85, 0.7, 0.55, 0.45][this.pinta()] || 1; let i; do i = R() * NC | 0; while (i === this.ult); this.ult = i;
     const u = q.mat.userData; u.uCara.value.set(i % 3, i / 3 | 0); q.caraT = 0; q.caraJ = JAW[i] * (/barba/.test(q.look.wear) ? 0.35 : 1);
     const y = this.rasga(q, p, b, dir, fim ? 1 : 0.7, menos); if (eu) { this.ta = 1; this.te.hidden = false; }
     // gotas e névoa saem do ponto da batida
     const x0 = p.x - dir.x * 0.24, z0 = p.z - dir.z * 0.24, lado = new V(-dir.z, 0, dir.x), G = this.gotas; for (let n = Math.round(130 * f * menos); n-- && G.length < 260;) { const volta = R() < 0.3, a = (R() - 0.5) * 1.5, s = (volta ? 2.2 : 4.6) * (0.35 + R()) * (0.8 + f * 0.25); G.push({ p: new V(x0 + dir.x * 0.25 + (R() - 0.5) * 0.22, y + (R() - 0.4) * 0.35, z0 + dir.z * 0.25 + (R() - 0.5) * 0.22), v: dir.clone().multiplyScalar(Math.cos(a) * s * (volta ? -1 : 1)).addScaledVector(lado, Math.sin(a) * s).setY(1.0 + R() * 3.4 * f * 0.8), r: (0.0046 + R() ** 4 * 0.0135) * (0.9 + f * 0.15), t: 0 }); }
     let k = 0; for (const m of this.nv) { if (m.t < 0.4 || k >= 3 + f * 2) continue; k++; m.t = -R() * 0.03; m.position.set(x0 + (R() - 0.5) * 0.6, y + (R() - 0.4) * 0.65, z0 + (R() - 0.5) * 0.6); m.v = dir.clone().multiplyScalar(1.6 + R() * 2.4).add(new V((R() - 0.5) * 1.6, 0.5 + R(), (R() - 0.5) * 1.6)); m.s0 = (0.34 + R() * 0.32) * (0.8 + 0.25 * f); m.gi = R() * 6; }
-    if (vol > 0.03) this.snd.play.pancada(f, vol); if (fim) { q.vai = dir; this.bon.set(q, vol); }
+    if (vol > 0.03) this.snd.play.pancada(f, vol); if (fim) { q.raro = !!raro; q.assenta = false; q.vai = dir; this.bon.set(q, vol); }
   }
   /** O furo fica exatamente no ponto da batida, medido no corpo parado: assim acompanha qualquer pose. */
   rasga(q, p, b, dir, k, menos) {
@@ -148,10 +160,10 @@ export class Morte {
   }
   /** Um quadro do corpo de quem caiu (chamado por Person.update). Devolve false se não há pancada para mostrar: aí vale a queda antiga. */
   corpo(q, p, dt) {
-    if (q.vai) { const d = q.vai; q.vai = null; q.boneco = new Boneco(q, d, 1.3); q.rast = 0; this.larga(q, d, this.bon.get(q) || 0); } const B = q.boneco; if (!B) return false; const vol = this.bon.get(q) || 0; B.passo(dt); const X = B.X, po = this.E.poeira;
+    if (q.vai) { const d = q.vai; q.vai = null; q.boneco = new Boneco(q, d, 1.3); q.rast = 0; this.larga(q, d, this.bon.get(q) || 0); } const B = q.boneco; if (!B) return false; const vol = this.bon.get(q) || 0; if (q.raro && (q.assenta || B.bateu && (B.t > B.bateu + 0.45 || B.rapidez < 1.2) || B.t > 1.1)) { if (!q.assenta) { q.assenta = true; for (let k = 0; k < 2; k++) this.dust.burst(B.X[0], 0.1, B.X[2], this.E.poeira, 10, 3, 0.15, 0.6); } B.acomoda(dt); } else B.passo(dt); const X = B.X, po = this.E.poeira;
     if (B.caiu) { B.caiu = false; if (vol > 0.03) this.snd.play.queda(vol); for (let k = 0; k < 3; k++) this.dust.burst(X[0], 0.12, X[2], po, 9, 3.6, 0.3, 0.5); for (let k = 0; k < 6; k++) this.marca(X[0] + (R() - 0.5) * 0.9, X[2] + (R() - 0.5) * 0.9, 0.22 + R() * 0.4); }
     if (B.bateu) { const v = B.rapidez; q.rast += v * dt; if (v > 1 && q.rast > 0.24) { q.rast = 0; this.dust.burst(X[3], 0.08, X[5], po, 2, 1.6, 0.2, 0.3); this.marca(X[3] + (R() - 0.5) * 0.25, X[5] + (R() - 0.5) * 0.25, 0.16 + R() * 0.26); } }
-    B.veste(q, p.gone > 1.05 ? (p.gone - 1.05) ** 1.4 * 0.85 : 0); p.x = X[0]; p.z = X[2]; p.vx = p.vz = 0; return true; // a câmera e a cova acompanham onde ele parou
+    { const d = p.gone - (q.raro ? 6 : 1.05); B.veste(q, d > 0 ? d ** 1.4 * 0.85 : 0); } p.x = X[0]; p.z = X[2]; p.vx = p.vz = 0; return true; // a câmera e a cova acompanham onde ele parou
   }
   /** dt: tempo da partida (0 na pausa); real: tempo do relógio. */
   passo(dt, real, cam) {
@@ -165,7 +177,8 @@ export class Morte {
     }
     const G = this.gotas; if (G.length || this.gm.count) { let n = 0; for (const g of G) { g.t += dt; g.v.y -= 13 * dt; g.v.multiplyScalar(Math.exp(-0.9 * dt)); g.p.addScaledVector(g.v, dt); if (g.p.y < 0.04) { if (g.r > 0.0092 || R() < 0.12) this.marca(g.p.x, g.p.z, 0.06 + g.r * (19 + R() * 19)); continue; } if (g.t > 2.5) continue; const s = g.v.length(); O.position.copy(g.p); O.quaternion.setFromUnitVectors(z, v.copy(g.v).normalize()); O.scale.set(g.r * 0.85, g.r * 0.85, g.r * (1 + Math.min(1.5, s * 0.24))); O.updateMatrix(); this.gm.setMatrixAt(n, O.matrix); G[n++] = g; } G.length = this.gm.count = n; this.gm.instanceMatrix.needsUpdate = true; }
     const L = this.ret; if (L.length || this.rm.count) { let n = 0; for (const s of L) { s.t += dt; if (s.t > 5) continue; if (s.p.y > 0.045 || s.v.y > 0) { s.v.y -= 5.5 * dt; s.v.multiplyScalar(Math.exp(-3.1 * dt)); s.v.x += Math.sin(s.t * 6 + s.f) * 2.2 * dt; s.v.z += Math.cos(s.t * 5 + s.f) * 2.2 * dt; s.p.addScaledVector(s.v, dt); s.q.premultiply(O.quaternion.setFromAxisAngle(s.e, s.w * dt)); if (s.p.y <= 0.045) { s.p.y = 0.045; v.set(0, 0, 1).applyQuaternion(s.q); s.q.premultiply(O.quaternion.setFromUnitVectors(v.clone(), z.clone().set(0, v.y < 0 ? -1 : 1, 0))); } } O.position.copy(s.p); O.quaternion.copy(s.q); O.scale.setScalar(s.s * cl((5 - s.t) / 0.4, 0.01, 1)); O.updateMatrix(); this.rm.setMatrixAt(n, O.matrix); this.rm.setColorAt(n, s.cor); L[n++] = s; } L.length = this.rm.count = n; this.rm.instanceMatrix.needsUpdate = this.rm.instanceColor.needsUpdate = true; }
-    if (this.marcas.length) { let n = 0, viva = false; for (const m of this.marcas) { m.t += dt; if (m.t < 7) { viva = true; O.position.set(m.x, m.y, m.z); O.rotation.set(0, m.r, 0); O.scale.setScalar(m.s * (0.35 + 0.65 * Math.min(1, m.t / 0.09))); O.updateMatrix(); this.mm.setMatrixAt(n, O.matrix); this.aI.setXY(n++, m.d, cl((7 - m.t) / 1.5, 0, 1) * 0.92); } } this.mm.count = n; this.mm.instanceMatrix.needsUpdate = this.aI.needsUpdate = true; if (!viva) this.marcas.length = this.mi = 0; }
+    if (this.suja) { // as manchas ficam no chão até a rodada acabar: só as que acabaram de cair dão trabalho
+      let cai = false; for (let i = 0; i < this.marcas.length; i++) { const m = this.marcas[i]; if (!m.novo) continue; m.t += dt; if (m.t > 0.1) m.novo = false; else cai = true; O.position.set(m.x, m.y, m.z); O.rotation.set(0, m.r, 0); O.scale.setScalar(m.s * (0.35 + 0.65 * Math.min(1, m.t / 0.09))); O.updateMatrix(); this.mm.setMatrixAt(i, O.matrix); this.aI.setXY(i, m.d, 0.92); } this.suja = cai; this.mm.count = this.marcas.length; this.mm.instanceMatrix.needsUpdate = this.aI.needsUpdate = true; }
     for (const m of this.nv) { if (m.t > 1) continue; m.t += dt; const k = m.t / 0.30; m.visible = k > 0 && k < 1; if (!m.visible) { if (k >= 1) m.t = 9; continue; } m.position.addScaledVector(m.v, dt); m.v.multiplyScalar(Math.exp(-5 * dt)); m.quaternion.copy(cam.quaternion); m.rotateZ(m.gi); m.scale.setScalar(m.s0 * (0.5 + 1.5 * Math.sqrt(k))); m.material.uniforms.k.value = k; }
   }
 }

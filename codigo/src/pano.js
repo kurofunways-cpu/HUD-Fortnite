@@ -17,12 +17,12 @@ export class Pano {
   /** Pregas: o pano é mais largo que o corpo e sobra em ondas. */
   dobra(u, f) { return this.prega * Math.cos(u * 11.5) * Math.min(1, f * 1.6 + 0.12); }
   /** Volta ao caimento parado (começo de partida, mudança brusca de lugar). */
-  arruma() { const m = this.osso.matrixWorld, { nx, ny, p } = this; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx * 2 - 1, f = j / ny, t = this.topo(u), k = (j * (nx + 1) + i) * 3; A.set(t[0] + (u * this.meia(f) - u * this.meia(0)), t[1], t[2] + this.fora * f * 0.10 + this.dobra(u, f)).applyMatrix4(m); p[k] = A.x; p[k + 1] = A.y - f * this.comp; p[k + 2] = A.z; } this.o.set(p); this.novo = false; }
+  arruma() { const m = this.osso.matrixWorld, { nx, ny, p } = this; for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const u = i / nx * 2 - 1, f = j / ny, t = this.topo(u), k = (j * (nx + 1) + i) * 3; A.set(t[0] + (u * this.meia(f) - u * this.meia(0)), t[1], t[2] + this.fora * f * 0.10 + this.dobra(u, f)).applyMatrix4(m); p[k] = A.x; p[k + 1] = A.y - f * this.comp; p[k + 2] = A.z; } if (this.at) { const nc = this.nc, m = this.at[8]; this.nc = 0; this.at[8] = -0.17; this.empurra(-99); this.at[8] = m; this.nc = nc; } this.o.set(p); this.novo = false; } // começa atrás do corpo, mesmo que ele esteja curvado
   /** O pano vai junto com uma parte do movimento do corpo: num arranque ele balança, mas não fica para trás nem atravessa quem veste. */
   leva(dx, dy, dz, giro, cx, cz) { if (this.novo) return; const { p, o, n } = this, s = Math.sin(giro), c = Math.cos(giro) - 1; for (let k = 0; k < n * 3; k += 3) { const x = p[k] - cx, z = p[k + 2] - cz, mx = dx + x * c + z * s, mz = dz + z * c - x * s; p[k] += mx; p[k + 1] += dy; p[k + 2] += mz; o[k] += mx; o[k + 1] += dy; o[k + 2] += mz; } this.ax += dx; this.ay += dy; this.az += dz; }
   /** O corpo empurra o pano para fora. No tronco, sempre para o lado em que o pano mora (costas ou frente), nunca atravessando. */
   empurra(piso) {
-    const { p, o, n, nc, lx, ly, lz } = this, w3 = (this.nx + 1) * 3;
+    const { p, o, n, nc, lx, ly, lz, at } = this, w3 = (this.nx + 1) * 3;
     for (let k = w3; k < n * 3; k += 3) {
       let X = p[k], Y = p[k + 1], Z = p[k + 2];
       for (let c = 0; c < nc; c += NC) {
@@ -30,6 +30,8 @@ export class Pano {
         const ux = C[c + 3], uy = C[c + 4], uz = C[c + 5], x = X - C[c], y = Y - C[c + 1], z = Z - C[c + 2]; let a = (x * ux + y * uy + z * uz) * C[c + 6]; const fora = a < -0.25 || a > 1.25; a = a < 0 ? 0 : a > 1 ? 1 : a; let dx = x - ux * a, dy = y - uy * a, dz = z - uz * a; const r = C[c + 7] + C[c + 8] * a;
         if (C[c + 9] && !fora) { const e = dx * lx + dy * ly + dz * lz; if (e < 0 && dx * dx + dy * dy + dz * dz - e * e < r * r) { const g = -e * 1.04 + 0.002; X += lx * g; Y += ly * g; Z += lz * g; dx += lx * g; dy += ly * g; dz += lz * g; } } // passou para o outro lado do tronco: volta
         const d2 = dx * dx + dy * dy + dz * dz; if (d2 < r * r) { const d = Math.sqrt(d2) || 1e-5, s3 = (r - d) / d; X += dx * s3; Y += dy * s3; Z += dz * s3; } }
+      if (at) { // o que mora nas costas nunca passa para a frente: nem curvado, nem com o vento
+        const y = Y > at[4] ? (Y - at[4]) / Math.max(0.05, at[1] - at[4]) : 0, q = y > 1 ? 1 : y, d = (X - at[3] - (at[0] - at[3]) * q) * at[6] + (Z - at[5] - (at[2] - at[5]) * q) * at[7] - at[8]; if (d > 0) { X -= at[6] * d; Z -= at[7] * d; } }
       p[k] = X; p[k + 1] = Y; p[k + 2] = Z;
       if (p[k + 1] < piso) { p[k + 1] = piso; o[k] += (p[k] - o[k]) * 0.4; o[k + 2] += (p[k + 2] - o[k + 2]) * 0.4; }
     }
