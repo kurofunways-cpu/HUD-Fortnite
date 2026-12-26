@@ -1,19 +1,22 @@
 {
-  "codigo": 8,
-  "versao": "7.0",
+  "codigo": 9,
+  "versao": "8.0",
   "apk": "Na-Tampa.apk",
-  "sha256": "ad6f38b54aade557e447cdf352ad784971d50cc5c58ac2d4d52ac8ecb0ce11a4",
-  "novidades": "Rise from your own grave, a fully open map to climb and swim, and real 3D woods.",
+  "sha256": "180e922ec325444b8cdc944dbdd4aad69ca1f11e7caa7158d7322ea6b4da3cde",
+  "novidades": "The hunt after you fall, real water, the end of the world, portraits in the sky and dueling souls.",
   "notas": {
     "add": [
-      "Out of the round? The ground opens outside the arena and you claw your way out of your own grave.",
-      "The whole map is open: climb any rock or wall, walk up the hills, swim in the lagoon.",
-      "Trees, bushes, ferns, flowers and grass around you are real 3D while you explore.",
-      "No internet needed: after a loss in Practice or Arena, pick \"Rise and explore\"."
+      "Fallen? Choose: a hand comes down from the sky and brings you back to life, or you rise as a zombie.",
+      "The hunt: zombies chase the living, and two hits turn them. The living can shove zombies away. Touch players get longer reach, auto aim and a danger arrow.",
+      "Real water in the Jungle: waves, wakes, floating logs, and a big splash when you dive from high up.",
+      "Climb over the wall at the end of the world. There are three different ways it sends you back.",
+      "A cannon and a portrait in the sky when someone falls.",
+      "Two players blocking too fast for their arms? Their souls step out and settle it.",
+      "Rocks, soil and bark show real detail up close."
     ],
     "fix": [
-      "No more invisible wall in the woods.",
-      "The match sounds farther away when you walk away from the arena."
+      "No more rocks floating in the air or trees growing inside rocks.",
+      "Climbing never leaves you stuck near the top."
     ]
   },
   "online": {
