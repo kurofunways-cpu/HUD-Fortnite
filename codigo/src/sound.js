@@ -1,6 +1,7 @@
 // Todos os sons são feitos na hora, sem arquivos: escudo, espada, tiro, bola, o som de cada lugar e a música.
 import { parry, salaDePedra, PARRY } from './parry.js';
-let ctx, master, music, fx, noise, agua, eco, voz, baixa, medidor, onda, topo = -90, vozVol = 1, tema = 'selva'; const batidas = {}, gravados = new Map();
+import { VOZ, PEDACOS } from './muda.js';
+let ctx, master, music, fx, noise, agua, eco, voz, baixa, medidor, onda, topo = -90, vozVol = 1, tema = 'selva'; const batidas = {}, gravados = new Map(); let fala = null;
 export const estilo = id => { tema = id; };
 const S = { sound: true, music: true };
 
@@ -15,7 +16,7 @@ export function unlock() {
     // as rebatidas são calculadas uma vez só: três versões de cada, para não soar igual toda hora
     eco = ctx.createConvolver(); { const [a, b] = salaDePedra(ctx.sampleRate), q = ctx.createBuffer(2, a.length, ctx.sampleRate); q.copyToChannel(a, 0); q.copyToChannel(b, 1); eco.normalize = true; eco.buffer = q; const g = ctx.createGain(); g.gain.value = 0.34; eco.connect(g); g.connect(fx); }
     const L = []; for (const t of ['escudo', 'espada', 'fogo']) for (let i = 0; i < 3; i++) L.push([t, i]); const faz = () => { const q = L.shift(); if (!q || !ctx) return; const [a, b] = parry(q[0], ctx.sampleRate, q[1] + 1, tema === 'ruinas' ? 0.891 : 1), u = ctx.createBuffer(2, a.length, ctx.sampleRate); u.copyToChannel(a, 0); u.copyToChannel(b, 1); (batidas[q[0]] = batidas[q[0]] || [])[q[1]] = u; if (q[1] || L.length > 6) setTimeout(faz, 25); else setTimeout(faz, 60); }; faz(); faz(); faz();
-    levels();
+    levels(); setTimeout(() => { try { const b = atob(VOZ), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const p = ctx.decodeAudioData(u.buffer, q => { fala = q; }, () => {}); if (p && p.catch) p.catch(() => {}); } catch { /* sem a voz, o resto continua */ } }, 900); // a voz do "muda muda" (src/muda.js)
   }
   if (ctx.state === 'suspended' && !document.hidden) ctx.resume();
 }
@@ -147,6 +148,10 @@ export const play = {
   canhao(vol = 1) {
     if (!ready() || vol < 0.03) return; const t = ctx.currentTime; tone(92, t, 1.1, 1.25 * vol, { to: 24 }); tone(180, t, 0.16, 0.6 * vol, { to: 50, type: 'triangle' }); hiss(t, 0.10, 0.9 * vol, 900, { to: 200, q: 0.4 }); hiss(t + 0.02, 1.5, 0.55 * vol, 260, { to: 60, q: 0.5, type: 'lowpass' }); for (const [q, v] of [[0.42, 0.30], [0.86, 0.17], [1.4, 0.09]]) { tone(74, t + q, 0.8, v * vol, { to: 30 }); hiss(t + q, 0.8, v * 0.7 * vol, 240, { to: 90, q: 0.6 }); }
     [[0.75, 146.8, 0.55], [1.30, 174.6, 0.45], [1.75, 164.8, 0.45], [2.20, 110, 1.5]].forEach(([q, f, d]) => { for (const [m, v] of [[1, 0.105], [2, 0.055], [3, 0.030], [4, 0.012]]) for (const e of [0.997, 1.003]) tone(f * m * e, t + q, d * 1.25, v * vol, { attack: 0.07 }); });
+  },
+  /** "Muda!": n de 0 a 5 é uma palavra da rajada, 6 é o grito do fim. vel abaixo de 1: uma voz mais grossa. */
+  muda(n, vol = 1, vel = 1) {
+    if (!ready() || !fala || vol < 0.03) return; const [a, d] = PEDACOS[n], t = ctx.currentTime, s = ctx.createBufferSource(), g = ctx.createGain(), e = ctx.createGain(); s.buffer = fala; s.playbackRate.value = vel * (n < 6 ? 0.985 + Math.random() * 0.03 : 1); g.gain.value = 0.54 * vol; e.gain.value = n < 6 ? 0.16 : 0.5; s.connect(g); g.connect(fx); g.connect(e); e.connect(eco); s.start(t, a, d);
   },
   /** O duelo de almas: sair do corpo, socos muito rápidos, voltar. */
   alma(k, vol = 1) {

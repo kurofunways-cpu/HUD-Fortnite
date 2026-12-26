@@ -15,7 +15,7 @@ import { Golpes } from './efeitos.js';
 import { Morte } from './morte.js';
 import { roupeiro } from './roupeiro.js';
 import { sons } from './sons.js';
-import { traduz, faltam, LINGUAS } from './idioma.js';
+import { aprende, traduz, faltam, LINGUAS } from './idioma.js';
 import { Input, vibrate } from './input.js';
 import { Layout, PECAS } from './tela.js';
 import { Voz } from './voz.js';
@@ -27,7 +27,7 @@ const $ = s => document.querySelector(s), N = window.Nativo, clamp = (v, a, b) =
 const VERSAO = N && N.versao ? N.versao() : 'web';
 
 // ---------- o que fica guardado no aparelho
-const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, fps: false, assist: true, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0, skin: 0, idioma: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
+const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, fps: false, assist: true, jojo: 2, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0, skin: 0, idioma: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
 // quem vem das versões antigas continua com o que tinha escolhido e liberado
 if (store.lid) { store.arma.escudo = Math.max(0, ['panela', 'calota', 'pandeiro', 'bueiro', 'vinil'].indexOf(store.lid)); store.q = 0; store.learned = 0; delete store.lid; }
 if (store.shield) { store.arma.escudo = Math.max(0, ['madeira', 'bronze', 'pedra', 'jade', 'ouro'].indexOf(store.shield)); delete store.shield; }
@@ -188,7 +188,7 @@ const OPT = {
   music: { text: LIGA, flip: 1 }, sound: { text: LIGA, flip: 1 }, vibra: { text: v => ({ tudo: 'Phone and controller', celular: 'Phone only', controle: 'Controller only', nada: 'Off' })[v], move: d => { const k = ['nada', 'controle', 'celular', 'tudo']; store.vibra = k[clamp(k.indexOf(store.vibra) + d, 0, 3)]; } }, cps: { text: v => v ? 'Show' : 'Hide', flip: 1 }, fps: { text: v => v ? 'Show' : 'Hide', flip: 1 }, mostraPlacar: { text: YES, flip: 1 }, botsOn: { text: YES, flip: 1 }, toca: { text: LIGA, flip: 1 }, ouve: { text: YES, flip: 1 }, micJa: { text: YES, flip: 1 }, vozvol: { text: v => v, move: d => { store.vozvol = clamp(store.vozvol + d, 1, 5); } },
   btam: { text: () => cem(store.tela.s), move: d => { store.tela.s = clamp(Math.round((store.tela.s + d * 0.1) * 10) / 10, 0.6, 1.3); } }, btra: { text: () => cem(1 - store.tela.o), move: d => { store.tela.o = clamp(Math.round((store.tela.o - d * 0.1) * 10) / 10, 0.1, 1); } },
   ltam: { text: () => cem(tela.peca(tela.sel).s || 1), move: d => tela.tamanho(d) }, ltra: { text: () => { const o = tela.peca(tela.sel).o; return cem(1 - (o === undefined ? 1 : o)); }, move: d => tela.transp(d) },
-  meuSom: { text: v => v ? 'Mine' : 'Game sound', flip: 1 }, somTodos: { text: YES, flip: 1 }, assist: { text: YES, flip: 1 },
+  meuSom: { text: v => v ? 'Mine' : 'Game sound', flip: 1 }, somTodos: { text: YES, flip: 1 }, assist: { text: YES, flip: 1 }, jojo: { text: v => ['Off', 'No voice', 'On'][v], move: d => { store.jojo = clamp(store.jojo + d, 0, 2); } },
   sens: { text: v => v, move: d => { store.sens = clamp(store.sens + d, 1, 5); } },
   idioma: { text: v => v === 'auto' ? 'Same as phone' : LINGUAS[v], move: d => { const k = ['auto', ...Object.keys(LINGUAS)]; store.idioma = k[(k.indexOf(store.idioma) + d + k.length) % k.length]; traduz(store.idioma); } },
   gfx: { text: v => ({ auto: 'Automatic', baixo: 'Light', alto: 'Beautiful' })[v], move: d => { const k = ['baixo', 'auto', 'alto']; store.gfx = k[clamp(k.indexOf(store.gfx) + d, 0, 2)]; store.q = 0; fit(); } },
@@ -228,14 +228,14 @@ window.retomar = () => { last = 0; if (saiu && !document.hidden) { const f = Dat
 window.voltar = () => { if (panel === 'banido') return false; if (state === 'jogo' && !panel) { pause(); return true; } if (panel === 'sala' && salaDe) { show('pausa'); return true; } if (BACK[panel]) { GO[BACK[panel]](); return true; } return false; };
 // botão de atualizar: sempre à vista no menu
 let viuNova = false, publicada = null;
-function telaNova(v, texto, de) { $('#ntitulo').textContent = 'Update available'; $('#ntexto').textContent = (de === 'online' ? `You need version ${v} to play online. Everything else keeps working without updating.` : `Version ${v} is ready to download.`) + (texto ? `\n\n${texto}` : ''); show('novidade'); }
+function telaNova(v, L, de) { $('#ntitulo').textContent = 'Update available'; $('#ntexto').textContent = de === 'online' ? `You need version ${v} to play online. Everything else keeps working without updating.` : `Version ${v} is ready to download.`; const u = $('#nlista'); u.innerHTML = ''; for (const x of L) { const li = document.createElement('li'); li.textContent = x; u.append(li); } u.scrollTop = 0; show('novidade'); }
 /** Avisos do Android. nova: texto de versao.json; conferida: resposta para o online; baixando, fim: andamento. */
 function aviso(kind, text) {
   if (kind === 'conferida') { if (on.espera) on.espera(text); return; }
-  if (kind === 'nova' && text[0] === '{') { try { publicada = JSON.parse(text); } catch { return; } text = 'Update to ' + publicada.versao; if (!viuNova && state === 'menu' && panel === 'menu') { viuNova = true; telaNova(publicada.versao, resumo(publicada), 'menu'); } }
+  if (kind === 'nova' && text[0] === '{') { try { publicada = JSON.parse(text); } catch { return; } aprende(publicada.textos); text = 'Update to ' + publicada.versao; if (!viuNova && state === 'menu' && panel === 'menu') { viuNova = true; telaNova(publicada.versao, resumo(publicada), 'menu'); } }
   const b = $('#batualizar'), v = VERSAO === 'web' ? '' : 'Version ' + VERSAO; updating = kind === 'baixando'; if (kind === 'nova') newText = text; b.classList.toggle('nova', kind === 'nova'); b.classList.toggle('gira', updating); b.querySelector('span').textContent = kind === 'nova' ? text : 'Update'; $('#nversao').textContent = kind === 'nova' || kind === 'parado' ? v : text;
 }
-const resumo = p => { const n = p.notas || {}, L = [...(n.add || []), ...(n.fix || [])].slice(0, 4); return L.length ? L.map(x => '• ' + x).join('\n') : p.novidades || ''; };
+const resumo = p => { const n = p.notas || {}, L = [...(n.add || []), ...(n.fix || [])].slice(0, 12).map(x => String(x).slice(0, 220)); return L.length ? L : p.novidades ? [String(p.novidades).slice(0, 400)] : []; };
 function novas() { store.visto = VERSAO; save(); $('#bnovasat').hidden = !publicada; mostra($('#notas'), VERSAO, publicada, !!store.srv); }
 window.novidade = aviso;
 $('#batualizar').onclick = () => { snd.unlock(); snd.play.toque(); if (updating) return; if (N && N.atualizar) N.atualizar(); else $('#nversao').textContent = 'Works in the installed app.'; };
@@ -346,7 +346,7 @@ const on = new Online(store, save, {
   comeca: opt => { const de = salaDe, p = panel && panel !== 'online' && (panel !== 'sala' || de) && (panel !== 'torneio' || de) ? panel : ''; if (p !== 'layout') playGame(opt); else { lastOpt = opt; state = 'jogo'; start(opt); hud(true); $('#jogo').hidden = false; } if (p && p !== 'layout') { salaDe = de; show(p); } som.todos(); aparencia(); return sim; },
   fim: r => { resultado = r; if (r.nova) say(on.sala && on.sala.esperando ? 'Waiting for players' : 'New round!'); else if (r.venci) { say('You won!'); snd.play.venceu(); buzz(400, 255); } else say(r.nome ? r.nome + ' won!' : 'Round over'); setTimeout(() => { if (on.dentro && on.sala && on.sala.fase === 'intervalo' && !panel) show(on.tor ? 'torneio' : 'sala'); }, r.nova ? 700 : 2300); },
   torneio: t => cl.torneio(t), voto: v => cl.votou(v), votoFim: v => cl.votoFim(v), painel: p => cl.painel(p), painelMudou: () => cl.painelMudou(), erro: e => cl.erro(e), banido: t => { if (state === 'jogo' && on.estado === 'banido') toMenu(); cl.banido(t); if (t !== 'total' && panel !== 'online') show('online'); }, criado: c => cl.criado(c), contatoOk: () => cl.contatoOk(), senhaOk: () => cl.senhaOk(), regra: (a, b) => { if (!on.sala || on.tor) return; if (!on.sala.souDono) { const eu = on.sala.eu.id; if (a.vidas !== b.vidas || a.volta !== b.volta || a.ritmo !== b.ritmo) recado('The owner changed the rules. ' + (po.texto(b) || 'Everything is back to normal.'), 5); else if (b.v[eu] && a.v[eu] !== b.v[eu]) recado(`The owner gave you ${b.v[eu]} lives.`, 4); } telaRegra(); }, entrou: () => cl.entrou(), expulso: t => { toMenu(); show('online'); recado(t, 7); },
-  aviso: t => say(t), velha: v => { publicada = v; if (panel === 'online') telaNova(v.versao, resumo(v), 'online'); }, som: (id, d) => som.chegou(id, d), bloqueou: q => som.bloqueou(q), voz: (id, k, d) => voz.recebe(id, k, d), foi: q => { som.foi(q.id); voz.esquece(q.id); passeio.sai(q.id); }, passeio: () => passeio.eu && state === 'jogo' ? passeio.corpo() : null, passeioBots: () => state === 'jogo' ? dep.bots() : null, anda: (id, a) => { const k = elenco ? elenco.findIndex(L => L.net === id && !L.fora) : -1; if (k > 0 && sim.people[k].alive) return; passeio.recebe(id, a); },
+  aviso: t => say(t), velha: v => { publicada = v; aprende(v.textos); if (panel === 'online') telaNova(v.versao, resumo(v), 'online'); }, som: (id, d) => som.chegou(id, d), bloqueou: q => som.bloqueou(q), voz: (id, k, d) => voz.recebe(id, k, d), foi: q => { som.foi(q.id); voz.esquece(q.id); passeio.sai(q.id); }, passeio: () => passeio.eu && state === 'jogo' ? passeio.corpo() : null, passeioBots: () => state === 'jogo' ? dep.bots() : null, anda: (id, a) => { const k = elenco ? elenco.findIndex(L => L.net === id && !L.fora) : -1; if (k > 0 && sim.people[k].alive) return; passeio.recebe(id, a); },
 });
 const som = sons({ $, on, store, save, snd, recado: (t, s) => recado(t, s), agora: () => performance.now() / 1000, aberta: () => panel === 'pausa', foco: () => focus, marca: b => setFocus(b) });
 let resultado = null, contagem = -1, caiuAntes = false;
@@ -421,6 +421,15 @@ function cenaCova(dt) {
   const x = w.x + dx * d * k, z = w.z + dz * d * k; cam.position.set(x + (Math.random() - 0.5) * s, Math.max(S.terreno.altura(x, z) + 0.16, w.y + ly + (h - ly) * k + sobe) + (Math.random() - 0.5) * s, z + (Math.random() - 0.5) * s); cam.lookAt(ax, ay, az); cam.rotateZ(tomba + Math.sin(clock * 27) * shake * 0.03); view3.rec = d * k;
 }
 /** Tela preta e bordas escuras: na morte, durante a cova e na volta. */
+// ---------- "muda muda": quem aperta rápido sem parar grita no ritmo dos golpes. No duelo de almas são duas vozes; fora dele, só a de quem está mais perto de você.
+const FALA = { quem: -1, t: 0, n: 0, dura: 0, t2: 0 };
+function grita(dt, vale) {
+  const f = FALA, D = dep.duelo.ativo; if (!vale || store.jojo < 2) { f.quem = -1; f.dura = 0; return; } const palavra = k => [0, 3, 1, 4, 2, 5][k % 6];
+  if (D) { f.quem = -1; f.dura = 0; if (D.fim || D.t < 0.35) return; const v = longeDoJogo(); f.t -= dt; f.t2 -= dt; if (f.t <= 0) { f.t = 0.195; snd.play.muda(palavra(f.n++), v); } if (f.t2 <= 0) { f.t2 = 0.232; snd.play.muda(palavra(f.n + 2), v * 0.8, 0.84); } return; }
+  const alto = i => { const q = people[i], p = sim.people[i]; if (!q || !p || !p.alive || !((q.fu || 0) > (f.quem === i ? 0.35 : 0.55))) return 0; const m = sim.people[foco()]; return longeDoJogo() * (i === foco() ? 1 : 0.75 * clamp(1.25 - Math.hypot(p.x - m.x, p.z - m.z) / 16, 0, 1)); };
+  let q = -1, v = 0; for (let i = 0; i < sim.people.length; i++) { const a = alto(i) + (i === f.quem ? 0.05 : 0); if (a > v + 1e-6 && a > 0.06) { v = a; q = i; } }
+  if (q < 0) { if (f.quem >= 0 && f.dura > 2.2 && sim.people[f.quem] && sim.people[f.quem].alive) snd.play.muda(6, f.vol * 0.8, f.quem ? 0.92 : 1); f.quem = -1; f.dura = 0; return; } if (q !== f.quem) { f.quem = q; f.dura = 0; f.t = 0; } f.vol = Math.min(1, v); f.dura += dt; f.t -= dt; if (f.t <= 0) { f.t = Math.max(0, f.t + 0.195); snd.play.muda(palavra(f.n++), f.vol, q ? 0.92 : 1); }
+}
 function trevas(dt) {
   const V = state === 'jogo' && online() ? dep.veu() : null; $('#breu').style.background = V && V[1] > V[0] ? '#fff6e2' : ''; if (V) { let b = Math.max(V[0], V[1]), v = V[2]; if (volta > 0) volta -= dt; b = Math.round(b * 50) / 50; v = Math.round(v * 50) / 50; if (shown.breu !== b) { shown.breu = b; const e = $('#breu'); e.style.opacity = b; e.hidden = !b; } if (shown.trevas !== v) { shown.trevas = v; const e = $('#trevas'); e.style.opacity = v; e.hidden = !v; } return; }
   const p = sim.people[0]; let b = 0, v = 0; if (state === 'jogo' && renasci > 0) { renasci -= dt; b = v = clamp(renasci / 0.4, 0, 1); } if (state === 'jogo' && online() && !p.alive) { if (p.retorno) b = v = clamp((p.gone - 2.35) / 0.3, 0, 1); else if (!passeio.eu) b = v = p.fora ? 1 : clamp((p.gone - 1.25) / 0.4, 0, 1); else if (nascendo()) { b = breu(passeio.eu.nasce); v = 1; } else if (volta > 0) { volta -= dt; b = clamp(volta / 0.45, 0, 1); v = b; } } b = Math.round(b * 50) / 50; v = Math.round(v * 50) / 50;
@@ -499,7 +508,7 @@ function nav(pad, dt) {
   if (h.up || k.ArrowUp) dy = -1; else if (h.down || k.ArrowDown) dy = 1; else if (h.left || k.ArrowLeft) dx = -1; else if (h.right || k.ArrowRight || k.Tab) dx = 1;
   else if (Math.hypot(pad.lx, pad.ly) > 0.6) { if (performance.now() > stickNav) { Math.abs(pad.lx) > Math.abs(pad.ly) ? dx = Math.sign(pad.lx) : dy = Math.sign(pad.ly); stickNav = performance.now() + 230; } } else stickNav = 0;
   if (k.ArrowUp || k.ArrowDown || k.Tab || k.ArrowLeft || k.ArrowRight) keyNav = true;
-  if (h.select && on.dentro) micro(); if (dx || dy) { snd.unlock(); if (panel === 'novas' && dy) $('#notas').scrollTop += dy * innerHeight * 0.3; else moveFocus(dx, dy); }
+  if (h.select && on.dentro) micro(); if (dx || dy) { snd.unlock(); if (panel === 'novas' && dy) $('#notas').scrollTop += dy * innerHeight * 0.3; else if (panel === 'novidade' && dy) $('#nlista').scrollTop += dy * innerHeight * 0.3; else moveFocus(dx, dy); }
   if (h.a || (k.Enter && keyNav)) { snd.unlock(); if (focus && focus.isConnected) { focus.tagName === 'INPUT' ? focus.focus() : focus.click(); } else setFocus(first(panel)); } else if (h.b || k.Escape) window.voltar(); else if (h.start && panel === 'pausa') GO.continuar();
   input.keyHit = {};
 }
@@ -539,7 +548,7 @@ function tick(dt, draw = true) {
   });
   for (const [id, q] of extras) { const p = passeio.de(id); if (!p) continue; const L = luz(p.x, p.z), lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, dt, clock, ''); q.setShade(q.shade); q.detalhe(lg); q.fisica(p, dt, clock, lg); q.sombra.position.set(p.x, p.modo > 2 ? -50 : p.piso + 0.07, p.z); }
   { const e = E.exposicao * (game && passeando() ? E.fora || 1 : 1); gl.toneMappingExposure += (e - gl.toneMappingExposure) * (1 - Math.exp(-dt * 2.5)); }
-  velorio(vis); dep.almas(dt, game && !sim.over); disparos(game); if (panel === 'visual' && !game) people[1].root.visible = false; morte.passo(game ? sdt : 0, dt, cam);
+  velorio(vis); dep.almas(dt, game && !sim.over); grita(dt, game && !sim.over); disparos(game); if (panel === 'visual' && !game) people[1].root.visible = false; morte.passo(game ? sdt : 0, dt, cam);
   if (game) { follow(dt, cmd); clear(); cam.updateMatrixWorld(); etiqueta(dt); } else menuCam(dt); trevas(dt); explora(dt); hemi.intensity = E.luzCeu[2] * (naVitrine() ? 1.7 : 1);
   { const p = game ? visto() : sim.people[0]; sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(SOL, 34); } clima(game);
   if (panel === 'pausa') po.tela(); if (panel === 'sala') salaTempo(); if (panel === 'torneio' && on.tor && on.sala && on.sala.pronto) { const f = Math.ceil(on.sala.falta), t = on.sala.fase === 'jogo' ? 0 : f; if (t !== contagemT) { contagemT = t; const D = on.sala.duelo; if (t > 0 && D) $('#ttexto').textContent = `Next: ${on.sala.nomeDe(D.a)} vs ${on.sala.nomeDe(D.b)}, in ${t}`; } } const d = danger(clock); if (game && !sim.over) ball.update(sim.ball, d.hot, sdt || 1e-5, cam, clock); else ball.show(false);

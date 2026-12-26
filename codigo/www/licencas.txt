@@ -292,3 +292,6 @@ https://datatracker.ietf.org/ipr/1526/
 
 === Poly Haven ===
 The close-up detail of rocks, soil and bark comes from Poly Haven photo scans (polyhaven.com), released to the public domain under CC0 1.0.
+
+=== Kokoro ===
+The shouting voice was made from the Kokoro-82M speech model (hexgrad), Apache License 2.0, and then reworked. https://github.com/hexgrad/kokoro
