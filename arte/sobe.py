@@ -20,7 +20,7 @@ Z = [zipfile.ZipFile(f) for f in sorted(glob.glob(B + "/arte*.zip"))]; onde = {n
 TIPO = {"png": ("Image", "image/png"), "jpg": ("Image", "image/jpeg"), "glb": ("Model", "model/gltf-binary")}
 def le(n):
     with TR: return onde[n].read(n)
-def sobe(n):
+def sobe(n, vez=0):
     if n in ids: return
     t, mime = TIPO[n.split(".")[-1]]; L = "----nt" + uuid.uuid4().hex
     ped = json.dumps({"assetType": t, "displayName": "Na Tampa " + n.split(".")[0].replace("_", " "), "description": "Game art", "creationContext": {"creator": {"userId": str(dono)}}})
@@ -32,7 +32,9 @@ def sobe(n):
             time.sleep(PAUSA); o = pede("GET", "/assets/v1/" + o["path"].lstrip("/"))
         if not o.get("done") or o.get("error"): raise RuntimeError(json.dumps(o)[:300])
         with TR: ids[n] = int(o["response"]["assetId"]); print("SUBIU", n, ids[n], (o["response"].get("moderationResult") or {}).get("moderationState"), flush=True)
-    except Exception as e: print("FALHOU", n, str(e)[:300], flush=True)
+    except Exception as e:
+        if vez < 4: time.sleep(PAUSA * 4 * (vez + 1)); return sobe(n, vez + 1)  # o Roblox às vezes recusa à toa
+        print("FALHOU", n, str(e)[:300], flush=True)
 nomes = sorted(onde, key=lambda n: (not n.endswith(".glb"), n))
 with ThreadPoolExecutor(4) as ex: list(ex.map(sobe, nomes))
 json.dump(ids, open(IDS, "w"), indent=0, sort_keys=True); print("enviados", len(ids), "de", len(nomes))
