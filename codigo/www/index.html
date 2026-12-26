@@ -25,13 +25,17 @@ document.documentElement.className = window.ESTILO;</script>
   <button id="bbloqueio" class="acao" aria-label="Block">
     <svg class="escudo" viewBox="0 0 48 48"><path d="M24 3 6 9v14c0 11 7.500 18.500 18 22 10.500-3.500 18-11 18-22V9z"/><path class="v" d="M24 9.500 12 13.500v9.700c0 7.700 4.800 13 12 15.900z"/></svg>
     <svg class="espada" viewBox="0 0 48 48"><path d="M44 4 33 6.500 15.500 27l5.500 5.500L41.500 15zM9.500 25.500 7 28l5.200 5.200-7.700 7.700a2.500 2.500 0 0 0 3.600 3.600l7.700-7.700L21 42l2.500-2.500z"/></svg>
-    <svg class="fogo" viewBox="0 0 48 48"><path d="M3 13h38v3h4v7H27.500c-.6 3.600-2.600 6-6.500 6h-3l-3.600 12.500H4.500L9 24H6a3 3 0 0 1-3-3zm17 10v2.500h1.200c1.300 0 2-1 2.300-2.500z"/></svg></button>
+    <svg class="fogo" viewBox="0 0 48 48"><path d="M3 13h38v3h4v7H27.500c-.6 3.600-2.600 6-6.500 6h-3l-3.600 12.500H4.500L9 24H6a3 3 0 0 1-3-3zm17 10v2.500h1.200c1.300 0 2-1 2.300-2.500z"/></svg>
+    <svg class="olho" viewBox="0 0 48 48"><path d="M24 11C13 11 5 19 2 24c3 5 11 13 22 13s19-8 22-13c-3-5-11-13-22-13zm0 21.500a8.500 8.500 0 1 1 0-17 8.500 8.500 0 0 1 0 17zm0-4.500a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>
+    <svg class="pes" viewBox="0 0 48 48"><path d="M27 4a4.500 4.500 0 1 1 0 9 4.500 4.500 0 0 1 0-9zM21 14l6 1 3 6 6 2-1 4-8-2.500-1.500-3L24 28l6 5 2 11h-4.500L26 36l-7-5-2 7-8 6-2.500-3.500 7-5L17 22l-4 2-2 6-4-1 3-8z"/></svg></button>
   <div id="dica" hidden></div>
   <div id="etiquetas" hidden></div>
 </div>
 <div id="aviso"></div>
 <div id="ligacao" hidden></div>
+<div id="fps" hidden></div>
 <div id="falantes"></div>
+<div id="voto" hidden><p></p><button data-voto="1" class="cheio baixo">Yes</button><button data-voto="0" class="liso baixo">No</button></div>
 <div id="carga"><b>Na Tampa!</b><i><u></u></i></div>
 
 <section id="menu" class="painel" hidden>
@@ -73,17 +77,60 @@ document.documentElement.className = window.ESTILO;</script>
 
 <section id="online" class="painel cartaz" hidden>
   <h2>Online</h2>
-  <label class="linha"><span>Your nickname</span><input id="apelido" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
+  <div class="linha" id="lconta" hidden><span>Signed in as <b id="ceu"></b></span><button data-vai="sairConta" class="liso baixo">Log out</button></div>
+  <label class="linha" id="lapelido"><span>Your nickname</span><input id="apelido" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="done"></label>
   <div class="numeros"><p><b id="ov">0</b><i></i></p><p><b id="od">0</b><i></i></p><p><b id="om">0</b><i></i></p></div>
   <div class="linha" data-passo="mostraPlacar"><span>Show these to others</span><div class="passo curto"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <div class="linha" data-passo="botsOn"><span>Play with bots</span><div class="passo curto"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <div class="servidor"><p><b id="snome">Server 1</b><span id="sgente"></span></p><button data-vai="entrar" id="bentrar" class="cheio" data-foco>Join</button><button data-vai="tentar" id="btentar" class="liso" hidden>Try again</button><button data-vai="atualizarJa" id="bverat" class="cheio" hidden>Update</button></div>
-  <div class="fim"><button data-vai="fechaOnline" class="liso">Back</button></div>
+  <div class="fim"><button data-vai="torneio" id="btorneio" class="cheio" hidden>Tournament</button><button data-vai="dono" id="bdono" class="liso" hidden>Owner panel</button><button data-vai="fechaOnline" class="liso">Back</button></div>
 </section>
+
+<section id="conta" class="painel cartaz" hidden>
+  <h2>Your account</h2>
+  <label class="linha"><span>Name</span><input id="cnome" maxlength="14" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next"></label>
+  <label class="linha"><span>Password</span><input id="csenha" type="password" maxlength="60" autocomplete="off" enterkeyhint="done"></label>
+  <p class="nota" id="caviso"></p>
+  <div class="fim"><button data-vai="criarConta" id="bcriar" class="cheio" data-foco>Create account</button><button data-vai="entrarConta" id="blogar" class="liso">Log in</button><button data-vai="fechaOnline" class="liso">Back</button></div>
+</section>
+
+<section id="torneio" class="painel cartaz" hidden>
+  <h2 id="ttitulo">Tournament</h2>
+  <p id="ttexto" class="rotulo"></p>
+  <label class="linha" id="lcod"><span>Invite code</span><input id="tcod" maxlength="10" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go"></label>
+  <label class="linha" id="lpremio"><span>Prize</span><input id="tpremio" maxlength="40" autocomplete="off" placeholder="$10 by PayPal" enterkeyhint="done"></label>
+  <p id="tcodigo" hidden></p>
+  <div class="linha" data-passo="torJoga" id="ljoga"><span>Play in it too</span><div class="passo curto"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
+  <div id="tlista" class="rola"></div>
+  <div id="lcontato"><div class="linha" data-passo="rede"><span>Reach you on</span><div class="passo"><button aria-label="Discord">−</button><b></b><button aria-label="Reddit">+</button></div></div><label class="linha"><span>Your name there</span><input id="tnick" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"></label></div>
+  <div class="fim"><button data-vai="torManda" id="btmanda" class="cheio" data-foco>Send</button><button data-vai="torComeca" id="btcomeca" class="cheio" data-foco>Start</button><button data-vai="torEntra" id="btentra" class="cheio" data-foco>Join</button><button data-vai="torCria" id="btcria" class="cheio">Create</button><button data-vai="torConvida" id="btconvida" class="liso">Invite</button><button data-vai="torVolta" id="btvolta" class="liso" data-foco>Back</button><button data-vai="torSai" id="btsai" class="liso">Leave</button></div>
+</section>
+
+<section id="dono" class="painel cartaz" hidden>
+  <h2>Owner panel</h2>
+  <div class="linha" data-passo="votoOn"><span>Vote to kick, 90% must agree</span><div class="passo curto"><button aria-label="Off">−</button><b></b><button aria-label="On">+</button></div></div>
+  <label class="linha"><span>Find a player</span><input id="dbusca" maxlength="14" autocomplete="off" spellcheck="false" enterkeyhint="search"></label>
+  <div id="dlista" class="rola"></div>
+  <div class="fim"><button data-vai="online" class="liso" data-foco>Back</button></div>
+</section>
+
+<section id="pessoa" class="painel cartaz" hidden>
+  <h2 id="pnome"></h2>
+  <p id="pestado" class="rotulo"></p>
+  <div class="pilha"><button data-vai="pTira" id="bptira" class="liso">Take out for 5 minutes</button><button data-vai="pOnline" id="bponline" class="liso">Ban from online</button><button data-vai="pTotal" id="bptotal" class="liso">Ban from the whole game</button><button data-vai="pPerdoa" id="bpperdoa" class="cheio">Remove the ban</button></div>
+  <p class="nota" id="pnota"></p>
+  <div class="fim"><button data-vai="pVolta" class="liso" data-foco>Back</button></div>
+</section>
+
+<section id="banido" class="painel" hidden>
+  <div><h2>You are banned</h2><p id="btexto"></p><button data-vai="reverBan" class="cheio" data-foco>Check again</button></div>
+</section>
+
 
 <section id="sala" class="painel cartaz" hidden>
   <h2 id="stitulo"></h2>
   <p id="squando" class="rotulo"></p>
+  <div class="linha" id="lvoto" hidden><span></span><div><button data-voto="1" class="cheio baixo">Yes</button><button data-voto="0" class="liso baixo">No</button></div></div>
   <table><thead><tr><th>In the room</th><th>Wins</th><th>Losses</th><th>Deaths</th><th>Voice</th></tr></thead><tbody id="quem"></tbody></table>
   <div class="linha" data-passo="botsOn"><span>Play with bots</span><div class="passo curto"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <div class="fim"><button data-vai="voltaSala" id="bvoltasala" class="cheio" data-foco hidden>Back</button><button data-vai="mic" id="bmicsala" class="liso">Mic is off</button><button data-vai="sairSala" class="liso">Leave room</button></div>
@@ -109,6 +156,7 @@ document.documentElement.className = window.ESTILO;</script>
   <div class="abas"><button data-vai="ajustes" class="atual">Game</button><button data-vai="som">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz">Voice</button></div>
   <div class="linha" data-passo="vibra"><span>Vibration</span><div class="passo largo"><button aria-label="Previous">−</button><b></b><button aria-label="Next">+</button></div></div>
   <div class="linha" data-passo="cps"><span>CPS above heads</span><div class="passo"><button aria-label="Hide">−</button><b></b><button aria-label="Show">+</button></div></div>
+  <div class="linha" data-passo="fps"><span>FPS counter</span><div class="passo"><button aria-label="Hide">−</button><b></b><button aria-label="Show">+</button></div></div>
   <div class="linha" data-passo="assist"><span>Camera follows the ball</span><div class="passo"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <div class="linha" data-passo="sens"><span>Camera speed</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
   <div class="linha" data-passo="gfx"><span>Graphics</span><div class="passo"><button aria-label="Previous">−</button><b></b><button aria-label="Next">+</button></div></div>
@@ -169,7 +217,7 @@ document.documentElement.className = window.ESTILO;</script>
 
 <section id="pausa" class="painel cartaz" hidden>
   <h2>Paused</h2>
-  <div class="pilha"><button data-vai="continuar" class="f1 cheio">Continue</button><button data-vai="gente" id="bgente" class="liso">Players</button><button data-vai="denovo" id="bdenovo" class="liso">Start over</button><button data-vai="ajustes" class="liso">Settings</button><button data-vai="sairJogo" id="bsair" class="liso">Quit to menu</button></div>
+  <div class="pilha"><button data-vai="continuar" class="f1 cheio">Continue</button><button data-vai="gente" id="bgente" class="liso">Players</button><button data-vai="torneioVer" id="bchave" class="liso">Tournament</button><button data-vai="denovo" id="bdenovo" class="liso">Start over</button><button data-vai="ajustes" class="liso">Settings</button><button data-vai="sairJogo" id="bsair" class="liso">Quit to menu</button></div>
 </section>
 
 <section id="final" class="painel cartaz" hidden>
@@ -181,6 +229,7 @@ document.documentElement.className = window.ESTILO;</script>
 <script>if (!window.FinalizationRegistry) window.FinalizationRegistry = function () { this.register = this.unregister = function () {}; }; /* WebView antiga */
 if (!window.WeakRef) window.WeakRef = function (o) { this.deref = function () { return o; }; };
 window.onerror = function () { if (!window.comecou) document.getElementById('falha').hidden = false; };</script>
+<script src="dados-comum.js"></script>
 <script>document.write('<script src="dados-' + window.ESTILO + '.js"><\/script>');</script>
 <script src="app.js"></script>
 </body>

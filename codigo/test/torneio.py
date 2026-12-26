@@ -1,0 +1,47 @@
+# Contas, torneio com código, contato do vencedor, voto e banimento, pelas telas de verdade e com o servidor de verdade (workerd local, em TESTE).
+# antes: suba o servidor (servidor/README.md) e passe a porta: python test/torneio.py 8790 ESTILO
+import sys,time; sys.path.insert(0,'test'); from base import *
+P=sys.argv[1]; E=sys.argv[2] if len(sys.argv)>2 else 'selva'; falhou=[]
+def ok(c,m,x=''): print(('PASSOU ' if c else 'FALHOU ')+m,'' if c else str(x)[:700],flush=True); c or falhou.append(m)
+ANDA=";setTimeout(function f(){if(window.__teste&&!window.dorme){const n=performance.now(),d=Math.min(.05,(n-(window.u||n))/1000);window.u=n;try{__teste.tick(d,false)}catch(e){console.error(String(e.stack))}}setTimeout(f,16)},50);"
+SENHA='prova-'+P  # senha de mentira, só existe neste servidor de teste
+def ate(t,js,s=20,a=None):
+    fim=time.time()+s
+    while time.time()<fim:
+        v=t.e(js,a)
+        if v: return v
+        t.g.wait_for_timeout(100)
+    return None
+painel=lambda t:t.e('__teste.panel'); txt=lambda t,s:t.e("s=>document.querySelector(s).textContent",s); vis=lambda t,s:t.e("s=>{const e=document.querySelector(s);return !!e&&e.getClientRects().length>0}",s)
+with sync_playwright() as p:
+    b=navegador(p); L=lambda nome,**k: Tela(b,dict(estilo=E,viu=1,gfx='auto',qv=6,q=3,learned=9,**k),nova=dict(codigo=7,versao='6.0',online=dict(servidor=f'http://127.0.0.1:{P}')),tam=(800,360),escala=1.5,extra=ANDA)
+    def conta(t,nome,senha=SENHA,botao='#bcriar'):
+        t.g.click('[data-vai=online]'); ate(t,"__teste.panel==='conta'"); t.g.fill('#cnome',nome); t.g.fill('#csenha',senha); t.g.click(botao)
+    K=L('Kuro'); K.g.click('[data-vai=online]'); ok(ate(K,"__teste.panel==='conta'"),'sem conta, pede para criar',painel(K)); K.foto('/tmp/t0.png'); K.g.click('#bcriar'); ok('6 characters' in txt(K,'#caviso') or '2 letters' in txt(K,'#caviso'),'avisa o que falta',txt(K,'#caviso')); K.g.fill('#cnome','Kuro'); K.g.fill('#csenha',SENHA); K.g.click('#bcriar'); ok(ate(K,"__teste.panel==='online'&&__teste.online.estado==='porta'",15),'conta criada',[painel(K),txt(K,'#caviso')]); ok(vis(K,'#bdono') and vis(K,'#btorneio'),'a primeira conta vê o painel do dono'); K.foto('/tmp/t1.png')
+    A,B,C=L('Ana'),L('Bia'),L('Caio')
+    conta(A,'kuro'); ok(ate(A,"document.querySelector('#caviso').textContent.includes('taken')",12),'nome do dono não pode ser usado',txt(A,'#caviso')); conta2=lambda t,n:(t.g.fill('#cnome',n),t.g.click('#bcriar')); conta2(A,'Ana'); ok(ate(A,"__teste.online.estado==='porta'",15) and not vis(A,'#bdono'),'a segunda não é dona'); conta(B,'Bia'); conta(C,'Caio'); ate(B,"__teste.online.estado==='porta'",15); ate(C,"__teste.online.estado==='porta'",15)
+    # torneio
+    K.g.click('#btorneio'); ate(K,"__teste.panel==='torneio'"); K.g.fill('#tpremio','$20 by PayPal'); K.foto('/tmp/t2.png'); K.g.click('#btcria'); cod=ate(K,"__teste.online.tor&&__teste.online.tor.cod"); ok(cod and txt(K,'#tcodigo')==cod,'código na tela',cod); K.g.click('#btconvida'); ok(cod in (K.e('P.convite') or ''),'convite para mandar',K.e('P.convite'))
+    A.g.click('#btorneio'); A.g.fill('#tcod','XXXXX2'); A.g.click('#btentra'); ok(ate(A,"document.querySelector('#ttexto').textContent.includes('No tournament')"),'código errado avisa',txt(A,'#ttexto'))
+    for t in(A,B,C):
+        if t is not A: t.g.click('#btorneio')
+        t.g.fill('#tcod',cod.lower()); t.g.click('#btentra'); ok(ate(t,"__teste.online.tor&&__teste.panel==='torneio'&&document.querySelector('#ttitulo').textContent==='Waiting to start'"),'entrou pelo código',[painel(t),txt(t,'#ttexto')])
+    ate(K,"document.querySelector('#tlista').textContent.includes('Caio')"); K.foto('/tmp/t3.png'); A.foto('/tmp/t4.png'); ok(vis(K,'#btcomeca') and not vis(A,'#btcomeca'),'só o dono começa'); T=[K,A,B,C]; time.sleep(2.2); K.g.click('#btcomeca'); v=ate(A,"__teste.online.tor.estado==='valendo'&&__teste.online.tor.duelos.length"); ok(v==1,'três pessoas: um duelo, um descansa',v)
+    for t in T: ok(ate(t,"__teste.estado==='jogo'&&__teste.online.sala.fase==='jogo'&&__teste.sim.people.filter(p=>!p.fora).length===2",30),'o duelo começa',[t.e('__teste.estado'),t.e('[__teste.online.sala.fase,__teste.online.sala.falta,__teste.online.sala.pronto,__teste.online.sala.gente.map(m=>[m.nome,m.lugar])]')])
+    ids={t.e('__teste.online.conta.id'):t for t in T}; d=K.e('__teste.online.tor.duelos[0]'); X,Y=ids[d[0]],ids[d[1]]; Z=[t for t in(A,B,C) if t not in(X,Y)][0]; ok(ate(K,'!!__teste.passeio.eu',6) and ate(Z,'!!__teste.passeio.eu',6),'quem não luta anda em volta'); K.foto('/tmp/t5.png'); ok(X.e('__teste.sim.people[0].alive&&__teste.sim.people[0].max===3'),'quem luta tem 3 vidas')
+    X.e('__teste.piloto(true)'); v=ate(K,"__teste.online.tor.duelos[0][2]",120); ok(v==d[0],'o vencedor do duelo foi registrado',[v,d]); ok(ate(Y,"!!__teste.passeio.eu",10),'quem perdeu assiste andando'); X.e('__teste.piloto(false)')
+    # final: o dono olha, o finalista some por um instante e volta
+    ok(ate(K,"__teste.online.tor.fase===2&&__teste.online.sala.fase==='jogo'",40),'a final começa',K.e('__teste.online.tor')); f=K.e('__teste.online.tor.duelos[1]'); ok(d[1] not in f[:2],'com quem descansou',f); X.e('__teste.piloto(true)'); Z.e('__teste.piloto(false)'); v=ate(K,"__teste.online.tor.estado==='fim'&&__teste.online.tor.venc",140); ok(v==d[0],'o torneio acaba com um vencedor',[v,K.e('__teste.online.tor')])
+    ok(ate(X,"__teste.panel==='torneio'&&document.querySelector('#ttitulo').textContent.startsWith('You won')",12) and vis(X,'#tnick'),'o vencedor vê onde deixar o contato',[painel(X),txt(X,'#ttitulo')]); X.foto('/tmp/t6.png'); X.g.click('#lcontato [aria-label=Reddit]'); X.g.fill('#tnick','u/campeao'); X.g.click('#btmanda'); ok(ate(X,"document.querySelector('#ttexto').textContent.startsWith('Sent')"),'contato mandado',txt(X,'#ttexto')); ok(ate(Y,"__teste.panel==='torneio'",12) and not vis(Y,'#tnick'),'os outros veem quem ganhou'); Y.foto('/tmp/t7.png')
+    for t in T: ate(t,"__teste.panel==='torneio'",10); t.g.click('#btsai'); ok(ate(t,"__teste.panel==='online'&&__teste.online.estado==='porta'"),'fecha e volta para o Online',[painel(t),t.e('__teste.online.estado')])
+    K.g.click('#bdono'); ok(ate(K,"document.querySelector('#dlista').textContent.includes('Reddit: u/campeao')"),'o dono lê o contato',txt(K,'#dlista')); K.foto('/tmp/t8.png')
+    # voto
+    ok(txt(K,'#dono [data-passo=votoOn] b')=='Off','voto começa desligado'); K.g.click('#dono [data-passo=votoOn] [aria-label=On]'); ok(ate(K,"document.querySelector('#dono [data-passo=votoOn] b').textContent==='On'"),'o dono liga')
+    for t in(A,B,C): t.g.click('#bentrar'); ate(t,"__teste.online.estado==='dentro'",25)
+    ate(A,"__teste.online.sala.dentro===3",20); A.e('__teste.input.tap.pause=true'); ate(A,"__teste.panel==='pausa'"); A.g.click('#bgente'); ok(ate(A,"[...document.querySelectorAll('#quem button')].some(b=>b.textContent==='Vote out')"),'botão de votar aparece',txt(A,'#quem')); A.foto('/tmp/t9.png'); alvo=B.e('__teste.online.conta.id'); A.g.click(f'#quem [data-id=m{alvo}]'); ok(ate(C,"!document.querySelector('#voto').hidden",4),'os outros são perguntados'); C.foto('/tmp/t10.png'); C.g.click('#voto [data-voto="1"]'); ok(ate(B,"__teste.panel==='online'&&__teste.online.recado.includes('voted you out')",8),'todos concordaram: sai por 5 minutos',[painel(B),B.e('__teste.online.recado')]); B.foto('/tmp/t11.png'); ate(B,"__teste.online.estado==='porta'"); B.g.click('#bentrar'); ok(ate(B,"__teste.online.recado.includes('come back in')",6),'não volta antes da hora',B.e('__teste.online.recado'))
+    # banimento
+    K.g.fill('#dbusca','bi'); ok(ate(K,"document.querySelectorAll('#dlista button[data-id^=c]').length===1"),'a busca acha'); K.g.click(f'#dlista [data-id=c{alvo}]'); ate(K,"__teste.panel==='pessoa'"); K.g.wait_for_timeout(300); K.foto('/tmp/t12.png'); K.g.click('#bponline'); ok(ate(B,"__teste.online.estado==='banido'",6) and ate(K,"document.querySelector('#pestado').textContent==='Banned from online'"),'banida do online',B.e('__teste.online.estado')); B.g.wait_for_timeout(200); B.foto('/tmp/t13.png'); B.g.click('#online [data-vai=fechaOnline]'); B.g.click('[data-vai=treino]'); ok(B.e('__teste.estado')=='jogo','mas ainda joga sozinha')
+    K.g.click('#bptotal'); ate(K,"document.querySelector('#pestado').textContent.includes('whole game')"); B.g.reload(); B.espera(); ok(ate(B,"__teste.panel==='banido'",10),'banida por completo: o jogo não abre',painel(B)); B.foto('/tmp/t14.png'); K.g.click('#bpperdoa'); ate(K,"document.querySelector('#pestado').textContent.includes('Not online')"); B.g.click('#banido button'); ok(ate(B,"__teste.panel==='menu'",10),'perdoada: volta a abrir',painel(B))
+    # a conta continua aberta depois de fechar o jogo, e entrar de outro celular
+    A.g.reload(); A.espera(); A.g.click('[data-vai=online]'); ok(ate(A,"__teste.online.estado==='porta'",12) and txt(A,'#ceu')=='Ana','continua com a conta aberta'); A.g.click('#lconta button'); ok(ate(A,"__teste.panel==='conta'",6),'sai da conta'); A.g.fill('#cnome','ANA'); A.g.fill('#csenha','errada1'); A.g.click('#blogar'); ok(ate(A,"document.querySelector('#caviso').textContent.includes('Wrong')",8),'senha errada',txt(A,'#caviso')); A.g.fill('#csenha',SENHA); A.g.click('#blogar'); ok(ate(A,"__teste.online.estado==='porta'",10),'entra de novo')
+    print('erros:',[t.err for t in T if t.err]); print('RESULTADO','tudo passou' if not falhou else falhou)

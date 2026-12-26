@@ -16,7 +16,7 @@ with sync_playwright() as p:
     tick(5); press('down'); ok(foco().startswith('Practice'),'direcional escolhe o primeiro botão',foco())
     ok(vai('Arena'),'chega na Arena'); press('a'); ok(painel()=='arena' and foco()=='Play','A abre a Arena com Jogar marcado',foco())
     a=[st('bots'),st('level')]; press('up',2); press('right'); press('a'); ok([st('bots'),st('level')]!=a,'muda uma opção com o controle'); press('b'); ok(painel()=='menu','B volta')
-    ok(vai('Weapons'),'chega em Armas e cores',foco()); press('a'); ok(painel()=='visual','abre Armas e cores'); press('up',6); vai('Sword','right',3) or vai('Sword','left',3); press('a'); ok(st('arma')['tipo']=='espada','controle escolhe a espada',foco()); press('down'); press('right'); press('a'); ok(st('arma')['espada'] in(0,1),'controle troca de espada'); press('b')
+    ok(vai('Weapons'),'chega em Armas e cores',foco()); press('a'); ok(painel()=='visual','abre Armas e cores'); press('up',6); vai('Sword','right',3) or vai('Sword','left',3); press('a'); ok(st('arma')['tipo']=='espada','controle escolhe a espada',foco()); press('down'); press('right'); press('a'); ok(st('arma')['espada'] in(1,2),'controle troca de espada'); press('b')
     ok(vai('Settings'),'chega em Ajustes',foco()); press('a'); ok(painel()=='ajustes','abre Settings'); v=st('cps')
     for _ in range(9):
         press('up')

@@ -1,0 +1,8 @@
+{
+  "name": "na-tampa",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "durable_objects": { "bindings": [{ "name": "CASA", "class_name": "Casa" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Casa"] }]
+}

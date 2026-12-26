@@ -95,9 +95,9 @@ def ready():
 
 def updating():
     print("== atualização pelo próprio jogo"); sh("am force-stop com.android.launcher3")
-    print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 4.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
+    print("== o botão Atualizar do menu novo"); ok("Success" in adb("install", f"{D}/anterior.apk"), "instala a versão 5.0"); sh(f"appops set {P} REQUEST_INSTALL_PACKAGES allow"); sh("logcat -c")
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(45); livre(); im = photo("menu"); ok(im and im.width > im.height, "abre deitado"); ok(front() and not fatal(), "jogo aberto sem falhas", fatal())
-    sh("input gamepad keyevent 20"); time.sleep(1); sh("input gamepad keyevent 96"); time.sleep(6); photo("menu40")   # a 4.0 abre na escolha de estilo: fica com o atual
+    sh("input gamepad keyevent 20"); time.sleep(1); sh("input gamepad keyevent 96"); time.sleep(6); photo("menu50")   # a 5.0 abre na escolha de estilo: fica com o atual
     ok(wait(tap_button, 150, 4), "o jogo avisa que há versão nova"); pediu = lambda: "packageinstaller" in sh("dumpsys activity activities | grep -E 'ResumedActivity|topResumed'").lower()
     for vez in range(4):   # emulador lento às vezes perde o toque: se o botão continua aceso, toca de novo
         asked = wait(pediu, 25, 2)
@@ -107,8 +107,8 @@ def updating():
     ok(asked, "Android pede para confirmar")
     def confirm():
         for x in (.744, .695): sh(f"input tap {int(im.full[0] * x)} {int(im.full[1] * .632)}"); time.sleep(2)
-        return code() == "6"
-    ok(wait(confirm, 60, 2), "foi para a versão 5.0", code())
+        return code() == "7"
+    ok(wait(confirm, 60, 2), "foi para a versão 6.0", code())
     sh(f"am start -W -n {P}/.Jogo"); time.sleep(25); photo("depois"); ok(front() and not fatal(), "abre depois de atualizar", fatal())
     path = sh(f"pm path {P}").replace("package:", ""); adb("pull", path, "/tmp/i.apk"); ok(hashlib.sha256(open("/tmp/i.apk", "rb").read()).digest() == hashlib.sha256(open(PUB, "rb").read()).digest(), "o instalado é igual ao publicado")
     # também no APK publicado: controle e voltar não derrubam
@@ -170,7 +170,7 @@ def playing():
     touch('#batualizar'); ok(wait(lambda: "latest version" in g("document.querySelector('#nversao').textContent"), 25), "Atualizar responde que já é a mais nova", g("document.querySelector('#nversao').textContent")); photo("ajustes")
     for e, a in (("selva", "espada"),):
         touch('[data-vai=estilo]'); wait(lambda: S()["panel"] == "estilo", 10); estilo(e); g(f"{T}store.arma.tipo='{a}';{T}store.learned=3;{T}comecar({{mode:'treino'}});{T}piloto(true)"); n = wait(lambda: S()["blocks"] >= 3 or S()["panel"] == "final", 150, 0.2); ok(n and S()["blocks"] > 0, f"joga em {e} com {a}", S()); photo("jogo-" + e); sh("input keyevent 4"); wait(lambda: S()["panel"], 8); touch('#pausa [data-vai=sairJogo]' if S()["panel"] == "pausa" else '#final [data-vai=menu]'); wait(lambda: S()["panel"] == "menu", 10)
-    ouve(g, 'depois das partidas'); saque(g, S); vibra(g); grava(g, touch, S); ouve(g, 'depois do som gravado'); layout(g, touch, S); online(g, touch, S); ouve(g, 'depois do online')
+    ouve(g, 'depois das partidas'); saque(g, S); vibra(g); grava(g, touch, S); ouve(g, 'depois do som gravado'); layout(g, touch, S); online(g, touch, S); ouve(g, 'depois do online'); torneio(g, touch, S)
     ok(front() and not fatal(), "nenhuma falha durante o jogo", fatal()); print(sh("logcat -d -s NaTampa:* | tail -20")); print("memória:", re.findall(r"TOTAL PSS:\s+\d+", sh(f"dumpsys meminfo {P}")))
 
 
@@ -234,7 +234,7 @@ def layout(g, toca, S):
 
 def online(g, touch, S):
     print("== online pelos servidores públicos, com um segundo jogador fora do emulador"); sala = f"natampa/teste/{int(time.time())}{sh('getprop ro.build.version.sdk')}"; T = "__teste."
-    info = {"codigo": 6, "versao": "5.0", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
+    info = {"codigo": 7, "versao": "6.0", "novidades": "", "online": {"nome": "Server 1", "sala": sala, "servidores": [{"url": "wss://broker.hivemq.com:8884/mqtt", "ritmo": 10}, {"url": "wss://broker.emqx.io:8084/mqtt", "ritmo": 4}]}}
     g("window.nov=[];const n0=window.novidade;window.novidade=(k,t)=>{if(k==='conferida'){nov.push(t);t=window.INFO||t}n0(k,t)}"); g("window.INFO=" + json.dumps(json.dumps(info))); g(f"{T}piloto(false);{T}store.nome='Kuro';{T}store.cps=true;{T}store.mostraPlacar=true")
     V = sp.Popen(["node", "test/rede/visita.mjs", sala, "400", "Visita"], cwd="codigo", stdout=open("/tmp/visita.txt", "w"), stderr=sp.STDOUT); visita = lambda: [json.loads(l) for l in open("/tmp/visita.txt") if l.startswith("{") and l.endswith("}\n")]
     touch('[data-vai=online]'); ok(wait(lambda: g("nov.length"), 40, 1), "o jogo confere a versão publicada antes de abrir o online"); print("publicado:", (g("nov[0]") or "vazio")[:120]); E = lambda: g(f"{T}online.estado")
@@ -253,8 +253,36 @@ def online(g, touch, S):
     print("versão antiga"); g("window.INFO=" + json.dumps(json.dumps({**info, "codigo": 9, "versao": "9.0", "novidades": "", "notas": {"add": ["A test"], "fix": []}}))); touch('[data-vai=online]'); ok(wait(lambda: E() == "velha", 60, 1), "com versão nova publicada, a antiga não entra", E()); time.sleep(2); photo("velha"); V.kill(); print("visita:", *open("/tmp/visita.txt").read().splitlines()[-3:], sep="\n")
 
 
+def torneio(g, touch, S):
+    print("== conta, painel do dono e torneio, com o servidor rodando nesta máquina e dois jogadores fora do emulador"); T = "__teste."; U = "http://127.0.0.1:8787"; adb("reverse", "tcp:8787", "tcp:8787")
+    if S()["panel"] != "menu":
+        for _ in range(3):
+            if S()["panel"] == "menu": break
+            sh("input keyevent 4"); time.sleep(1.5); touch('#pausa [data-vai=sairJogo]') if S()["panel"] == "pausa" else None
+    info = {"codigo": 7, "versao": "6.0", "online": {"nome": "Server 1", "servidor": U}}; g("window.INFO=" + json.dumps(json.dumps(info))); E = lambda: g(f"{T}online.estado"); tx = lambda q: g(f"document.querySelector('{q}').textContent")
+    def ate(f, m, x=lambda: "", t=30): return ok(wait(f, t, .5), m, x())
+    def toca(q, f, n=3):
+        for _ in range(n):
+            touch(q)
+            if wait(f, 6): return True
+        return False
+    toca('[data-vai=online]', lambda: E() != "fora"); ate(lambda: S()["panel"] == "conta", "sem conta, o jogo pede para criar", lambda: [E(), S()["panel"]]); photo("conta")
+    print("impressão do aparelho:", len(g("Nativo.aparelho()") or "")); ok(re.fullmatch("[0-9a-f]{64}", g("Nativo.aparelho()") or ""), "o aparelho tem uma impressão para o banimento")
+    touch("#cnome"); time.sleep(1.5); sh("input text Kuro"); time.sleep(1); photo("teclado"); ok(g("document.querySelector('#cnome').value") in ("Kuro", "kuro"), "dá para digitar o nome", g("document.querySelector('#cnome').value")); sh("input keyevent 66"); time.sleep(1); sh("input text prova123"); time.sleep(1); ok(len(g("document.querySelector('#csenha').value")) == 8, "e a senha", g("document.activeElement.id")); sh("input keyevent 66"); time.sleep(1.5); g("document.activeElement.blur()"); time.sleep(1)
+    toca("#bcriar", lambda: E() == "porta"); ate(lambda: E() == "porta" and S()["panel"] == "online", "conta criada", lambda: [E(), tx("#caviso")]); ok(g(f"{T}online.dono"), "a primeira conta é a do dono"); time.sleep(1); photo("contaok")
+    toca("#btorneio", lambda: S()["panel"] == "torneio"); toca("#btcria", lambda: g(f"!!{T}online.tor")); cod = g(f"{T}online.tor&&{T}online.tor.cod"); ok(cod, "torneio criado", cod); time.sleep(1); photo("torneio1")
+    L = [sp.Popen(["node", "test/rede/amigo.mjs", U, n, cod or "x", "400", r], cwd="codigo", stdout=open(f"/tmp/{n}.txt", "w"), stderr=sp.STDOUT) for n, r in (("Ana", ""), ("Bia", "1"))]
+    ate(lambda: g(f"{T}online.tor.gente.length") == 2, "os dois entraram pelo código", lambda: open("/tmp/Ana.txt").read()[-400:]); time.sleep(3); photo("torneio2"); toca("#btcomeca", lambda: g(f"{T}online.tor.estado") != "aberto"); ate(lambda: S()["mode"] == "online" and S()["panel"] is None, "o duelo começa e o dono assiste", lambda: [E(), S()], 40)
+    ate(lambda: g(f"!!{T}passeio.eu"), "quem não luta aparece fora da arena"); g(f"{T}store.fps=true"); w = lambda: g(f"(()=>{{const w={T}passeio.eu;return w&&[w.x,w.z,w.y]}})()"); a = w(); W = max(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); H = min(map(int, re.findall(r"\d+", sh("wm size").split(":")[-1]))); sh(f"input swipe {int(W * .15)} {int(H * .7)} {int(W * .22)} {int(H * .5)} 4000"); b = w(); ok(a and b and ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** .5 > .5, "o dedo faz andar em volta da arena", [a, b]); photo("passeio"); time.sleep(1.5); photo("passeio2"); f = tx("#fps"); print("FPS na tela:", f); ok(re.fullmatch(r"\d+ FPS", f or ""), "o contador de FPS aparece", f); g(f"{T}store.fps=false")
+    ate(lambda: g(f"{T}online.tor.estado") == "fim", "o torneio chega ao fim", lambda: g(f"JSON.stringify({T}online.tor)"), 240); ate(lambda: S()["panel"] == "torneio", "a tela mostra quem ganhou"); time.sleep(1); photo("campeao"); toca("#btsai", lambda: S()["panel"] == "online"); ate(lambda: E() == "porta", "volta para o Online", E); toca("#bdono", lambda: S()["panel"] == "dono"); ate(lambda: "Discord: " in tx("#dlista"), "o dono lê o contato do vencedor", lambda: tx("#dlista")); time.sleep(.5); photo("dono")
+    for n in ("Ana", "Bia"): print(n, open(f"/tmp/{n}.txt").read()[-500:])
+    for q in L: q.kill()
+    # banimento completo desta conta: quem bane é o próprio servidor, aqui pelo recado que o dono manda
+    g(f"{T}online.on.banido('total')"); g(f"{T}store.ban='total'"); ok(S()["panel"] == "banido", "tela de banido", S()["panel"]); time.sleep(.5); photo("banido"); touch("#banido button"); ate(lambda: S()["panel"] == "menu", "o servidor diz que não está banido e o jogo volta", lambda: [S()["panel"], tx("#btexto")])
+
+
 ready()
-novo = json.load(open('versao.json'))['codigo'] >= 6; print('versão publicada:', open('versao.json').read()[:60].split())
+novo = json.load(open('versao.json'))['codigo'] >= 7; print('versão publicada:', open('versao.json').read()[:60].split())
 import os
 for part in ((updating,) if os.path.exists(D + '/so-atualiza') else (updating, playing) if novo else (playing,)):   # sem o aviso no ar, testa só o jogo
     try: part()

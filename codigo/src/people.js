@@ -1,16 +1,17 @@
 // Personagens realistas (selva e ruínas): um esqueleto, roupa com cor trocável, movimentos misturados conforme a corrida, o pulo e a defesa.
 import * as T from 'three';
 import { tex } from './world.js';
-import { Pano, Mola } from './pano.js';
+import { Pano, Mola, capricho } from './pano.js';
 import { loadArmas, peca } from './armas.js';
+import { abrePacote } from './pacote.js';
 
 let G, BIN; const NB = 22, Q = new Float32Array(NB * 4), Q2 = new Float32Array(NB * 4), shared = {};
 const bytes = k => { const s = atob(window.DADOS[k]), a = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a.buffer; };
 let ES, LOOKS;
 export function loadPeople(E) {
   ES = E; LOOKS = QUEM[E.id];
-  G = JSON.parse(new TextDecoder().decode(bytes('genteJson'))); BIN = bytes('gente'); loadArmas(JSON.parse(new TextDecoder().decode(bytes('armasJson'))), bytes('armas'));
-  for (const k in G.clipes) { const c = G.clipes[k]; c.Q = new Int16Array(BIN, c.q, c.n * NB * 4); c.D = new Float32Array(BIN, c.d, c.n * 3); c.dur = (c.n - 1) / c.fps; }
+  [G, BIN] = abrePacote(bytes('pessoas')); loadArmas(...abrePacote(bytes('armas2'))); const [clipes, mov] = abrePacote(bytes('clipes')); G.clipes = clipes;
+  for (const k in clipes) { const c = clipes[k]; c.Q = new Int16Array(mov, c.q, c.n * NB * 4); c.D = new Float32Array(mov, c.d, c.n * 3); c.dur = (c.n - 1) / c.fps; }
 }
 const B = n => G.ossos.indexOf(n);
 
@@ -67,7 +68,7 @@ function rigid(n, m) { return new T.Mesh(pieceGeo(n), m); }
 
 function bodyGeo(k) {
   if (geos[k]) return geos[k]; const p = G.pessoas[k], g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(BIN, p.p, p.n * 3), 3)); g.setAttribute('normal', new T.BufferAttribute(new Int8Array(BIN, p.nn, p.n * 4), 4, true)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(BIN, p.u, p.n * 2), 2));
-  g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(BIN, p.j, p.n * 4), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(BIN, p.w, p.n * 4), 4, true)); g.setIndex(new T.BufferAttribute(new Uint16Array(BIN, p.i, p.t), 1)); return geos[k] = g;
+  g.setAttribute('skinIndex', new T.BufferAttribute(new Uint8Array(BIN, p.j, p.n * 4), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(new Uint8Array(BIN, p.w, p.n * 4), 4, true)); g.setIndex(new T.BufferAttribute(new Uint16Array(BIN, p.i, p.t), 1)); const l = new T.BufferGeometry(); for (const a in g.attributes) l.setAttribute(a, g.attributes[a]); l.setIndex(new T.BufferAttribute(new Uint16Array(BIN, p.i2, p.t2), 1)); g.userData.longe = l; return geos[k] = g; // longe: os mesmos pontos com um quinto dos triângulos
 }
 /** Roupa e pele com a cor escolhida, sem trocar de textura. */
 function bodyMat(k, shirt, skin) {
@@ -130,6 +131,8 @@ export class Person {
     this.slot.position.set(-0.10, 0.07, 0); this.slot.rotation.x = -Math.PI / 2; this.pose = new Pose(); this.ph = i * 0.37; this.dir = 0; this.sp = 0; this.air = 0; this.gu = 0; this.hit = 0; this.t = i * 1.7; this.bt = 9; this.last = 0; this.dt = 0; this.vez = 0; this.rt = 9;
   }
   setArma(a) { if (this.arma && this.arma.tipo === a.tipo && this.arma.mod === a.mod) return; this.arma = { tipo: a.tipo, mod: a.mod }; this.slot.clear(); this.mao.clear(); this.peca = arma(a); this.peca.castShadow = true; (a.tipo === 'escudo' ? this.slot : this.mao).add(this.peca); }
+  /** De longe, o corpo é desenhado com menos triângulos. */
+  detalhe(d) { const g = bodyGeo(this.look.k), m = capricho.v ? 9 : 13, l = d > (this.mesh.geometry === g ? m : m - 1.5) ? g.userData.longe : g; if (this.mesh.geometry !== l) this.mesh.geometry = l; }
   setShirt(c) { this.color = c; if (ES.id !== 'ruinas') this.mat.userData.uCamisa.value.set(c); this.corPano(); }
   /** Panos soltos: capa e faixa da cintura nas ruínas; lenço no pescoço e pano na cintura na selva. */
   veste(k) {
@@ -154,7 +157,7 @@ export class Person {
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw), k = 1 - Math.exp(-dt * 22); this.va.set((p.vx - this.v0.x) / dt, (p.vy - this.v0.y) / dt, (p.vz - this.v0.z) / dt); this.v0.set(p.vx, p.ground ? 0 : p.vy, p.vz); this.ac = this.ac || [0, 0, 0]; const L = v => Math.max(-90, Math.min(90, v)); this.ac[0] += (L(this.va.x * c - this.va.z * s) - this.ac[0]) * k; this.ac[1] += (L(this.va.y) - this.ac[1]) * k; this.ac[2] += (L(this.va.x * s + this.va.z * c) - this.ac[2]) * k; const passo = Math.sin(this.ph * 12.57) * 26 * this.sp; for (const m of this.molas) m.update(dt, this.ac[0], this.ac[1] + passo, this.ac[2]);
     if (longe > 34) { for (const q of this.panos) q.novo = true; if (longe > 60) return; } const f = this.k;
     P('spine_01', C[0], 0, -0.04); P('neck_01', C[0], 3, -0.05); C[0][6] = 0.166 * f; P('pelvis', C[1], 0, 0.04); P('pelvis', C[1], 3, -0.06); C[1][6] = 0.172 * f; P('thigh_l', C[2], 0); P('calf_l', C[2], 3); C[2][6] = 0.105 * f; P('thigh_r', C[3], 0); P('calf_r', C[3], 3); C[3][6] = 0.105 * f; P('calf_l', C[4], 0); P('foot_l', C[4], 3); C[4][6] = 0.082 * f; P('calf_r', C[5], 0); P('foot_r', C[5], 3); C[5][6] = 0.082 * f; P('upperarm_l', C[6], 0); P('upperarm_r', C[6], 3); C[6][6] = 0.10 * f;
-    const raj = 0.6 + 0.4 * Math.sin(t * 0.37) + 0.25 * Math.sin(t * 1.13 + 2), V = ES.vento || [1.2, 0.1, 0.8], w = this.vv || (this.vv = [0, 0, 0]); for (let i = 0; i < 3; i++) w[i] = V[i] * raj; for (const q of this.panos) q.update(dt, C, w, t, longe < 15);
+    const raj = 0.6 + 0.4 * Math.sin(t * 0.37) + 0.25 * Math.sin(t * 1.13 + 2), V = ES.vento || [1.2, 0.1, 0.8], w = this.vv || (this.vv = [0, 0, 0]); for (let i = 0; i < 3; i++) w[i] = V[i] * raj; for (const q of this.panos) q.update(dt, C, w, t, longe < [15, 8, 7][capricho.v], (p.piso || 0) + 0.03);
   }
   /** Bateu na bola: a arma de fogo dispara na hora, os outros golpes chegam ao ponto certo. */
   acerta() { if (this.arma.tipo === 'fogo') { this.bt = Math.max(this.bt, 0.09); this.rt = 0; } else if (this.arma.tipo === 'espada') this.bt = Math.max(this.bt, 0.07); }
@@ -169,7 +172,7 @@ export class Person {
   update(p, dt, t, mood) {
     const g = this.root, c = G.clipes, v = Math.hypot(p.vx, p.vz); g.position.set(p.x, p.y, p.z); g.rotation.y = p.yaw; g.visible = p.alive || p.gone < 2.4; this.t += dt; const P = this.pose.clear();
     if (!p.alive) { this.dt += dt; P.add(c.morre, this.dt * 1.25, 1); this.apply(P, 1); g.scale.setScalar(1); if (p.gone > 1.9) g.position.y -= (p.gone - 1.9) * 1.4; return; }
-    this.dt = 0;
+    this.dt = 0; if (p.passeia) this.hit = 0;
     // corrida: o lado para onde anda em relação ao lado para onde olha escolhe entre oito passadas
     const run = Math.min(1, v / 5.5); this.sp += (run - this.sp) * (1 - Math.exp(-dt * 12)); if (v > 0.6) { const a = Math.atan2(p.vx, p.vz) - p.yaw; let d = Math.atan2(Math.sin(a - this.dir), Math.cos(a - this.dir)); this.dir += d * (1 - Math.exp(-dt * 14)); }
     this.ph += dt * (0.55 + v * 0.155) * 1.36 * (v > 0.4 ? 1 : 0.6); const cyc = this.ph;

@@ -2,6 +2,7 @@ package app.natampa;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Rect;
@@ -153,6 +154,15 @@ public final class Jogo extends Activity implements InputManager.InputDeviceList
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { return ""; }
         }
         @JavascriptInterface public void pronto() { runOnUiThread(() -> { if (!started) { started = true; Updater.check(Jogo.this, Jogo.this); } else if (nova != null) say("nova", nova); }); }
+        /** Impressão deste celular: só serve para o banimento, e não diz quem é a pessoa. */
+        @JavascriptInterface public String aparelho() {
+            try {
+                String id = android.provider.Settings.Secure.getString(getContentResolver(), android.provider.Settings.Secure.ANDROID_ID); if (id == null) return "";
+                byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(("natampa|" + id).getBytes("UTF-8")); StringBuilder s = new StringBuilder(); for (byte b : h) s.append(Character.forDigit(b >> 4 & 15, 16)).append(Character.forDigit(b & 15, 16)); return s.toString();
+            } catch (Exception e) { return ""; }
+        }
+        /** Convite do torneio: abre a lista de aplicativos para mandar. */
+        @JavascriptInterface public void compartilhar(String texto) { runOnUiThread(() -> { try { startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto), null)); } catch (Exception e) { /* sem aplicativo para mandar */ } }); }
         /** Trocar de estilo abre o jogo de novo, só com os arquivos do estilo escolhido. */
         @JavascriptInterface public void reabrir() { runOnUiThread(() -> { if (web != null) web.loadUrl(PAGINA); }); }
         @JavascriptInterface public void atualizar() { runOnUiThread(() -> Updater.update(Jogo.this, Jogo.this)); }

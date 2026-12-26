@@ -10,7 +10,7 @@ rm -rf build && mkdir -p build/{gen,cls,stub,tool}
 OUT=Na-Tampa.apk KS=chave.jks PW=file:senha.txt DBG=; cp AndroidManifest.xml build/
 case "${VARIANTE:-}" in
   anterior) sed -i 's/versionCode="[0-9]*" android:versionName="[^"]*"/versionCode="0" android:versionName="0.9"/' build/AndroidManifest.xml; OUT=../test/anterior.apk;;
-  teste) DBG=--debug-mode OUT=../test/teste.apk KS=build/t.jks PW=pass:teste123; keytool -genkeypair -keystore build/t.jks -storepass teste123 -keypass teste123 -alias t -keyalg RSA -validity 3000 -dname CN=teste 2>/dev/null;;
+  teste) sed -i 's/<application /<application android:usesCleartextTraffic="true" /' build/AndroidManifest.xml; DBG=--debug-mode OUT=../test/teste.apk KS=build/t.jks PW=pass:teste123; keytool -genkeypair -keystore build/t.jks -storepass teste123 -keypass teste123 -alias t -keyalg RSA -validity 3000 -dname CN=teste 2>/dev/null;;
 esac
 aapt package -f -m $DBG -J build/gen -M build/AndroidManifest.xml -S res -A ../www -I "$FW" -0 woff2 -F build/base.apk
 J="javac -nowarn -Xlint:-options -encoding UTF-8 -source 8 -target 8"

@@ -2,7 +2,10 @@ import * as T from 'three';
 import { Sim, LEVELS, REACH, angle, R } from './sim.js';
 import { Online } from './online.js';
 import { ESTILOS, TIPOS, FALTA } from './estilos.js';
-import { makeWorld, loadImages, QUEDA } from './world.js';
+import { makeWorld, loadImages, QUEDA, fura } from './world.js';
+import { capricho } from './pano.js';
+import { Passeio } from './passeio.js';
+import { clube } from './clube.js';
 import * as real from './people.js';
 import { Ball, Sparks, ring, Flash } from './ball.js';
 import { Golpes, retrato } from './efeitos.js';
@@ -17,7 +20,7 @@ const $ = s => document.querySelector(s), N = window.Nativo, clamp = (v, a, b) =
 const VERSAO = N && N.versao ? N.versao() : 'web';
 
 // ---------- o que fica guardado no aparelho
-const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, assist: true, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0 }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
+const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, fps: false, assist: true, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0 }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
 // quem vem das versões antigas continua com o que tinha escolhido e liberado
 if (store.lid) { store.arma.escudo = Math.max(0, ['panela', 'calota', 'pandeiro', 'bueiro', 'vinil'].indexOf(store.lid)); store.q = 0; store.learned = 0; delete store.lid; }
 if (store.shield) { store.arma.escudo = Math.max(0, ['madeira', 'bronze', 'pedra', 'jade', 'ouro'].indexOf(store.shield)); delete store.shield; }
@@ -34,8 +37,10 @@ await loadImages(NOMES, () => { $('#carga u').style.width = Math.round(++feitas 
 real.loadPeople(E); await new Promise(ok => setTimeout(ok, 30));
 
 // ---------- desenho
+// primeira vez: começa por um palpite pela memória e pelos núcleos; depois, uma vez por dia, tenta um degrau acima (da outra vez o celular podia só estar quente)
+if (store.gfx === 'auto') { const d = new Date().toDateString(), m = navigator.deviceMemory || 4, n = navigator.hardwareConcurrency || 8; if (store.qv !== 6) { store.qv = 6; store.q = m <= 2 ? 4 : m <= 3 || n <= 4 ? 3 : m <= 4 ? 2 : 0; } else if (store.qDia !== d && store.q > 0) store.q--; store.qDia = d; save(); }
 const canvas = $('#tela');
-const gl = new T.WebGLRenderer({ canvas, antialias: store.gfx !== 'baixo', powerPreference: 'high-performance' });
+const gl = new T.WebGLRenderer({ canvas, antialias: store.gfx === 'alto' || store.gfx === 'auto' && store.q < 3, powerPreference: 'high-performance' });
 gl.shadowMap.type = T.PCFShadowMap; gl.toneMapping = T.ACESFilmicToneMapping; gl.toneMappingExposure = E.exposicao;
 const scene = E.cena = new T.Scene(), cam = new T.PerspectiveCamera(54, 2, 0.1, 600), world = makeWorld(scene, gl, E); window.DADOS = null; // os arquivos já viraram imagem e malha: solta a memória
 const sun = new T.DirectionalLight(...E.luzSol), hemi = new T.HemisphereLight(...E.luzCeu); sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 4, far: 70 }); sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.03; sun.shadow.radius = 2; scene.add(sun, sun.target, hemi);
@@ -44,16 +49,17 @@ if (world.cubo) { const pm = new T.PMREMGenerator(gl); scene.environment = pm.fr
 const veu = new T.Mesh(new T.CircleGeometry(R + 2, 48).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: E.veu ? E.veu[0] : 0, color: E.veu ? E.veu[1] : '#000000' })); veu.position.y = 0.03; veu.receiveShadow = true; veu.renderOrder = 3; scene.add(veu);
 const ball = new Ball(scene, E), sparks = new Sparks(scene, ball.fumo), dust = new Sparks(scene, ball.fumo, { n: 60, size: 0.75, add: false, grav: -0.5, fade: 1.5, drag: 2.6 }), flash = new Flash(scene), golpes = new Golpes(scene, E, { dust, flash });
 const add = !E.cheio, reach = ring(scene, 0.07, { thick: 0.022, fill: 0.05, add }), aprox = ring(scene, 0.075, { thick: 0.03, add }), mark = ring(scene, 0.065, { thick: 0.10, fill: 0.25, add }), drop = [], BRANCO = E.aro;
-const dropMat = new T.MeshBasicMaterial({ map: ball.fumo, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false }), dropGeo = new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);
+const dropMat = new T.MeshBasicMaterial({ map: ball.fumo, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false }), dropMatFora = dropMat.clone(), dropGeo = new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);
 // quanto sol bate em cada ponto do campo: quem entra na sombra da copa escurece junto
 const luz = !world.imagemChao ? () => 1 : (() => { const c = document.createElement('canvas'); c.width = c.height = 92; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(world.imagemChao, 0, 0, 92, 92); const d = g.getImageData(0, 0, 92, 92).data; return (x, z) => { const i = clamp(Math.floor(x + 46), 0, 91), j = clamp(Math.floor(z + 46), 0, 91), v = d[(j * 92 + i) * 4] / 255; return clamp((v * v * 4 - 0.45) / 2.0, 0, 1); }; })();
 
-const STEPS = [[1.6, 1, 1], [1.3, 1, 1], [1.1, 1, 1], [0.95, 0, 1], [0.8, 0, 0], [0.62, 0, 0]]; // nitidez, sombra, capim
+// pontos na tela, sombra, capim, folhas de enfeite, chão nítido de lado, detalhe do chão, capricho dos panos (0 é o melhor)
+const STEPS = [[1.6, 1, 1, 1, 6, 1, 0], [1.3, 1, 1, 1, 4, 1, 0], [1.1, 1, 1, 0, 3, 0, 1], [0.95, 0, 1, 0, 2, 0, 1], [0.8, 0, 0, 0, 2, 0, 2], [0.62, 0, 0, 0, 1, 0, 2]];
 let quality = 0;
 function fit() {
-  const s = store.gfx === 'alto' ? [2, 1, 1] : store.gfx === 'baixo' ? [0.8, 0, 0] : STEPS[quality = clamp(store.q, 0, 5)];
+  const s = store.gfx === 'alto' ? [2, 1, 1, 1, 8, 1, 0] : store.gfx === 'baixo' ? STEPS[4] : STEPS[quality = clamp(store.q, 0, 5)];
   gl.setPixelRatio(Math.min(devicePixelRatio || 1, s[0])); gl.setSize(innerWidth, innerHeight, false);
-  gl.shadowMap.enabled = sun.castShadow = !!s[1]; veu.visible = !!s[1] && !!E.veu; veu.material.needsUpdate = true; world.capim(!!s[2]);
+  gl.shadowMap.enabled = sun.castShadow = !!s[1]; veu.visible = !!s[1] && !!E.veu; veu.material.needsUpdate = true; world.capim(!!s[2]); world.folhas(!!s[3]); world.nitidez(s[4]); world.chaoFino(!!s[5]); capricho.v = s[6];
   { const px = gl.getPixelRatio() * innerHeight / (2 * Math.tan(cam.fov * Math.PI / 360)); sparks.px.value = dust.px.value = px; world.px(px); }
   for (const d of drop) d.visible = !s[1]; dropMat.visible = !s[1];
   cam.aspect = innerWidth / innerHeight; view();
@@ -64,25 +70,42 @@ function watch(ms) { // se o aparelho não acompanha, baixa a nitidez sozinho
   if (store.gfx !== 'auto' || ms > 250 || frames < 60) return;
   slowSum += ms; if (++slowN < 50) return;
   const avg = slowSum / slowN; slowSum = slowN = 0;
-  if (avg > 21 && quality < 5) { store.q = Math.min(5, quality + (avg > 38 ? 2 : 1)); save(); fit(); }
+  if (avg > 18.4 && quality < 5) { store.q = Math.min(5, quality + (avg > 34 ? 2 : 1)); save(); fit(); } // a meta é 60 quadros por segundo
 }
 
 // ---------- estado
 let state = 'menu', panel = 'menu', sim, people = [], last = 0, clock = 0, slow = 0, olhado = -1, shake = 0, endAt = 0, wasHot = false, autoplay = false, frames = 0, elenco = null;
+const passeio = new Passeio(world.chao), extras = new Map(); let assiste = false; // quem está fora da rodada anda em volta da arena
 const view3 = { yaw: 0, pitch: 0.24, x: 0, y: 1.6, z: 0, dist: 6.3 };
 const input = new Input();
 input.bind($('#area'), $('#base'), $('#pino'), { block: $('#bbloqueio'), jump: $('#bpulo'), dash: $('#bimpulso'), pause: $('#bpausa'), mic: $('#bmic') });
 
 function start(opt) {
+  passeio.sai('eu'); assiste = false; for (const [id, q] of extras) { scene.remove(q.root, q.sombra); q.dispose(); extras.delete(id); } if (opt.mode !== 'online') passeio.limpa();
   for (const p of people) { scene.remove(p.root); p.dispose(); } for (const d of drop.splice(0)) scene.remove(d);
   sim = new Sim(opt); elenco = opt.lista || null; // no online cada pessoa vem com apelido, cor e arma
   people = sim.people.map((p, i) => { const L = elenco && elenco[i], q = new Person(L && i ? 1 + (L.lugar + 4) % 5 : i, L ? E.camisas[L.cor] : i ? null : E.camisas[store.cor], L ? L.arma : i ? null : minha()); q.vazio = false; scene.add(q.root); const d = new T.Mesh(dropGeo, dropMat); d.position.y = 0.04; d.visible = !gl.shadowMap.enabled; scene.add(d); drop.push(d); return q; });
   if (opt.cena) posar(); ball.reset(sim.ball); golpes.limpa(); slow = shake = endAt = 0; olhado = -1; etiquetas(); wasHot = false; input.release();
-  const p = sim.people[foco()]; Object.assign(view3, { x: p.x, z: p.z, yaw: Math.atan2(-p.x, -p.z), pitch: 0.24 });
+  const p = sim.people[foco()]; if (opt.lista) for (const L of opt.lista) if (!L.fora) passeio.sai(L.net); Object.assign(view3, { x: p.x, z: p.z, yaw: Math.atan2(-p.x, -p.z), pitch: 0.24 });
 }
 const online = () => !!sim && sim.mode === 'online', nomeDe = i => elenco && elenco[i] ? elenco[i].nome : real.botName(i), idDe = i => i === 0 ? 'eu' : elenco && elenco[i] ? elenco[i].net : 'bot' + i;
 /** Quem a câmera acompanha: você; no online, depois de sair da rodada, quem está com a bola. */
 function foco() { if (!online() || (sim.people[0].alive || (!sim.people[0].fora && sim.people[0].gone < 1.6))) return 0; const b = sim.ball, k = b.posse >= 0 ? b.posse : b.target; if (olhado > 0 && sim.people[olhado] && sim.people[olhado].alive && clock - trocou < 2.5) return olhado; const q = k > 0 && sim.people[k].alive ? k : sim.people.findIndex((p, i) => i && p.alive); if (q !== olhado) trocou = clock; return olhado = q > 0 ? q : Math.max(0, sim.people.findIndex((p, i) => i && !p.fora)); } let trocou = -9;
+/** Quem a câmera acompanha de verdade: você andando do lado de fora, ou alguém da partida. */
+const visto = () => passeando() ? passeio.eu : sim.people[foco()], passeando = () => !!passeio.eu && !assiste;
+/** Onde está a pessoa i: na arena ou, se saiu da rodada, andando em volta. */
+const corpo = i => { const p = sim.people[i]; return p.alive ? p : passeio.de(i ? idDe(i) : 'eu') || p; };
+/** Saiu da rodada no online: aparece do lado de fora e pode andar. O botão grande troca entre andar e acompanhar a bola. */
+function passeia(dt, cmd) {
+  const p = sim.people[0], pode = online() && !p.alive && (p.fora || p.gone > 1.7); if (!pode) { if (passeio.eu) { passeio.sai('eu'); assiste = false; } } else {
+    if (!passeio.eu) { const w = passeio.comeca(p.x, p.z); Object.assign(view3, { x: w.x, y: w.y + 1.62, z: w.z, yaw: w.yaw, pitch: 0.16, rec: 5 }); assiste = false; }
+    if (cmd && cmd.block) { assiste = !assiste; snd.play.toque(); if (!assiste) { const w = passeio.eu; Object.assign(view3, { x: w.x, y: w.y + 1.62, z: w.z, yaw: Math.atan2(-w.x, -w.z), pitch: 0.16, rec: 5 }); } }
+    const s = Math.sin(view3.yaw), c = Math.cos(view3.yaw); passeio.anda(dt, cmd && !assiste ? { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, jump: cmd.jump, dash: cmd.dash } : { mx: 0, mz: 0 });
+  }
+  passeio.passo(dt); // quem passeia e não está nesta rodada precisa de um corpo próprio
+  if (online()) for (const [id, w] of passeio.gente) { if (id === 'eu' || extras.has(id) || elenco.some(L => L.net === id && !L.fora)) continue; const m = on.sala && on.sala.membros.get(id); if (!m || extras.size > 9) continue; const q = new Person(1 + (m.lugar + 4) % 5, E.camisas[m.cor], { tipo: m.arma[0], mod: m.arma[1] }); q.vazio = false; scene.add(q.root); q.sombra = new T.Mesh(dropGeo, dropMatFora); scene.add(q.sombra); q.tag = etiquetaDe(m.nome); extras.set(id, q); }
+  for (const [id, q] of extras) if (!passeio.de(id)) { scene.remove(q.root, q.sombra); q.dispose(); q.tag.e.remove(); extras.delete(id); }
+}
 // menu: você e o parceiro olhando a cachoeira
 function posar() { const [a, b] = sim.people; Object.assign(a, { x: 0.25, z: -17.6, yaw: 3.0 }); Object.assign(b, { x: 1.95, z: -17.9, yaw: -2.9 }); }
 let lastOpt = { mode: 'treino' };
@@ -91,18 +114,18 @@ function playGame(opt) { lastOpt = opt; state = 'jogo'; start(opt); show(null); 
 // ---------- telas
 const tela = new Layout(store, save, input, () => { if (panel === 'layout') { $('#lnome').textContent = PECAS[tela.sel][0]; steps(); } });
 const voz = new Voz({ manda: (k, d) => on.fala(k, d), saida: snd.saidaVoz, nivel: snd.nivel, mudou: e => micMudou(e), pode: () => on.temVoz && on.sala.gente.length > 1 });
-const panels = ['menu', 'novas', 'estilo', 'arena', 'online', 'sala', 'visual', 'ajustes', 'som', 'toque', 'voz', 'layout', 'controles', 'pausa', 'final', 'novidade'], ABAS = ['ajustes', 'som', 'toque', 'voz'], PASSOS = ['arena', 'online', 'sala', 'layout', ...ABAS];
+const panels = ['conta', 'torneio', 'dono', 'pessoa', 'banido', 'menu', 'novas', 'estilo', 'arena', 'online', 'sala', 'visual', 'ajustes', 'som', 'toque', 'voz', 'layout', 'controles', 'pausa', 'final', 'novidade'], ABAS = ['ajustes', 'som', 'toque', 'voz'], PASSOS = ['arena', 'online', 'sala', 'layout', 'torneio', 'dono', ...ABAS];
 let focus = null;
 function show(name) {
   panel = name; document.body.classList.toggle('empainel', !!name); for (const p of panels) $('#' + p).hidden = p !== name;
-  $('#jogo').hidden = !(state === 'jogo' && !name) && name !== 'layout'; setFocus(null); if (tela.aberto !== (name === 'layout')) tela.abre(name === 'layout'); if (name !== 'sala') salaDe = '';
+  $('#jogo').hidden = !(state === 'jogo' && !name) && name !== 'layout'; setFocus(null); if (tela.aberto !== (name === 'layout')) tela.abre(name === 'layout'); if (name !== 'sala' && name !== 'torneio' && name !== 'pessoa') salaDe = '';
   if (name && (input.usingPad || keyNav) && (name !== 'sala' || salaDe)) setFocus(first(name)); // na sala de espera nada vem marcado: um A repetido não pode ligar o microfone nem sair
-  if (name === 'menu') menuText(); if (PASSOS.includes(name)) steps(); if (name === 'online' || name === 'sala') telaOnline(); if (name === 'som') telaSom(); if (name === 'pausa') { $('#bdenovo').hidden = online(); $('#bgente').hidden = !online(); $('#bsair').textContent = online() ? 'Leave room' : 'Quit to menu'; $('#pausa h2').textContent = online() ? 'Online' : 'Paused'; } if (name === 'novas') novas(); if (state === 'menu') view(); if (name === 'visual') { aba = store.arma.tipo; looks(true); } if (name === 'estilo') styles();
+  if (name === 'menu') menuText(); if (PASSOS.includes(name)) steps(); if (name === 'online' || name === 'sala') telaOnline(); if (name === 'torneio') cl.telaTorneio(); if (name === 'dono') cl.telaDono(); if (name === 'pessoa') cl.telaPessoa(); if (name === 'conta') cl.telaConta(); cl.telaVoto(); if (name === 'som') telaSom(); if (name === 'pausa') { $('#bdenovo').hidden = online(); $('#bgente').hidden = !online(); $('#bchave').hidden = !on.tor; $('#bsair').textContent = online() ? 'Leave room' : 'Quit to menu'; $('#pausa h2').textContent = online() ? 'Online' : 'Paused'; } if (name === 'novas') novas(); if (state === 'menu') view(); if (name === 'visual') { aba = store.arma.tipo; looks(true); } if (name === 'estilo') styles();
   if (name) input.release();
 }
 let keyNav = false, salaDe = '';
 const buttons = name => [...document.querySelectorAll(`#${name} button, #${name} input`)].filter(b => !b.disabled && !b.hidden && b.offsetParent !== null || b.closest('.painel') && b.getClientRects().length);
-const first = name => { const f = $(`#${name} [data-foco]`); return f && !f.disabled && !f.hidden ? f : buttons(name).find(b => b.tagName !== 'INPUT'); };
+const first = name => { const f = [...document.querySelectorAll(`#${name} [data-foco]`)].find(b => !b.disabled && b.getClientRects().length); return f ? f : buttons(name).find(b => b.tagName !== 'INPUT'); };
 function setFocus(b) { if (focus) focus.classList.remove('foco'); focus = b; if (b) { b.classList.add('foco'); b.scrollIntoView({ block: 'nearest' }); } }
 function moveFocus(dx, dy) {
   if (!panel) return; const all = buttons(panel); if (!focus || !all.includes(focus)) { setFocus(first(panel)); return; }
@@ -116,6 +139,7 @@ function moveFocus(dx, dy) {
   }
   if (best) { setFocus(best); snd.play.toque(); }
 }
+const cl = { telaVoto() {} }; // as telas da conta e do torneio entram aqui quando o online estiver pronto
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 function menuText() {
   $('#recTreino').textContent = store.best ? 'Best: ' + plural(store.best, 'block', 'blocks') : 'With a partner';
@@ -126,7 +150,7 @@ const YES = v => v ? 'Yes' : 'No', LIGA = v => v ? 'On' : 'Off', cem = v => Math
 const OPT = {
   bots: { text: v => v, move: d => { store.bots = clamp(store.bots + d, 1, 5); } },
   level: { text: v => LEVELS[v].name, move: d => { const k = Object.keys(LEVELS); store.level = k[clamp(k.indexOf(store.level) + d, 0, 2)]; } },
-  music: { text: LIGA, flip: 1 }, sound: { text: LIGA, flip: 1 }, vibra: { text: v => ({ tudo: 'Phone and controller', celular: 'Phone only', controle: 'Controller only', nada: 'Off' })[v], move: d => { const k = ['nada', 'controle', 'celular', 'tudo']; store.vibra = k[clamp(k.indexOf(store.vibra) + d, 0, 3)]; } }, cps: { text: v => v ? 'Show' : 'Hide', flip: 1 }, mostraPlacar: { text: YES, flip: 1 }, botsOn: { text: YES, flip: 1 }, toca: { text: LIGA, flip: 1 }, ouve: { text: YES, flip: 1 }, micJa: { text: YES, flip: 1 }, vozvol: { text: v => v, move: d => { store.vozvol = clamp(store.vozvol + d, 1, 5); } },
+  music: { text: LIGA, flip: 1 }, sound: { text: LIGA, flip: 1 }, vibra: { text: v => ({ tudo: 'Phone and controller', celular: 'Phone only', controle: 'Controller only', nada: 'Off' })[v], move: d => { const k = ['nada', 'controle', 'celular', 'tudo']; store.vibra = k[clamp(k.indexOf(store.vibra) + d, 0, 3)]; } }, cps: { text: v => v ? 'Show' : 'Hide', flip: 1 }, fps: { text: v => v ? 'Show' : 'Hide', flip: 1 }, mostraPlacar: { text: YES, flip: 1 }, botsOn: { text: YES, flip: 1 }, toca: { text: LIGA, flip: 1 }, ouve: { text: YES, flip: 1 }, micJa: { text: YES, flip: 1 }, vozvol: { text: v => v, move: d => { store.vozvol = clamp(store.vozvol + d, 1, 5); } },
   btam: { text: () => cem(store.tela.s), move: d => { store.tela.s = clamp(Math.round((store.tela.s + d * 0.1) * 10) / 10, 0.6, 1.3); } }, btra: { text: () => cem(1 - store.tela.o), move: d => { store.tela.o = clamp(Math.round((store.tela.o - d * 0.1) * 10) / 10, 0.1, 1); } },
   ltam: { text: () => cem(tela.peca(tela.sel).s || 1), move: d => tela.tamanho(d) }, ltra: { text: () => { const o = tela.peca(tela.sel).o; return cem(1 - (o === undefined ? 1 : o)); }, move: d => tela.transp(d) },
   meuSom: { text: v => v ? 'Mine' : 'Game sound', flip: 1 }, somTodos: { text: YES, flip: 1 }, assist: { text: YES, flip: 1 },
@@ -165,12 +189,12 @@ function botao() { const b = $('#bbloqueio'); for (const t of TIPOS) b.classList
 function styles() { for (const b of document.querySelectorAll('#estilos button')) b.classList.toggle('atual', b.dataset.estilo === store.estilo); }
 for (const b of document.querySelectorAll('#estilos button')) b.onclick = () => {
   snd.unlock(); snd.play.toque(); store.viu = 1; const id = b.dataset.estilo; if (id === store.estilo) { save(); GO.menu(); return; }
-  store.estilo = id; store.q = 0; save(); $('#carga').classList.remove('foi'); $('#carga u').style.width = '0'; $('#carga').dataset.para = id; window.name = 'natampa:' + JSON.stringify(store); setTimeout(() => { try { gl.forceContextLoss(); } catch { /* segue */ } N && N.reabrir ? N.reabrir() : location.reload(); }, 60);
+  store.estilo = id; save(); $('#carga').classList.remove('foi'); $('#carga u').style.width = '0'; $('#carga').dataset.para = id; window.name = 'natampa:' + JSON.stringify(store); setTimeout(() => { try { gl.forceContextLoss(); } catch { /* segue */ } N && N.reabrir ? N.reabrir() : location.reload(); }, 60);
 };
 let updating = false, newText = '';
 
 const GO = {
-  treino: () => playGame({ mode: 'treino' }), arena: () => show('arena'), jogarArena: () => playGame({ mode: 'arena', bots: store.bots, level: store.level }), visual: () => show('visual'), estilo: () => show('estilo'), ajustes: () => show('ajustes'), controles: () => show('controles'), novas: () => show('novas'), toque: () => show('toque'), voz: () => show('voz'), layout: () => abreLayout(), fechaLayout: () => { save(); show('toque'); }, proximo: () => tela.proximo(), zeraUm: () => tela.zera(false), zeraLayout: () => { tela.zera(true); steps(); say('Layout reset'); }, mic: () => micro(), gente: () => { salaDe = 'pausa'; show('sala'); }, voltaSala: () => show('pausa'),
+  treino: () => playGame({ mode: 'treino' }), arena: () => show('arena'), jogarArena: () => playGame({ mode: 'arena', bots: store.bots, level: store.level }), visual: () => show('visual'), estilo: () => show('estilo'), ajustes: () => show('ajustes'), controles: () => show('controles'), novas: () => show('novas'), toque: () => show('toque'), voz: () => show('voz'), layout: () => abreLayout(), fechaLayout: () => { save(); show('toque'); }, proximo: () => tela.proximo(), zeraUm: () => tela.zera(false), zeraLayout: () => { tela.zera(true); steps(); say('Layout reset'); }, mic: () => micro(), gente: () => { salaDe = 'pausa'; show('sala'); },  voltaSala: () => show('pausa'),
   voltarAjustes: () => show(state === 'jogo' ? 'pausa' : 'menu'), menu: () => { if (!store.viu) { store.viu = 1; save(); } toMenu(); }, continuar: () => { show(null); snd.hush(false); last = 0; }, sairJogo: () => { if (online() || on.dentro) saiSala(); toMenu(); }, online: () => { show('online'); on.abre(); }, entrar: () => { gravaApelido(); on.entra(); }, tentar: () => on.abre(), sairSala: () => { saiSala(); toMenu(); }, fechaOnline: () => { gravaApelido(); if (!on.dentro) saiSala(); show('menu'); }, som: () => show('som'), depois: () => show('menu'), atualizarJa: () => { show('menu'); $('#batualizar').onclick(); }, denovo: () => { snd.hush(false); playGame(lastOpt); },
 };
 const BACK = { novas: 'menu', toque: 'voltarAjustes', voz: 'voltarAjustes', layout: 'fechaLayout', estilo: 'menu', arena: 'menu', visual: 'menu', online: 'fechaOnline', sala: 'sairSala', som: 'voltarAjustes', novidade: 'depois', ajustes: 'voltarAjustes', controles: 'ajustes', pausa: 'continuar', final: 'menu' };
@@ -180,7 +204,7 @@ function pause() { if (state === 'jogo' && !panel) { show('pausa'); if (!online(
 // chamadas pelo Android
 let saiu = 0; window.pausar = () => { voz.pausa(); if (online() || on.dentro) { input.release(); if (!saiu) saiu = Date.now(); } else pause(); snd.hush(true); };
 window.retomar = () => { last = 0; if (saiu && !document.hidden) { const f = Date.now() - saiu; saiu = 0; if (f > 6000) on.volta(); } if (!document.hidden) voz.retoma(); if (!updating) aviso(newText ? 'nova' : 'parado', newText); if (panel !== 'pausa') snd.hush(false); };
-window.voltar = () => { if (state === 'jogo' && !panel) { pause(); return true; } if (panel === 'sala' && salaDe) { show('pausa'); return true; } if (BACK[panel]) { GO[BACK[panel]](); return true; } return false; };
+window.voltar = () => { if (panel === 'banido') return false; if (state === 'jogo' && !panel) { pause(); return true; } if (panel === 'sala' && salaDe) { show('pausa'); return true; } if (BACK[panel]) { GO[BACK[panel]](); return true; } return false; };
 // botão de atualizar: sempre à vista no menu
 let viuNova = false, publicada = null;
 function telaNova(v, texto, de) { $('#ntitulo').textContent = 'Update available'; $('#ntexto').textContent = (de === 'online' ? `You need version ${v} to play online. Everything else keeps working without updating.` : `Version ${v} is ready to download.`) + (texto ? `\n\n${texto}` : ''); show('novidade'); }
@@ -191,7 +215,7 @@ function aviso(kind, text) {
   const b = $('#batualizar'), v = VERSAO === 'web' ? '' : 'Version ' + VERSAO; updating = kind === 'baixando'; if (kind === 'nova') newText = text; b.classList.toggle('nova', kind === 'nova'); b.classList.toggle('gira', updating); b.querySelector('span').textContent = kind === 'nova' ? text : 'Update'; $('#nversao').textContent = kind === 'nova' || kind === 'parado' ? v : text;
 }
 const resumo = p => { const n = p.notas || {}, L = [...(n.add || []), ...(n.fix || [])].slice(0, 4); return L.length ? L.map(x => '• ' + x).join('\n') : p.novidades || ''; };
-function novas() { store.visto = VERSAO; save(); $('#bnovasat').hidden = !publicada; mostra($('#notas'), VERSAO, publicada); }
+function novas() { store.visto = VERSAO; save(); $('#bnovasat').hidden = !publicada; mostra($('#notas'), VERSAO, publicada, !!store.srv); }
 window.novidade = aviso;
 $('#batualizar').onclick = () => { snd.unlock(); snd.play.toque(); if (updating) return; if (N && N.atualizar) N.atualizar(); else $('#nversao').textContent = 'Works in the installed app.'; };
 document.addEventListener('visibilitychange', () => { document.hidden ? window.pausar() : window.retomar(); });
@@ -212,7 +236,8 @@ function hud(reset) {
   if (shown.v !== p.lives) { shown.v = p.lives;[...$('#vidas').children].forEach((e, i) => e.classList.toggle('foi', i >= p.lives)); }
   if (arena) sim.people.slice(1).filter(q => !q.fora).forEach((q, i) => { const e = $('#vivos').children[i]; if (put('b' + i, e, nomeDe(q.id) + (q.lives > 0 ? ' ' + q.lives : ''))) e.classList.toggle('foi', !q.alive); });
   const pad = input.usingPad; if (shown.pad !== pad) { shown.pad = pad; $('#jogo').classList.toggle('compad', pad); }
-  const w = p.block <= 0 && p.rest > 0, w2 = p.dashRest > 0; if (shown.w !== w) { shown.w = w; $('#bbloqueio').classList.toggle('espera', w); } if (shown.w2 !== w2) { shown.w2 = w2; $('#bimpulso').classList.toggle('espera', w2); }
+  { const e = passeio.eu ? assiste ? 2 : 1 : 0; if (shown.pas !== e) { shown.pas = e; const j = $('#jogo').classList; j.toggle('passeia', e === 1); j.toggle('assiste', e === 2); $('#bbloqueio').setAttribute('aria-label', e === 1 ? 'Follow the ball' : e ? 'Walk around' : 'Block'); } }
+  const w = p.alive && p.block <= 0 && p.rest > 0, w2 = p.alive && p.dashRest > 0; if (shown.w !== w) { shown.w = w; $('#bbloqueio').classList.toggle('espera', w); } if (shown.w2 !== w2) { shown.w2 = w2; $('#bimpulso').classList.toggle('espera', w2); }
 }
 function say(text) { const a = $('#aviso'); a.textContent = text; a.classList.toggle('longo', text.length > 4); a.classList.remove('sobe'); void a.offsetWidth; a.classList.add('sobe'); }
 function hint(text) { const d = $('#dica'); if (d.hidden === !!text || (text && d.textContent !== text)) { d.hidden = !text; if (text) d.textContent = text; } }
@@ -267,35 +292,44 @@ function finish() {
 // ---------- em cima da cabeça: apelido (no online) e toques por segundo (se você quiser ver)
 let etiq = []; const ep = new T.Vector3();
 function etiquetas() { const box = $('#etiquetas'); box.innerHTML = ''; etiq = sim && sim.mode !== undefined && state === 'jogo' ? sim.people.map((p, i) => { const e = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); e.append(b, s); if (!i) e.className = 'eu'; if (online() && i) b.textContent = nomeDe(i); box.append(e); return { e, s, v: -1, on: null, x: -9, y: -9 }; }) : []; }
+function etiquetaDe(nome) { const e = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); e.append(b, s); b.textContent = nome; $('#etiquetas').append(e); return { e, s, v: -1, on: null, x: -9, y: -9 }; }
+/** Põe uma etiqueta em cima de quem está em p. Devolve se ela aparece. */
+function prega(q, p, ver) {
+  if (ver) { ep.set(p.x, p.y + 2.12, p.z).project(cam); ver = ep.z < 1 && Math.abs(ep.x) < 1.05 && Math.abs(ep.y) < 1.1; }
+  if (q.on !== ver) { q.on = ver; q.e.style.opacity = ver ? 1 : 0; } if (!ver) return false; const x = Math.round((ep.x + 1) * innerWidth * 5) / 10, y = Math.round((1 - ep.y) * innerHeight * 5) / 10; if (x !== q.x || y !== q.y) { q.x = x; q.y = y; q.e.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; } return true;
+}
 function etiqueta(dt) {
   const mostra = store.cps, rede = online(); if (!mostra && !rede) { if (etiq.vis !== false) { etiq.vis = false; $('#etiquetas').hidden = true; } return; } if (etiq.vis !== true) { etiq.vis = true; $('#etiquetas').hidden = false; }
   etiq.forEach((q, i) => {
-    const p = sim.people[i]; if (!p) return; let ver = p.alive && people[i].root.visible && (mostra || i > 0); if (ver) { ep.set(p.x, p.y + 2.12, p.z).project(cam); ver = ep.z < 1 && Math.abs(ep.x) < 1.05 && Math.abs(ep.y) < 1.1; }
-    if (q.on !== ver) { q.on = ver; q.e.style.opacity = ver ? 1 : 0; } if (!ver) return; const x = Math.round((ep.x + 1) * innerWidth * 5) / 10, y = Math.round((1 - ep.y) * innerHeight * 5) / 10; if (x !== q.x || y !== q.y) { q.x = x; q.y = y; q.e.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; }
-    const v = mostra ? sim.cps(p) : -2; if (v !== q.v) { q.v = v; q.s.textContent = v < 0 ? '' : v + ' cps'; q.s.className = v > 5 ? 'alto' : ''; }
-  });
+    if (!sim.people[i]) return; const p = corpo(i); if (!prega(q, p, p.alive && people[i].root.visible && (mostra && !p.passeia || i > 0))) return;
+    const v = mostra && !p.passeia ? sim.cps(p) : -2; if (v !== q.v) { q.v = v; q.s.textContent = v < 0 ? '' : v + ' cps'; q.s.className = v > 5 ? 'alto' : ''; }
+  }); for (const [id, q] of extras) { const p = passeio.de(id); if (p) prega(q.tag, p, q.root.visible); }
 }
 
 // ---------- online
 const on = new Online(store, save, {
-  mudou: () => { if (panel === 'online' || panel === 'sala') telaOnline(); if (on.estado === 'caiu') avisoTela('No connection. Trying to get back…'); else avisoTela(''); if (on.estado === 'entrando' && panel !== 'sala') { if (state === 'jogo') return; show('sala'); } else if (on.estado === 'cheia' || on.estado === 'fechado' || on.estado === 'semrede') { if (panel === 'sala') show('online'); } },
-  comeca: opt => { const de = salaDe, p = panel && panel !== 'online' && (panel !== 'sala' || de) ? panel : ''; if (p !== 'layout') playGame(opt); else { lastOpt = opt; state = 'jogo'; start(opt); hud(true); $('#jogo').hidden = false; } if (p && p !== 'layout') { salaDe = de; show(p); } for (const L of opt.lista) if (!L.bot && !L.fora && L.net !== store.eu && !store.somTodos) snd.usa(L.net, ''); return sim; },
-  fim: r => { resultado = r; if (r.nova) say(on.sala && on.sala.esperando ? 'Waiting for players' : 'New round!'); else if (r.venci) { say('You won!'); snd.play.venceu(); buzz(400, 255); } else say(r.nome ? r.nome + ' won!' : 'Round over'); setTimeout(() => { if (on.dentro && on.sala && on.sala.fase === 'intervalo' && !panel) show('sala'); }, r.nova ? 700 : 2300); },
-  aviso: t => say(t), velha: v => { publicada = v; if (panel === 'online') telaNova(v.versao, resumo(v), 'online'); }, som: (id, d) => snd.usa(id, d), voz: (id, k, d) => voz.recebe(id, k, d), foi: q => voz.esquece(q.id),
+  mudou: () => { if (panel === 'online' || panel === 'sala') telaOnline(); if (on.estado === 'caiu') avisoTela('No connection. Trying to get back…'); else if (caiuAntes) avisoTela(''); caiuAntes = on.estado === 'caiu'; if (!on.sala && cl.semVoto) cl.semVoto(); if (on.estado === 'conta' && (panel === 'online' || panel === 'torneio')) { show('conta'); return; } if (panel === 'torneio') cl.telaTorneio(); if (on.emTorneio) return; if (on.estado === 'entrando' && panel !== 'sala') { if (state === 'jogo') return; show('sala'); } else if (on.estado === 'cheia' || on.estado === 'fechado' || on.estado === 'semrede') { if (panel === 'sala') show('online'); } },
+  comeca: opt => { const de = salaDe, p = panel && panel !== 'online' && (panel !== 'sala' || de) && (panel !== 'torneio' || de) ? panel : ''; if (p !== 'layout') playGame(opt); else { lastOpt = opt; state = 'jogo'; start(opt); hud(true); $('#jogo').hidden = false; } if (p && p !== 'layout') { salaDe = de; show(p); } for (const L of opt.lista) if (!L.bot && !L.fora && L.net !== store.eu && !store.somTodos) snd.usa(L.net, ''); return sim; },
+  fim: r => { resultado = r; if (r.nova) say(on.sala && on.sala.esperando ? 'Waiting for players' : 'New round!'); else if (r.venci) { say('You won!'); snd.play.venceu(); buzz(400, 255); } else say(r.nome ? r.nome + ' won!' : 'Round over'); setTimeout(() => { if (on.dentro && on.sala && on.sala.fase === 'intervalo' && !panel) show(on.tor ? 'torneio' : 'sala'); }, r.nova ? 700 : 2300); },
+  torneio: t => cl.torneio(t), voto: v => cl.votou(v), votoFim: v => cl.votoFim(v), painel: p => cl.painel(p), painelMudou: () => cl.painelMudou(), erro: e => cl.erro(e), banido: t => { if (state === 'jogo' && on.estado === 'banido') toMenu(); cl.banido(t); if (t !== 'total' && panel !== 'online') show('online'); }, criado: c => cl.criado(c), contatoOk: () => cl.contatoOk(), entrou: () => cl.entrou(), expulso: t => { toMenu(); show('online'); recado(t, 7); },
+  aviso: t => say(t), velha: v => { publicada = v; if (panel === 'online') telaNova(v.versao, resumo(v), 'online'); }, som: (id, d) => snd.usa(id, d), voz: (id, k, d) => voz.recebe(id, k, d), foi: q => { voz.esquece(q.id); passeio.sai(q.id); }, passeio: () => passeio.eu && state === 'jogo' ? passeio.corpo() : null, anda: (id, a) => { const k = elenco ? elenco.findIndex(L => L.net === id && !L.fora) : -1; if (k > 0 && sim.people[k].alive) return; passeio.recebe(id, a); },
 });
-let resultado = null, contagem = -1;
+let resultado = null, contagem = -1, caiuAntes = false;
 function avisoTela(t) { const e = $('#ligacao'); e.hidden = !t; e.textContent = t; }
 function gravaApelido() { const i = $('#apelido'); i.value = on.apelido(i.value); i.blur(); }
 $('#apelido').addEventListener('change', gravaApelido); $('#apelido').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { gravaApelido(); } });
-const linhaP = (m, eu) => { const tr = document.createElement('tr'), td = t => { const d = document.createElement('td'); d.textContent = t; tr.append(d); }; td(m.nome + (eu ? ' (you)' : '')); for (let i = 0; i < 3; i++) td(m.v ? m.v[i] : '–'); const d = document.createElement('td'), b = document.createElement('button'); tr.append(d); if (eu) tr.className = 'eu'; else { const calado = voz.mudos.has(m.id); b.textContent = calado ? 'Unmute' : 'Mute'; b.setAttribute('aria-label', (calado ? 'Unmute ' : 'Mute ') + m.nome); b.className = 'mudo' + (calado ? ' sim' : ''); b.dataset.id = m.id; b.onclick = () => { voz.cala(m.id, !voz.mudos.has(m.id)); telaOnline(); }; d.append(b); } return tr; };
+const linhaP = (m, eu) => { const tr = document.createElement('tr'), td = t => { const d = document.createElement('td'); d.textContent = t; tr.append(d); }; td(m.nome + (eu ? ' (you)' : '')); for (let i = 0; i < 3; i++) td(m.v ? m.v[i] : '–'); const d = document.createElement('td'), b = document.createElement('button'); tr.append(d); if (eu) tr.className = 'eu'; else { const calado = voz.mudos.has(m.id); b.textContent = calado ? 'Unmute' : 'Mute'; b.setAttribute('aria-label', (calado ? 'Unmute ' : 'Mute ') + m.nome); b.className = 'mudo' + (calado ? ' sim' : ''); b.dataset.id = m.id; b.onclick = () => { voz.cala(m.id, !voz.mudos.has(m.id)); telaOnline(); }; d.append(b); if (on.casa && (on.dono || on.casa.voto && !on.tor) && !(on.sala.nomes && (on.sala.nomes.get(m.id) || {}).dono)) { const k = document.createElement('button'); k.className = 'mudo'; k.dataset.id = 'm' + m.id; k.textContent = on.dono ? 'Manage' : 'Vote out'; k.onclick = () => { snd.play.toque(); on.dono ? cl.abrePessoa(m, true) : on.casa.pede({ k: 'votoAbre', id: m.id }); }; d.append(k); } } return tr; };
 /** Tela de fora (antes de entrar) e sala de espera entre as rodadas. */
 function telaOnline() {
   const S = on.sala, e = on.estado, o = store.on; if (document.activeElement !== $('#apelido')) $('#apelido').value = store.nome; for (const [id, n, um] of [['#ov', o.v, 'win'], ['#od', o.d, 'loss'], ['#om', o.m, 'death']]) { $(id).textContent = n; $(id).nextElementSibling.textContent = n === 1 ? um : um === 'loss' ? 'losses' : um + 's'; }
-  const T0 = { conferindo: 'Checking the version…', ligando: 'Looking for the server…', semrede: 'No internet, or the server did not answer. Everything else works offline.', velha: 'Update the game to join.', cheia: 'The server is full right now. Try again soon.', fechado: on.recado, fora: '' }, porta = e === 'porta', n = S ? S.dentro : 0;
-  $('#snome').textContent = on.nomeServidor || 'Server 1'; $('#sgente').textContent = porta ? n ? `${n} of 8 playing` : store.botsOn ? 'Nobody right now. You start with bots until someone joins' : 'Nobody right now. Without bots, you wait for someone to join' : T0[e] || ''; $('#bentrar').disabled = !porta; $('#bentrar').hidden = e === 'velha' || e === 'semrede' || e === 'cheia' || e === 'fechado'; $('#btentar').hidden = !(e === 'semrede' || e === 'cheia' || e === 'fechado'); $('#bverat').hidden = e !== 'velha'; if (panel === 'online' && porta && (input.usingPad || keyNav) && (!focus || focus.dataset.vai === 'fechaOnline')) setFocus($('#bentrar'));
+  const T0 = { conferindo: 'Checking the version…', ligando: 'Looking for the server…', semrede: 'No internet, or the server did not answer. Everything else works offline.', conta: 'You need an account to play online.', banido: 'You are banned from online. You can still play offline.', velha: 'Update the game to join.', cheia: 'The server is full right now. Try again soon.', fechado: on.recado, fora: '' }, porta = e === 'porta', n = on.gente; const C = on.conta; $('#lconta').hidden = !C; $('#lapelido').hidden = !!on.casa; if (C) $('#ceu').textContent = C.nome; $('#btorneio').hidden = !C || !porta; $('#bdono').hidden = !on.dono || !porta;
+  $('#snome').textContent = on.nomeServidor || 'Server 1'; $('#sgente').textContent = porta ? n ? `${n} of 8 playing` : store.botsOn ? 'Nobody right now. You start with bots until someone joins' : 'Nobody right now. Without bots, you wait for someone to join' : T0[e] || ''; $('#bentrar').disabled = !porta; $('#bentrar').hidden = e === 'conta' || e === 'banido' || e === 'velha' || e === 'semrede' || e === 'cheia' || e === 'fechado'; $('#btentar').hidden = !(e === 'semrede' || e === 'cheia' || e === 'fechado'); $('#bverat').hidden = e !== 'velha'; if (panel === 'online' && porta && (input.usingPad || keyNav) && (!focus || focus.dataset.vai === 'fechaOnline')) setFocus($('#bentrar'));
   if (panel !== 'sala') return; $('#bvoltasala').hidden = !salaDe; textoMic(); const box = $('#quem'), tinha = focus && focus.dataset.id; box.innerHTML = ''; if (S) for (const m of S.gente.filter(m => m.lugar > 0 || m === S.eu).sort((a, b) => (a.lugar || 1e9) - (b.lugar || 1e9))) box.append(linhaP(m, m === S.eu)); $('#stitulo').textContent = resultado && !resultado.nova ? resultado.venci ? 'You won!' : resultado.nome ? resultado.nome + ' won' : 'Round over' : on.nomeServidor || 'Server 1'; if (tinha) setFocus(box.querySelector(`[data-id="${tinha}"]`) || first('sala')); salaTempo(true);
 }
-function salaTempo(ja) { const S = on.sala; if (!S) return; const f = Math.ceil(S.falta), entrando = on.estado === 'entrando' && !S.eu.lugar, espera = S.esperando, k = entrando ? -2 : S.fase === 'jogo' ? -3 : espera ? -4 : f; if (k === contagem && !ja) return; contagem = k; $('#squando').textContent = entrando ? 'Joining…' : S.fase === 'jogo' ? 'Round in progress' : espera ? store.botsOn ? 'Waiting for another player. Someone here turned the bots off.' : 'Waiting for another player. Turn on bots to start now.' : f > 0 ? `Next round in ${f}` : 'Starting…'; }
+function salaTempo(ja) { const S = on.sala; if (!S) return; const f = Math.ceil(S.falta), entrando = on.estado === 'entrando' && !S.eu.lugar, espera = S.esperando, k = entrando ? -2 : S.fase === 'jogo' ? -3 : espera ? -4 : f; if (k === contagem && !ja) return; contagem = k; $('#squando').textContent = entrando ? 'Joining…' : S.fase === 'jogo' ? 'Round in progress' : S.tor ? espera ? 'Waiting for the next duel' : `Next duel in ${Math.max(1, f)}` : espera ? store.botsOn ? 'Waiting for another player. Someone here turned the bots off.' : 'Waiting for another player. Turn on bots to start now.' : f > 0 ? `Next round in ${f}` : 'Starting…'; }
+
+const duelam = () => { const D = on.sala && on.sala.rod && on.sala.rod.L; return D && D.length > 1 ? `${D[0][2]} vs ${D[1][2]}.` : 'You are out.'; };
+Object.assign(cl, clube({ $, on, store, save, N, show: n => show(n), panel: () => panel, steps, say, recado, menu: () => toMenu(), foco: () => focus, marca: b => setFocus(b), primeiro: n => first(n), navega: () => input.usingPad || keyNav, controle: () => input.usingPad, toque: () => { snd.unlock(); snd.play.toque(); }, jogando: () => state === 'jogo', dePausa: () => salaDe === 'pausa' })); Object.assign(GO, cl.GO); Object.assign(BACK, cl.BACK); Object.assign(OPT, cl.OPT); GO.torneioVer = () => { salaDe = 'pausa'; show('torneio'); };
 
 // ---------- som do parry gravado por você
 const SOM = 'natampa-som', SEMMIC = 'No permission to use the mic. You can allow it in Android settings, under Na Tampa!, Permissions.'; let gravando = 0, gravou = 0; const lido = () => { try { return localStorage.getItem(SOM) || ''; } catch { return ''; } };
@@ -336,7 +370,15 @@ dedoLayout('pointerdown', e => tela.desce(e)); dedoLayout('pointermove', e => te
 
 // ---------- câmera
 const tmp = new T.Vector3();
+function fora(dt, cmd) { // andando em volta da arena
+  const w = passeio.eu, v = view3, now = performance.now(); if (cmd) { v.yaw = angle(v.yaw + cmd.turn); v.pitch = clamp(v.pitch + cmd.tilt, -0.12, 0.95); }
+  if (store.assist && now - input.lastLook > 1300) { const m = Math.hypot(w.vx, w.vz); if (m > 2) { const d = angle(Math.atan2(w.vx, w.vz) - v.yaw); if (Math.abs(d) < 2.3) v.yaw = angle(v.yaw + d * (1 - Math.exp(-dt * 0.9))); } else if (w.parado > 1.6) { const b = sim.ball, d = angle(Math.atan2(b.x - w.x, b.z - w.z) - v.yaw); v.yaw = angle(v.yaw + d * (1 - Math.exp(-dt * 1.4))); } } // parado, vira para o jogo
+  const k = 1 - Math.exp(-dt * 13); v.x += (w.x - v.x) * k; v.z += (w.z - v.z) * k; v.y += (1.62 + w.y - v.y) * (1 - Math.exp(-dt * 9)); shake = Math.max(0, shake - dt * 1.6);
+  const fx = Math.sin(v.yaw), fz = Math.cos(v.yaw), sobe = Math.tan(v.pitch) + 0.06, c = Math.cos(v.pitch) * 5.4, lim = passeio.recuo(v.x, v.y, v.z, fx, fz, sobe, c); v.rec = v.rec === undefined || lim < v.rec ? lim : v.rec + (lim - v.rec) * (1 - Math.exp(-dt * 3));
+  const x = v.x - fx * v.rec, z = v.z - fz * v.rec; cam.position.set(x, Math.max(world.chao.altura(x, z) + 0.4, v.y + sobe * v.rec), z); cam.lookAt(v.x + fx * 2.2, v.y + 0.12, v.z + fz * 2.2);
+}
 function follow(dt, cmd) {
+  if (passeando()) { fora(dt, cmd); { const h = gl.domElement.height; fura.value.set(gl.domElement.width / h, h, view3.rec - 0.3); } return; } fura.value.z = 0;
   const f0 = foco(), p = sim.people[f0], b = sim.ball, v = view3, now = performance.now();
   if (cmd) { v.yaw = angle(v.yaw + cmd.turn); v.pitch = clamp(v.pitch + cmd.tilt, 0.0, 1.05); }
   if (store.assist && now - input.lastLook > 1100 && !sim.over) { // vira sozinha para onde está o perigo
@@ -353,8 +395,9 @@ function follow(dt, cmd) {
 }
 /** Some com quem ficar entre a câmera e o seu personagem. */
 function clear() {
-  const f0 = foco(), p = sim.people[f0], x = p.x - cam.position.x, z = p.z - cam.position.z, l = Math.hypot(x, z) || 1;
-  people.forEach((q, i) => { if (i === f0) return; const o = sim.people[i], a = o.x - cam.position.x, c = o.z - cam.position.z, on = (a * x + c * z) / l; if (on < l - 1 && Math.abs(a * z - c * x) / l < 1.5 + on * 0.1) q.root.visible = false; });
+  const eu = passeando(), f0 = eu ? 0 : foco(), p = visto(), x = p.x - cam.position.x, z = p.z - cam.position.z, l = Math.hypot(x, z) || 1; if (eu && view3.rec < 1.5) people[0].root.visible = false;
+  for (const [id, q] of extras) { const o = passeio.de(id); if (o && Math.hypot(o.x - cam.position.x, o.z - cam.position.z) < 1.3) q.root.visible = false; }
+  people.forEach((q, i) => { if (i === f0) return; const o = corpo(i), a = o.x - cam.position.x, c = o.z - cam.position.z, on = (a * x + c * z) / l; if (on < l - 1 && Math.abs(a * z - c * x) / l < 1.5 + on * 0.1) q.root.visible = false; });
 }
 const mc = { p: new T.Vector3(-0.6, 1.75, -12.4), l: new T.Vector3(0.1, 1.95, -24) }, mp = new T.Vector3(), ml = new T.Vector3();
 function menuCam(dt) { // no menu, de trás; em Escudo e camisa, de frente
@@ -373,7 +416,7 @@ function danger(t) {
   if (hot) { tmp.set(b.x, b.y, b.z).project(cam); const back = tmp.z > 1; if (back || Math.abs(tmp.x) > 0.96 || Math.abs(tmp.y) > 0.96) { let x = tmp.x * innerWidth, y = -tmp.y * innerHeight; if (back) { x = -x; y = Math.abs(y); } const l = Math.hypot(x, y) || 1; x /= l; y /= l; a = 1; const m = Math.min(innerWidth * 0.36 / (Math.abs(x) || 1e-3), innerHeight * 0.36 / (Math.abs(y) || 1e-3)); s.style.transform = `translate(${x * m}px,${y * m}px) rotate(${Math.atan2(x, -y)}rad)`; } }
   if (shown.s !== a) { shown.s = a; s.style.opacity = a; }
   // círculo do alcance: a bola dentro dele já pode ser rebatida. O segundo círculo vem fechando com ela e mostra o tempo certo.
-  reach.visible = game && (b.on || b.posse >= 0); reach.position.x = aprox.position.x = p.x; reach.position.z = aprox.position.z = p.z; reach.scale.setScalar(REACH); reach.set(near ? BRANCO : hot ? HOT : BRANCO, near ? 1 : hot ? 0.8 : 0.16);
+  reach.visible = game && p.alive && (b.on || b.posse >= 0); reach.position.x = aprox.position.x = p.x; reach.position.z = aprox.position.z = p.z; reach.scale.setScalar(REACH); reach.set(near ? BRANCO : hot ? HOT : BRANCO, near ? 1 : hot ? 0.8 : 0.16);
   const d = hot ? b.near + REACH : 99; aprox.visible = hot && d < 17 && d > REACH + 0.02; aprox.scale.setScalar(Math.max(REACH, d)); aprox.set(HOT, clamp(1.15 - d / 17, 0, 0.8));
   const q = b.on && b.target >= 0 ? sim.people[b.target] : b.posse >= 0 ? sim.people[b.posse] : null; mark.visible = state === 'jogo' && !sim.over && !!q && q.alive; if (q) { mark.position.x = q.x; mark.position.z = q.z; mark.scale.setScalar(0.85 + Math.sin(t * 12) * 0.06); mark.set(q.id === 0 ? b.posse === 0 ? BRANCO : HOT : COOL, q.id === 0 ? 0.95 : 0.6); }
   return { hot, near };
@@ -397,8 +440,11 @@ function padInfo(p) { const s = p.on ? `Controller connected${/^[\w ().+-]{2,40}
 
 function frame(now) {
   requestAnimationFrame(frame);
-  if (!last) last = now; const raw = now - last; last = now; tick(Math.min(0.05, raw / 1000)); watch(raw);
+  if (!last) last = now; const raw = now - last; last = now; tick(Math.min(0.05, raw / 1000)); watch(raw); conta(raw);
 }
+// quadros por segundo de verdade, medidos no relógio da tela
+let fpsT = 0, fpsN = 0; function conta(ms) { const v = store.fps && state === 'jogo' && panel !== 'layout'; if (shown.fpsV !== v) { shown.fpsV = v; $('#fps').hidden = !v; fpsT = fpsN = 0; } if (!v) return; fpsT += ms; fpsN++; if (fpsT >= 500) { put('fps', $('#fps'), Math.round(fpsN * 1000 / fpsT) + ' FPS'); fpsT = fpsN = 0; } }
+let avisei = 0, contagemT = -1; const quadrado = () => /sony|playstation|dual ?s|^wireless controller/i.test(input.pad.name) ? 'Square' : 'X';
 function tick(dt, draw = true) {
   if (!frames++) window.comecou = true; clock += dt; const pad = input.poll(); padInfo(pad);
   let sdt = dt, cmd = null; const game = state === 'jogo';
@@ -408,22 +454,24 @@ function tick(dt, draw = true) {
   if (game && (!panel || rede)) {
     const p = sim.people[0], hot = sim.ball.on && sim.ball.target === 0, inside = hot && sim.eta(p) < 0.10;
     const minha0 = sim.ball.posse === 0; if (store.learned < 3 && !sim.over && !rede) { // nas primeiras bolas o jogo quase para e mostra a hora certa
-      const btn = input.usingPad ? (/sony|playstation|dual ?s|^wireless controller/i.test(input.pad.name) ? 'Square' : 'X') : store.toca ? 'the screen' : 'the big button', aperta = input.usingPad ? 'press' : 'tap';
+      const btn = input.usingPad ? quadrado() : store.toca ? 'the screen' : 'the big button', aperta = input.usingPad ? 'press' : 'tap';
       if (inside && p.block <= 0) sdt *= 0.06; hint(minha0 ? `The ball is yours. Aim with the camera and ${aperta} ${btn}` : inside ? `Now! ${aperta[0].toUpperCase() + aperta.slice(1)} ${btn}` : hot ? 'The ball is coming. Wait for the red circle to close' : null);
-    } else hint(minha0 && !sim.over ? 'Aim and block to launch' : rede && !p.alive && !sim.over ? p.fora ? 'You join in the next round' : 'You are out. The next round is coming' : null);
+    } else hint(minha0 && !sim.over ? 'Aim and block to launch' : passeio.eu && clock - (avisei || (avisei = clock)) < 7 ? `${on.tor ? duelam() : p.fora ? 'You join in the next round.' : 'You are out.'} Walk around, or ${input.usingPad ? 'press ' + quadrado() : 'tap the eye'} to follow the ball` : null); if (!passeio.eu) avisei = 0;
     let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: cmd.jump, dash: cmd.dash, aim: f }; } else if (rede) i = { mx: 0, mz: 0, aim: view3.yaw };
     if (autoplay && i) { i.mx = Math.sin(clock * 0.7) * 0.6; i.mz = Math.cos(clock * 0.9) * 0.6; i.block = minha0 || (hot && sim.eta(p) < 0.15); }
-    advance(sdt, i);
+    advance(sdt, i); if (rede) passeia(dt, cmd);
   } else if (sdt) advance(sdt, null);
   on.passo(dt); events(); quemFala(); if (game) { hud(false); if (endAt && clock > endAt) finish(); }
   const vis = game ? sdt : dt, win = game && sim.over && sim.over.win; people.forEach((q, i) => {
-    const p = sim.people[i], L = panel === 'visual' ? 1 : luz(p.x, p.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, vis, clock, !game ? (panel === 'visual' && !i ? 'mostra' : 'calmo') : win && !i || (sim.over && rede && sim.over.who === i) ? 'festa' : '');
-    q.setShade(q.shade); q.fisica(p, vis > 0 ? vis : dt * 0.0001, clock, Math.hypot(p.x - cam.position.x, p.z - cam.position.z)); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.scale.setScalar(Math.max(0.01, 1 - p.y * 0.16) * (p.alive ? 1 : 0.01));
+    const p = corpo(i), L = panel === 'visual' ? 1 : luz(p.x, p.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, vis, clock, !game ? (panel === 'visual' && !i ? 'mostra' : 'calmo') : win && !i || (sim.over && rede && sim.over.who === i) ? 'festa' : '');
+    q.setShade(q.shade); const lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.detalhe(lg); q.fisica(p, vis > 0 ? vis : dt * 0.0001, clock, lg); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.position.y = p.passeia ? p.piso + 0.07 : 0.04; if (p.passeia !== d.fora) { d.fora = p.passeia; d.material = p.passeia ? dropMatFora : dropMat; d.visible = p.passeia || !gl.shadowMap.enabled; } d.scale.setScalar(Math.max(0.01, 1 - p.y * 0.16) * (p.alive ? 1 : 0.01));
   });
+  for (const [id, q] of extras) { const p = passeio.de(id); if (!p) continue; const L = luz(p.x, p.z), lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, dt, clock, ''); q.setShade(q.shade); q.detalhe(lg); q.fisica(p, dt, clock, lg); q.sombra.position.set(p.x, p.piso + 0.07, p.z); }
+  { const e = E.exposicao * (game && passeando() ? E.fora || 1 : 1); gl.toneMappingExposure += (e - gl.toneMappingExposure) * (1 - Math.exp(-dt * 2.5)); }
   disparos(game); if (panel === 'visual') people[1].root.visible = false;
   if (game) { follow(dt, cmd); clear(); cam.updateMatrixWorld(); etiqueta(dt); } else menuCam(dt); hemi.intensity = E.luzCeu[2] * (panel === 'visual' ? 1.7 : 1);
-  { const p = sim.people[game ? foco() : 0]; sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(SOL, 34); }
-  if (panel === 'sala') salaTempo(); const d = danger(clock); if (game && !sim.over) ball.update(sim.ball, d.hot, sdt || 1e-5, cam, clock); else ball.show(false);
+  { const p = game ? visto() : sim.people[0]; sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(SOL, 34); }
+  if (panel === 'sala') salaTempo(); if (panel === 'torneio' && on.tor && on.sala && on.sala.pronto) { const f = Math.ceil(on.sala.falta), t = on.sala.fase === 'jogo' ? 0 : f; if (t !== contagemT) { contagemT = t; const D = on.sala.duelo; if (t > 0 && D) $('#ttexto').textContent = `Next: ${on.sala.nomeDe(D.a)} vs ${on.sala.nomeDe(D.b)}, in ${t}`; } } const d = danger(clock); if (game && !sim.over) ball.update(sim.ball, d.hot, sdt || 1e-5, cam, clock); else ball.show(false);
   sparks.update(dt); dust.update(dt); flash.update(dt, cam); golpes.update(dt, cam); world.update(dt); snd.beat(sim.ball.speed, !game || (!!panel && !rede)); snd.ambiente(Math.hypot(cam.position.x - QUEDA.x, cam.position.z - QUEDA.y), !game);
   if (draw) gl.render(scene, cam);
 }
@@ -431,8 +479,7 @@ function advance(dt, i) { while (dt > 1e-6 && sim) { const h = Math.min(dt, 1 / 
 
 window.bordas = v => { const [l, r] = v.split('|').map(Number), s = document.documentElement.style; s.setProperty('--ie', l + 20 + 'px'); s.setProperty('--id', r + 20 + 'px'); };
 if (N && N.bordas) window.bordas(N.bordas());
-if (store.q > 0) store.q--; // a cada abertura tenta um pouco mais de nitidez
-apply(); botao(); toMenu(); if (!store.viu) show('estilo'); fit(); aviso('parado', ''); tick(1 / 60); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
+apply(); botao(); toMenu(); if (!store.viu) show('estilo'); fit(); aviso('parado', ''); tick(1 / 60); if (store.ban === 'total') cl.banido('total'); cl.confere(false); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
 // usado só pelos testes automáticos
-window.__teste = { voz, tela, sonda: snd.sonda, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
+window.__teste = { cam, passeio, extras, vista: view3, voz, tela, sonda: snd.sonda, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
 })().catch(e => { console.error(e); if (window.onerror) window.onerror(String(e)); });

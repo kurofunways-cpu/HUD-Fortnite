@@ -39,7 +39,7 @@ export class Sim {
       return {
         id: i, net: q.net || null, human: !q.bot && !q.remoto, remoto: !!q.remoto, bot: !!q.bot, partner: mode === 'treino' && i > 0, alive: !q.fora, fora: !!q.fora, lives: 0, max: mode === 'treino' ? lives : total === 2 ? 3 : 2,
         x: Math.sin(a) * d, y: 0, z: Math.cos(a) * d, vx: 0, vy: 0, vz: 0, yaw: a + Math.PI, ground: true,
-        block: 0, rest: 0, dash: 0, dashRest: 0, blocks: 0, plan: null, swing: 0, gone: q.fora ? 9 : 0, toques: [], cpsRede: 0,
+        block: 0, rest: 0, dash: 0, dashRest: 0, ddx: Math.sin(a + Math.PI), ddz: Math.cos(a + Math.PI), blocks: 0, plan: null, swing: 0, gone: q.fora ? 9 : 0, toques: [], cpsRede: 0,
         jeito: j, ia: { lado: rnd() < 0.5 ? -1 : 1, t: rnd() * 2, mx: 0, mz: 0, f: rnd() * 9, para: 0, solta: 0.6 + rnd() * 1.3, dedo: 0 },
       };
     });

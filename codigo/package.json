@@ -18,6 +18,9 @@
   "@fontsource/rubik": "^6.0.0",
   "@fontsource/stardos-stencil": "^6.0.0",
   "esbuild": "^0.28.2",
+  "fflate": "^0.8.4",
+  "lzma": "^2.3.2",
+  "meshoptimizer": "^0.22.0",
   "opusscript": "^0.1.1",
   "three": "^0.188.0"
  },
