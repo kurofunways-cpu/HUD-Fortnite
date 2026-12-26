@@ -16,7 +16,7 @@ def tema(t):
         solido[j[(d>.42)&(d<1.75)],i[(d>.42)&(d<1.75)]]=True; alto[j[(d>1.2)&(d<3.4)],i[(d>1.2)&(d<3.4)]]=True; m=(d>-.05)&(d<=.42); np.maximum.at(degrau,(j[m],i[m]),d[m])
     piso=np.where((degrau>0)&~solido,h+degrau.clip(0,.42),h); piso=nd.median_filter(piso,3)*.6+h*.4   # pedra baixa: pisa por cima
     r=np.hypot(X,Z); gx=np.abs(np.gradient(h,P,axis=1)); gz=np.abs(np.gradient(h,P,axis=0)); ing=np.hypot(gx,gz)>1.15
-    livre=~nd.binary_dilation(solido,iterations=1)&~ing&~fora&(r<RE)&(r>RI-1.2); 
+    livre=~nd.binary_dilation(solido|alto,np.ones((3,3)))&~ing&~fora&(r<RE)&(r>RI-1.2); 
     if t=='selva': livre&=h>-1.25     # na lagoa dá para entrar até a cintura
     lab,_=nd.label(livre); anel=lab[(r>RI)&(r<RI+2)&livre]; c=np.bincount(anel); c[0]=0; livre=lab==c.argmax(); livre=nd.binary_opening(livre,iterations=1)|(livre&(r<RI+3)); lab,_=nd.label(livre); anel=lab[(r>RI)&(r<RI+2)&livre]; c=np.bincount(anel); c[0]=0; livre=lab==c.argmax()
     print(t,'dá para andar em %.0f m², raio até %.0f m'%(livre.sum()*P*P,r[livre].max()),'altura',piso[livre].min().round(2),piso[livre].max().round(2))

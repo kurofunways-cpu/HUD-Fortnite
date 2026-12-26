@@ -1,25 +1,24 @@
 {
-  "codigo": 6,
-  "versao": "5.0",
+  "codigo": 7,
+  "versao": "6.0",
   "apk": "Na-Tampa.apk",
-  "sha256": "73485dddcdb491c853f3960b7cf253b3210ec817c135ee31a78e3a6e1d44ee82",
-  "novidades": "Voz no online, jogar sem bots, botões do toque configuráveis, bloquear tocando na tela, jogo em inglês e tela de novidades.",
+  "sha256": "7c2cfdb9adbafb189d67d7df90dee7fcf2208b0fa671fabdb297886da72cef93",
+  "novidades": "Walk around after you are out, every weapon unlocked, FPS counter, and a much lighter app.",
   "notas": {
     "add": [
-      "Voice chat online: turn on your mic and see who is talking at the top of the screen. You can mute anyone.",
-      "Play online without bots: turn off \"Play with bots\" on the Online screen.",
-      "Touch layout: move every button, change its size and its transparency.",
-      "Tap the screen to block (Settings, Touch). It starts turned off.",
-      "This \"What's new\" screen."
+      "Out of the round? Walk around the map outside the arena while you watch.",
+      "FPS counter (Settings, Game).",
+      "Every weapon is unlocked.",
+      "Phones with little power now run a lighter version of the same scenery, aiming at 60 FPS."
     ],
     "fix": [
-      "The whole game is now in English.",
-      "Settings are split into Game, Sound, Touch and Voice."
+      "The app went from 22 MB to about 6 MB.",
+      "Bots no longer vanish when the host leaves in the middle of a dash."
     ]
   },
   "online": {
     "nome": "Server 1",
-    "sala": "natampa/2/servidor1",
+    "sala": "natampa/3/servidor1",
     "servidores": [
       {
         "url": "wss://broker.hivemq.com:8884/mqtt",

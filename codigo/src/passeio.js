@@ -33,5 +33,5 @@ export class Passeio {
   }
   corpo() { const w = this.eu, r = v => Math.round(v * 100) / 100; return [r(w.x), r(w.z), r(w.vx), r(w.vz), r(w.yaw), w.ground ? 0 : 1]; }
   /** Até onde a câmera pode recuar sem atravessar tronco, parede ou morro. */
-  recuo(x, y, z, fx, fz, sobe, max) { for (let d = 0.5; d < max; d += 0.3) { const px = x - fx * d, pz = z - fz * d, py = y + sobe * d, l = Math.min(0.32, d * 0.25); if (this.chao.tapa(px, pz) || this.chao.tapa(px + fz * l, pz - fx * l) || this.chao.tapa(px - fz * l, pz + fx * l) || this.chao.altura(px, pz) + 0.35 > py && Math.hypot(px, pz) < this.chao.re) return Math.max(0.35, d - 0.4); } return max; }
+  recuo(x, y, z, fx, fz, sobe, max) { let sob = this.chao.tapa(x, z); /* debaixo de um galho: ele não conta */ for (let d = 0.5, fim = false; !fim; d += 0.25) { if (d >= max) { d = max; fim = true; } const px = x - fx * d, pz = z - fz * d, py = y + sobe * d, l = Math.min(0.32, d * 0.25), t = this.chao.tapa(px, pz) || this.chao.tapa(px + fz * l, pz - fx * l) || this.chao.tapa(px - fz * l, pz + fx * l); if (sob && !t) sob = false; if (t && !sob || this.chao.altura(px, pz) + 0.35 > py && Math.hypot(px, pz) < this.chao.re) return Math.max(0.35, d - 0.4); } return max; }
 }

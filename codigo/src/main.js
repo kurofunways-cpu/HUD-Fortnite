@@ -129,7 +129,8 @@ const first = name => { const f = [...document.querySelectorAll(`#${name} [data-
 function setFocus(b) { if (focus) focus.classList.remove('foco'); focus = b; if (b) { b.classList.add('foco'); b.scrollIntoView({ block: 'nearest' }); } }
 function moveFocus(dx, dy) {
   if (!panel) return; const all = buttons(panel); if (!focus || !all.includes(focus)) { setFocus(first(panel)); return; }
-  const a = focus.getBoundingClientRect(), ax = a.x + a.width / 2, ay = a.y + a.height / 2; let best = null;
+  const a = focus.getBoundingClientRect(), ax = dy && focus.tagName === 'INPUT' ? a.x - innerWidth : a.x + a.width / 2, // do campo de texto, desce para o primeiro botão
+    ay = a.y + a.height / 2; let best = null;
   for (const folga of panel === 'menu' ? [40] : [40, 9999]) { // primeiro quem está na mesma coluna; nas placas, vale quem estiver mais perto
     let v = 1e9; for (const b of all) if (b !== focus) {
       const r = b.getBoundingClientRect(), x = clamp(ax, r.left, r.right) - ax, y = r.y + r.height / 2 - ay, along = dx ? (r.x + r.width / 2 - ax) * dx : y * dy, side = dx ? Math.abs(y) : Math.abs(x);
