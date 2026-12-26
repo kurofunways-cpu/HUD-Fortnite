@@ -1,7 +1,7 @@
 # Movimentos de quem saiu da rodada: sair da cova, virar, andar e correr de zumbi, escalar e nadar. Entram no fim de gente.bin dos dois temas.
 # O ajuste do esqueleto é tirado dos movimentos que já estão no jogo, então não precisa montar os corpos de novo.
 import sys,json; sys.path.insert(0,'/home/claude/arte'); from ver import *; import numpy as np
-L='/home/claude/arte/ext/tilakverse-assets/quaternius/'; src=open('anima.py').read(); exec(src[src.index('OS=['):src.index('DEDOS=')]); NOVOS=dict(cova='Zombie_Spawn',vira='MonsterTransformation',zparado='Zombie_Idle_Loop',zcorre='Zombie_Run_Fwd_Loop',zanda='Zombie_Walk_Fwd_Loop',sobe1='ClimbUp_1m',sobe2='ClimbUp_2m',nada='Swim_Fwd_Loop',boia='Swim_Idle_Loop',parado='Idle_Loop',f='Jog_Fwd_Loop')
+L='/home/claude/arte/ext/tilakverse-assets/quaternius/'; src=open('anima.py').read(); exec(src[src.index('OS=['):src.index('DEDOS=')]); NOVOS=dict(cova='Zombie_Spawn',vira='MonsterTransformation',zparado='Zombie_Idle_Loop',zcorre='Zombie_Run_Fwd_Loop',zanda='Zombie_Walk_Fwd_Loop',sobe1='ClimbUp_1m',sobe2='ClimbUp_2m',nada='Swim_Fwd_Loop',boia='Swim_Idle_Loop',parede='Climb_Up_Loop',pendura='Climb_Idle_Loop',parado='Idle_Loop',f='Jog_Fwd_Loop')
 UAL=np.array([[1,0,0],[0,0,1],[0,-1,0]],float); G=json.load(open('dados/selva/gente.json')); B=open('dados/selva/gente.bin','rb').read(); PAI=G['pai']; assert G['ossos']==OS
 raw={}
 for f in('universal-animation-library/Unreal-Godot/UAL1.glb','universal-animation-library-2/Unreal-Godot/UAL2.glb'):
@@ -34,6 +34,6 @@ for t in('selva','ruinas'):
     assert fim%4==0
     for k in NOVOS:
         if k in('parado','f'): continue
-        q,P,fps=conv(k); G['clipes'][k]=dict(n=len(q),fps=fps,laco=k in('zparado','zcorre','zanda','nada','boia'),q=push(np.round(q*32767).astype('<i2')),d=push(P.astype('<f4')))
+        q,P,fps=conv(k); G['clipes'][k]=dict(n=len(q),fps=fps,laco=k in('zparado','zcorre','zanda','nada','boia','parede','pendura'),q=push(np.round(q*32767).astype('<i2')),d=push(P.astype('<f4')))
         if t=='selva': print(k,len(q),fps,'bacia y',P[:,1].min().round(2),P[:,1].max().round(2),'z',P[:,2].min().round(2),P[:,2].max().round(2),'fim',P[-1].round(2))
     open(D+'gente.bin','wb').write(b''.join(blobs)); json.dump(G,open(D+'gente.json','w'))

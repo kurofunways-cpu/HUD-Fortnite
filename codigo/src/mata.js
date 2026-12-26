@@ -10,10 +10,10 @@ export const SOME = { decl: 'varying float vSome;', cartao: `if (vSome <= ${RUID
 export const anda = { value: new T.Vector2(999, 999) }, faixas = { arv: { value: new T.Vector2(1, 2) }, tufo: { value: new T.Vector2(1, 2) } };
 
 const VMATA = /* glsl */`
-attribute vec2 aSO; uniform float uT, uUV; uniform vec2 uAnda, uFaixa; uniform vec3 uSolD; varying vec2 vU; varying vec3 vL; varying float vD; varying vec3 vP; varying float vSome;
+attribute vec2 aSO; uniform float uT, uUV, uLume; uniform vec2 uAnda, uFaixa; uniform vec3 uSolD; varying vec2 vU; varying vec3 vL; varying float vD; varying vec3 vP; varying float vSome;
 void main(){
   vec4 w = instanceMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(instanceMatrix) * normal), o = instanceMatrix[3].xyz; vU = uv * uUV; float s = aSO.x;
-  float sol = max(dot(n, uSolD), 0.0); vL = instanceColor * ((0.40 + 0.26 * n.y) * mix(0.38, 1.0, aSO.y) + 1.55 * sol * aSO.y * aSO.y);
+  float sol = max(dot(n, uSolD), 0.0); vL = instanceColor * ((0.40 + 0.26 * n.y) * mix(0.38, 1.0, aSO.y) + 1.55 * sol * aSO.y * aSO.y); vL = max(vL, vL * 0.6 + uLume * (0.35 + 0.25 * n.y) * (0.45 + 0.55 * aSO.y));
   { float a = uT * 1.25 + w.x * 0.23 + w.z * 0.19; vec2 g = vec2(sin(a) + 0.5 * sin(a * 2.3 + 1.0), cos(a * 0.8) * 0.7); w.xz += g * s * 0.16; w.xyz += vec3(sin(uT * 4.1 + w.x * 3.0 + w.y * 2.0), sin(uT * 3.3 + w.z * 3.0), cos(uT * 3.7 + w.y * 3.0)) * s * 0.022; }
   vSome = smoothstep(uFaixa.x, uFaixa.y, distance(o.xz, uAnda)); vP = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = vSome >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * v;
 }`;
@@ -51,7 +51,7 @@ export class Mata {
     });
     const n = this.ruinas ? 34 : 52, P = []; for (let i = 0, t = 0; i < n && t < 900; t++) { // rochedos em grupo: uma pedra média sempre serve de degrau para a grande
       const a = azar(t, 11, 1) * 6.283, r = 41 + azar(t, 11, 2) * 29, x = Math.sin(a) * r, z = Math.cos(a) * r, y = this.terreno.altura(x, z); if (this.agua !== null && y < this.agua + 0.3 || this.terreno.inclina(x, z) > 0.7 || this.ruinas && Math.abs(x - 0.5) < 17 && z < 0 || P.some(q => Math.hypot(q[0] - x, q[1] - z) < 7) || R.some(q => q.k < 4 && Math.hypot(q.x - x, q.z - z) < 3.4)) continue; i++; P.push([x, z]);
-      const gr = azar(t, 11, 3) < 0.55, s = gr ? 0.7 + azar(t, 11, 4) * 0.7 : 0.9 + azar(t, 11, 4) * 0.9, lz = this.terreno.luz(x, z).map(v => Math.max(v, 0.25) * 0.95), pe = (dx, dz, k, s, af) => { const X = x + dx, Z = z + dz; F.push({ k, x: X, y: this.terreno.altura(X, Z) - af, z: Z, s, g: azar(t, Math.round(dx * 9), 5) * 6.28, c: lz, solta: true }); };
+      const gr = azar(t, 11, 3) < 0.55, s = gr ? 0.7 + azar(t, 11, 4) * 0.7 : 0.9 + azar(t, 11, 4) * 0.9, lz = this.terreno.luz(x, z).map(v => Math.max(v, 0.55) * 0.95), pe = (dx, dz, k, s, af) => { const X = x + dx, Z = z + dz; F.push({ k, x: X, y: this.terreno.altura(X, Z) - af, z: Z, s, g: azar(t, Math.round(dx * 9), 5) * 6.28, c: lz, solta: true }); };
       pe(0, 0, gr ? 'rochedo' + (azar(t, 11, 6) < 0.5 ? 0 : 1) : 'pedra' + Math.floor(azar(t, 11, 6) * 4), s, gr ? 0.8 * s : 0.3); const b = azar(t, 11, 7) * 6.28, d = gr ? 3.0 * s : 1.9 * s; pe(Math.sin(b) * d, Math.cos(b) * d, 'pedra' + Math.floor(azar(t, 11, 8) * 4), 0.55 + azar(t, 11, 9) * 0.35, 0.3); if (azar(t, 11, 10) < 0.5) pe(Math.sin(b + 2) * d * 1.05, Math.cos(b + 2) * d * 1.05, 'pedra' + Math.floor(azar(t, 11, 12) * 4), 0.4 + azar(t, 11, 13) * 0.4, 0.2);
     }
   }

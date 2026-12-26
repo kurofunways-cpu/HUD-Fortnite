@@ -45,13 +45,23 @@ export class Solido {
         if (Math.min(v[0], v[3], v[6]) > p.x + r || Math.max(v[0], v[3], v[6]) < p.x - r || Math.min(v[2], v[5], v[8]) > p.z + r || Math.max(v[2], v[5], v[8]) < p.z - r) return;
         for (let k = 0; k < 3; k++) { const y = y0 + (y1 - y0) * k / 2; perto(v, p.x, y, p.z, this.c); const dx = p.x - this.c[0], dy = y - this.c[1], dz = p.z - this.c[2], d2 = dx * dx + dy * dy + dz * dz; if (d2 >= r * r) continue; const d = Math.sqrt(d2) || 1e-4, h = Math.hypot(dx, dz); if (h < 1e-3) continue; const e = Math.min(r - d, r) * (d / Math.max(h, d * 0.35)); if (e > md) { md = e; mx = dx / h * e; mz = dz / h * e; } }
       });
-      const T = this.TC.get(cel(p.z) * N + cel(p.x)); if (T) for (const t of T) { if (p.y + topo < t[3] || p.y + base > t[4]) continue; const dx = p.x - t[0], dz = p.z - t[1], d = Math.hypot(dx, dz) || 1e-3, e = t[2] + r - d; if (e > md) { md = e; mx = dx / d * e; mz = dz / d * e; } }
+      const T = this.TC.get(cel(p.z) * N + cel(p.x)); if (T) for (const t of T) { if (p.y + topo < t[3] || p.y + base > t[4]) continue; const dx = p.x - t[0], dz = p.z - t[1], d = Math.hypot(dx, dz) || 1e-3, e = t[2] + r + 0.12 - d; if (e > md) { md = e; mx = dx / d * e; mz = dz / d * e; } }
       if (md < 1e-4) break; p.x += mx * 1.001; p.z += mz * 1.001; tx += mx; tz += mz;
     }
     return Math.hypot(tx, tz);
   }
   /** Tem espaço para uma pessoa em pé aqui? */
   cabe(x, y, z, r = 0.3) { const p = { x, y, z }; return this.empurra(p, r, 0.6, 1.4) < 0.12; }
+  /** A pedra à frente (na horizontal): distância e para onde ela está virada, ou null. */
+  face(x, y, z, dx, dz, max) {
+    let m = max, nx = 0, ny = 0, nz = 0; const x1 = x + dx * max, z1 = z + dz * max;
+    this.cada(Math.min(x, x1), Math.min(z, z1), Math.max(x, x1), Math.max(z, z1), v => {
+      if (Math.min(v[1], v[4], v[7]) > y || Math.max(v[1], v[4], v[7]) < y) return; const e1x = v[3] - v[0], e1y = v[4] - v[1], e1z = v[5] - v[2], e2x = v[6] - v[0], e2y = v[7] - v[1], e2z = v[8] - v[2], px = -dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y, d = e1x * px + e1y * py + e1z * pz; if (Math.abs(d) < 1e-9) return;
+      const i = 1 / d, sx = x - v[0], sy = y - v[1], sz = z - v[2], u = (sx * px + sy * py + sz * pz) * i; if (u < 0 || u > 1) return; const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x, w = (dx * qx + dz * qz) * i; if (w < 0 || u + w > 1) return; const t = (e2x * qx + e2y * qy + e2z * qz) * i; if (t < 0 || t >= m) return;
+      m = t; nx = e1y * e2z - e1z * e2y; ny = e1z * e2x - e1x * e2z; nz = e1x * e2y - e1y * e2x;
+    });
+    if (m >= max) return null; let l = Math.hypot(nx, ny, nz) || 1; if (nx * dx + nz * dz > 0) l = -l; return { d: m, nx: nx / l, ny: ny / l, nz: nz / l };
+  }
   /** Até onde dá para ir em linha reta antes de bater. */
   raio(x, y, z, dx, dy, dz, max, grande = 0.6) {
     let m = max; const x1 = x + dx * max, z1 = z + dz * max;

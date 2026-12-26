@@ -297,7 +297,7 @@ def explora(g, touch, S):
 
 
 ready()
-novo = json.load(open('versao.json'))['codigo'] >= 7; print('versão publicada:', open('versao.json').read()[:60].split())
+novo = json.load(open('versao.json'))['codigo'] >= 8; print('versão publicada:', open('versao.json').read()[:60].split())
 import os
 for part in ((updating,) if os.path.exists(D + '/so-atualiza') else (updating, playing) if novo else (playing,)):   # sem o aviso no ar, testa só o jogo
     try: part()

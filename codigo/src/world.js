@@ -52,7 +52,7 @@ attribute vec4 aL; uniform float uT; uniform float uVento; varying vec2 vU; vary
 attribute vec2 aC; uniform float uE; uniform vec2 uAnda, uFaixa; varying float vSome;
 #endif
 void main(){
-  vec4 w = modelMatrix * vec4(position, 1.0); vU = uv; vL = aL.rgb * aL.rgb * 8.0; vL = max(vL, mix(vL, vec3(dot(vL, vec3(0.33))), 0.4) * 0.5 + uLume); float aS = aL.w;
+  vec4 w = modelMatrix * vec4(position, 1.0); vU = uv; vL = aL.rgb * aL.rgb * 8.0; vL = max(vL, mix(vL, vec3(dot(vL, vec3(0.33))), 0.4) * 0.5 + uLume * (uVento > 0.0 ? 1.0 : 2.1)); float aS = aL.w;
   if (uVento > 0.0) { float a = uT * 1.25 + w.x * 0.23 + w.z * 0.19; vec2 g = vec2(sin(a) + 0.5 * sin(a * 2.3 + 1.0), cos(a * 0.8) * 0.7); w.xz += g * aS * 0.16; w.xyz += vec3(sin(uT * 4.1 + w.x * 3.0 + w.y * 2.0), sin(uT * 3.3 + w.z * 3.0), cos(uT * 3.7 + w.y * 3.0)) * aS * 0.022; }
   vP = w.xyz; vec4 v = viewMatrix * w; vD = -v.z; gl_Position = projectionMatrix * v;
 #ifdef CARTAO
@@ -94,7 +94,7 @@ void main(){
 #ifdef MODELO
   ${SOME.modelo}
 #endif
-  if (vD < uFura.z) { vec2 q = gl_FragCoord.xy / uFura.y - vec2(0.5 * uFura.x, 0.45); if (smoothstep(0.10, 0.30, length(q * vec2(1.0, 0.7))) < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard; } // tronco na frente de quem explora
+  if (vD < uFura.z - 1.7) { vec2 q = gl_FragCoord.xy / uFura.y - vec2(0.5 * uFura.x, 0.45); if (smoothstep(0.10, 0.30, length(q * vec2(1.0, 0.7))) < fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard; } // tronco na frente de quem explora
   vec3 t = texture2D(map, vU).rgb; vec3 c = t * vL;
   if (uFura.z > 0.0 && uMolha > 0.0) c *= mix(1.0, 0.55 + 1.15 * texture2D(map, vec2(vP.x * 0.8 + vP.z * 0.6, vP.y * 0.9 + vP.z * 0.25 - vP.x * 0.2) * 0.55).g, smoothstep(16.0, 7.0, vD)); // de perto, a pedra mostra o grão
   if (uMolha > 0.0) { c = mix(c, c * vec3(1.12, 1.0, 0.86), 0.7) * 1.12; c *= mix(0.42, 1.0, smoothstep(-0.38, 0.05, vP.y)); }

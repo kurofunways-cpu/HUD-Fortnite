@@ -315,8 +315,9 @@ function prega(q, p, ver) {
 }
 function etiqueta(dt) {
   const mostra = store.cps, rede = online(); if (!mostra && !rede) { if (etiq.vis !== false) { etiq.vis = false; $('#etiquetas').hidden = true; } return; } if (etiq.vis !== true) { etiq.vis = true; $('#etiquetas').hidden = false; }
+  const longe = passeando() && Math.hypot(passeio.eu.x, passeio.eu.z) > 36; // no meio da mata os nomes de quem joga só atrapalham
   etiq.forEach((q, i) => {
-    if (!sim.people[i]) return; const p = corpo(i); if (!prega(q, p, p.alive && people[i].root.visible && (mostra && !p.passeia || i > 0))) return;
+    if (!sim.people[i]) return; const p = corpo(i); if (!prega(q, p, p.alive && people[i].root.visible && !(longe && !p.passeia) && (mostra && !p.passeia || i > 0))) return;
     const v = mostra && !p.passeia ? sim.cps(p) : -2; if (v !== q.v) { q.v = v; q.s.textContent = v < 0 ? '' : v + ' cps'; q.s.className = v > 5 ? 'alto' : ''; }
   }); for (const [id, q] of extras) { const p = passeio.de(id); if (p) prega(q.tag, p, q.root.visible); }
 }
@@ -434,11 +435,11 @@ function menuCam(dt) { // no menu, de trás; em Escudo e camisa, de frente
   mc.p.lerp(mp, k); mc.l.lerp(ml, k); cam.position.copy(mc.p); cam.lookAt(mc.l); const to = close ? 0.35 : 3.0; p.yaw = angle(p.yaw + angle(to - p.yaw) * (1 - Math.exp(-dt * 5)));
 }
 
-let modoAnt = 0, geme = 9;
+let modoAnt = 0, geme = 9, garra = 0;
 /** Enquanto alguém explora neste aparelho, a mata em volta vira 3D. */
 function explora(dt) {
-  { const w = passeio.eu; if (w && !assiste) { if (w.modo !== modoAnt) { if (w.modo === MODO.agua) { snd.play.explora('agua'); dust.burst(w.x, w.y, w.z, '#dff2f4', 12, 2.6, 0.5, 0.3); } else if (w.modo === MODO.sobe) snd.play.explora('pedra'); else if (modoAnt === MODO.ar && w.modo === MODO.chao) { snd.play.explora('chao'); dust.burst(w.x, w.y + 0.1, w.z, E.poeira, 5, 1.8, 0.12, 0.3); } modoAnt = w.modo; } if ((geme -= dt) < 0) { geme = 9 + Math.random() * 14; if (w.modo !== MODO.nasce) snd.play.explora('geme'); } } }
-  const w = passeando() ? passeio.eu : null, m = world.mata; covas.mostra(!!w); if (!!w !== naMata) { naMata = !!w; slowSum = slowN = 0; gl.shadowMap.autoUpdate = !w; fit(); } if (w) { m.atualiza(cam, w.x, w.z, store.gfx === 'alto' ? 0 : store.gfx === 'baixo' ? 4 : Math.min(5, quality + folga())); const a = nascendo() ? 0.05 : E.lume || 0.17; lume.value += (a - lume.value) * (1 - Math.exp(-dt * 3)); } else { if (m) m.some(); lume.value = 0; }
+  { const w = passeio.eu; if (w && !assiste) { if (w.modo !== modoAnt) { if (w.modo === MODO.agua) { snd.play.explora('agua'); dust.burst(w.x, w.y, w.z, '#dff2f4', 12, 2.6, 0.5, 0.3); } else if (w.modo === MODO.sobe) snd.play.explora('pedra'); else if (modoAnt === MODO.ar && w.modo === MODO.chao) { snd.play.explora('chao'); dust.burst(w.x, w.y + 0.1, w.z, E.poeira, 5, 1.8, 0.12, 0.3); } modoAnt = w.modo; } if (w.modo === MODO.parede && Math.abs(w.vy) > 0.5 && (garra -= dt) < 0) { garra = 0.42; snd.play.explora('pedra', 0.7); } if ((geme -= dt) < 0) { geme = 9 + Math.random() * 14; if (w.modo !== MODO.nasce) snd.play.explora('geme'); } } }
+  const w = passeando() ? passeio.eu : null, m = world.mata; covas.mostra(!!w); if (!!w !== naMata) { naMata = !!w; slowSum = slowN = 0; gl.shadowMap.autoUpdate = !w; fit(); } if (w) { m.atualiza(cam, w.x, w.z, store.gfx === 'alto' ? 0 : store.gfx === 'baixo' ? 4 : Math.min(5, quality + folga())); const a = nascendo() ? 0.05 : E.lume || 0.19; lume.value += (a - lume.value) * (1 - Math.exp(-dt * 3)); } else { if (m) m.some(); lume.value = 0; }
 }
 
 const DIA = [sun.color.clone(), sun.intensity, scene.environmentIntensity], LUAR = new T.Color(E.id === 'ruinas' ? '#ff9a78' : '#a4c6ff'), BRASA = new T.Color(E.id === 'ruinas' ? '#ff6a34' : '#dcffc0'), rumoSol = new T.Vector3();
@@ -499,7 +500,7 @@ function tick(dt, draw = true) {
     const minha0 = sim.ball.posse === 0; if (store.learned < 3 && !sim.over && !online()) { // nas primeiras bolas o jogo quase para e mostra a hora certa
       const btn = input.usingPad ? quadrado() : store.toca ? 'the screen' : 'the big button', aperta = input.usingPad ? 'press' : 'tap';
       if (inside && p.block <= 0) sdt *= 0.06; hint(minha0 ? `The ball is yours. Aim with the camera and ${aperta} ${btn}` : inside ? `Now! ${aperta[0].toUpperCase() + aperta.slice(1)} ${btn}` : hot ? 'The ball is coming. Wait for the red circle to close' : null);
-    } else hint(minha0 && !sim.over ? 'Aim and block to launch' : passeio.eu && !nascendo() && clock - (avisei || (avisei = clock)) < 7 ? `${solo() ? 'Back from the dead.' : on.tor ? duelam() : p.fora ? 'You join in the next round.' : 'You are out.'} Explore: run into a rock to climb it, or ${input.usingPad ? 'press ' + quadrado() : 'tap the eye'} to follow the ball` : null); if (!passeio.eu || nascendo()) avisei = 0;
+    } else hint(minha0 && !sim.over ? 'Aim and block to launch' : passeio.eu && !nascendo() && clock - (avisei || (avisei = clock)) < 7 ? `${solo() ? 'Back from the dead.' : on.tor ? duelam() : p.fora ? 'You join in the next round.' : 'You are out.'} Explore: run into a rock or a wall to climb it, or ${input.usingPad ? 'press ' + quadrado() : 'tap the eye'} to follow the ball` : null); if (!passeio.eu || nascendo()) avisei = 0;
     let i = null; if (cmd) { const f = view3.yaw, s = Math.sin(f), c = Math.cos(f); i = { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, block: cmd.block, jump: cmd.jump, dash: cmd.dash, aim: f }; } else if (online()) i = { mx: 0, mz: 0, aim: view3.yaw };
     if (autoplay && i) { i.mx = Math.sin(clock * 0.7) * 0.6; i.mz = Math.cos(clock * 0.9) * 0.6; i.block = minha0 || (hot && sim.eta(p) < 0.15); }
     advance(sdt, i); if (online()) passeia(dt, cmd);

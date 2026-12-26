@@ -206,6 +206,8 @@ export class Person {
     if (m !== this.modo) { if (this.modo >= 0) { this.troca = 0.22; this.Q0 = this.bones.map(b => b.quaternion.clone()); this.P0 = this.bones[0].position.clone(); } this.modo = m; } const s = p.sobe; let baixa = 1;
     if (cova) { // a mão rasga a terra, vem a outra, o corpo se arrasta para fora, levanta e se contorce
       const t = tempoCova(n); this.root.visible = n > 1.45; P.add(c.cova, t, 1); const k = Math.min(1, Math.max(0, (n - 6.0) / 0.35)); if (k > 0) P.add(c.vira, 0.42 + (n - 6.0) * 0.95, k / Math.max(1e-3, 1 - k) * P.w); const f = Math.min(1, Math.max(0, (n - 7.0) / 0.4)); if (f > 0) P.add(c.zparado, this.t, f / Math.max(1e-3, 1 - f) * P.w); this.brilho(n < 4.4 ? 0 : n < 6.1 ? (n - 4.4) * 0.25 : 1 + 1.6 * Math.max(0, 1 - Math.abs(n - 6.45) / 0.5));
+    } else if (m === 5) { // garras na pedra: sobe, desce e anda de lado; parado, fica pendurado
+      this.brilho(1); const u = Math.min(1, Math.abs(p.vy) / 1.2 + v / 1.5); this.sp += (u - this.sp) * (1 - Math.exp(-dt * 10)); this.cl = (this.cl || 0) + dt * (Math.abs(p.vy) > 0.2 ? p.vy * 0.62 : v * 0.5); P.add(c.pendura, this.t, Math.max(0.001, 1 - this.sp)); P.add(c.parede, ((this.cl % 1) + 1) % 1 * c.parede.dur, this.sp);
     } else if (m === 2 && s) { const k = s.baixo ? c.sobe1 : c.sobe2; P.add(k, Math.min(1, s.t) * k.dur, 1); baixa = 0.35; this.brilho(1); }
     else {
       this.brilho(1); const anda = Math.min(1, v / 0.9), corre = Math.min(1, Math.max(0, (v - 2.6) / 2.2)); this.sp += (anda - this.sp) * (1 - Math.exp(-dt * 11)); this.cr = (this.cr || 0) + (corre - (this.cr || 0)) * (1 - Math.exp(-dt * 8)); this.ph += dt * (0.35 + v * (corre > 0.5 ? 0.165 : 0.30)); const cyc = this.ph;
