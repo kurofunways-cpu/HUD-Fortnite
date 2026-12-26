@@ -9,6 +9,9 @@ def pede(m, u, c=None, vez=0):
         t = e.read().decode("utf-8", "replace")[:500]
         if vez < 5 and e.code in (429, 500, 502, 503, 504): time.sleep(10 * (vez + 1)); return pede(m, u, c, vez + 1)
         sys.exit(f"ERRO {e.code} em {m} {u.split('/')[-1]}: {t}")
+try:
+    q = json.loads(urllib.request.urlopen(urllib.request.Request("https://apis.roblox.com/api-keys/v1/introspect", data=json.dumps({"apiKey": K}).encode(), headers={"Content-Type": "application/json"}), timeout=30).read()); print("a chave pode:", "; ".join(f"{x.get('name')}: {', '.join(x.get('operations', []))}" for x in q.get("scopes", [])))
+except Exception as e: print("sem lista de permissões", type(e).__name__)
 s = open(B + "/teste/teste.luau", encoding="utf-8").read(); t = pede("POST", f"universes/{j['universo']}/places/{j['lugar']}/luau-execution-session-tasks", {"script": s, "timeout": "290s"}); p = t["path"]; print("tarefa criada")
 for _ in range(110):
     time.sleep(3); t = pede("GET", p)
