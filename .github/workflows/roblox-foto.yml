@@ -1,0 +1,20 @@
+name: Na Tampa • foto do Roblox
+on:
+  push:
+    branches: [roblox]
+    paths: ['foto/**', .github/workflows/roblox-foto.yml]
+permissions:
+  contents: read
+jobs:
+  foto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 foto/foto.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: foto
+          path: foto/*.png
+          if-no-files-found: ignore
+          retention-days: 2
