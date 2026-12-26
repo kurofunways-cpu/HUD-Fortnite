@@ -4,11 +4,12 @@ import json, os, sys, time, uuid, urllib.request, urllib.error
 AQUI = os.path.dirname(os.path.abspath(__file__)); API = os.environ.get("ROBLOX_API", "https://apis.roblox.com"); KEY = os.environ.get("ROBLOX_KEY", "").strip()
 NUM = os.path.join(AQUI, "jogo.json"); ARQ = os.path.join(AQUI, "Na-Tampa-Roblox.rbxl"); MODELO = 95206881  # a base vazia do próprio Roblox
 AJUDA = {401: "a chave não foi aceita: confira se foi colada inteira", 403: "falta permissão na chave: em universe marque write e publish, para todos os jogos", 429: "o Roblox pediu para esperar: tente daqui a pouco"}
-def pede(m, u, corpo=None, tipo="application/json", para=True):
+def pede(m, u, corpo=None, tipo="application/json", para=True, vez=0):
     r = urllib.request.Request(API + u, data=corpo, method=m, headers={"x-api-key": KEY, **({"Content-Type": tipo} if corpo is not None else {})})
     try:
         with urllib.request.urlopen(r, timeout=180) as q: return json.loads(q.read() or b"{}")
     except urllib.error.HTTPError as e:
+        if m != "POST" and vez < 5 and e.code in (429, 500, 502, 503, 504): print(f"o Roblox respondeu {e.code}, tentando de novo"); time.sleep(15 * (vez + 1)); return pede(m, u, corpo, tipo, para, vez + 1)  # criar jogo nunca repete
         if not para: print(f"aviso {e.code} em {m} {u}: {e.read().decode('utf-8', 'replace')[:300]}"); return None
         sys.exit(f"ERRO {e.code} em {m} {u}: {AJUDA.get(e.code, '')}\n{e.read().decode('utf-8', 'replace')[:600]}")
 if not KEY: sys.exit("ERRO: o segredo ROBLOX_KEY ainda não existe neste repositório.")
