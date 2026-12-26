@@ -14,7 +14,7 @@ export const LEVELS = {
   facil: { name: 'Easy', base: 0.15, grow: 0.0142, from: 13, react: 0.24 },
   medio: { name: 'Medium', base: 0.10, grow: 0.0106, from: 16, react: 0.17 },
   dificil: { name: 'Hard', base: 0.065, grow: 0.0078, from: 20, react: 0.1 },
-  online: { name: 'Hard', base: 0.017, grow: 0.0027, from: 29, react: 0.045 }, // só no online: acima do difícil. Lá a bola acelera mais, então com os números do difícil eles caíam cedo demais
+  online: { name: 'Hard', base: 0.024, grow: 0.0037, from: 27, react: 0.055 }, // só no online: acima do difícil. Lá a bola acelera mais, então com os números do difícil eles caíam cedo demais
 };
 
 export const RETORNO = 2.8; // segundos até voltar, quando o dono liga essa regra
