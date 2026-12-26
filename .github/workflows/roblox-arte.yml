@@ -1,0 +1,22 @@
+name: Na Tampa • envia a arte
+on:
+  push:
+    branches: [roblox]
+    paths: ['arte/**', .github/workflows/roblox-arte.yml]
+permissions:
+  contents: write
+jobs:
+  envia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          ROBLOX_KEY: ${{ secrets.ROBLOX_KEY }}
+          PYTHONUNBUFFERED: "1"
+        run: python3 arte/sobe.py
+      - if: always()
+        run: |
+          git config user.name kurofunways-cpu; git config user.email kurofunways-cpu@users.noreply.github.com
+          for f in arte/ids.json arte/malhas.txt; do if [ -f "$f" ]; then git add "$f"; fi; done
+          git diff --cached --quiet || (git commit -qm "Números da arte no Roblox" && git pull -q --rebase && git push -q)
