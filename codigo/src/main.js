@@ -10,7 +10,11 @@ import { Covas, camera as filme, breu } from './cova.js';
 import { clube } from './clube.js';
 import * as real from './people.js';
 import { Ball, Sparks, ring, Flash } from './ball.js';
-import { Golpes, retrato } from './efeitos.js';
+import { Golpes } from './efeitos.js';
+import { Morte } from './morte.js';
+import { roupeiro } from './roupeiro.js';
+import { sons } from './sons.js';
+import { traduz, faltam, LINGUAS } from './idioma.js';
 import { Input, vibrate } from './input.js';
 import { Layout, PECAS } from './tela.js';
 import { Voz } from './voz.js';
@@ -22,13 +26,14 @@ const $ = s => document.querySelector(s), N = window.Nativo, clamp = (v, a, b) =
 const VERSAO = N && N.versao ? N.versao() : 'web';
 
 // ---------- o que fica guardado no aparelho
-const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, fps: false, assist: true, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0 }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
+const store = Object.assign({ best: 0, bestArena: 0, wins: 0, top: 0, learned: 0, bots: 3, level: 'facil', music: true, sound: true, vibra: 'tudo', cps: false, fps: false, assist: true, nome: '', on: { v: 0, d: 0, m: 0 }, mostraPlacar: true, botsOn: true, toca: false, ouve: true, vozvol: 3, micJa: false, visto: '', meuSom: false, somTodos: false, sens: 3, gfx: 'auto', q: 0, estilo: 'selva', arma: { tipo: 'escudo', escudo: 0, espada: 0, fogo: 0 }, cor: 0, skin: 0, idioma: 'auto' }, (() => { try { return JSON.parse(localStorage.getItem('natampa')) || {}; } catch { return {}; } })());
 // quem vem das versões antigas continua com o que tinha escolhido e liberado
 if (store.lid) { store.arma.escudo = Math.max(0, ['panela', 'calota', 'pandeiro', 'bueiro', 'vinil'].indexOf(store.lid)); store.q = 0; store.learned = 0; delete store.lid; }
 if (store.shield) { store.arma.escudo = Math.max(0, ['madeira', 'bronze', 'pedra', 'jade', 'ouro'].indexOf(store.shield)); delete store.shield; }
 if (store.shirt2) { store.cor = Math.max(0, ESTILOS.selva.camisas.indexOf(store.shirt2)); delete store.shirt2; }
 if (store.shake !== undefined) { if (!store.shake) store.vibra = 'nada'; delete store.shake; } if (!ESTILOS[store.estilo]) { store.estilo = 'selva'; store.q = 0; } // o estilo Laje saiu na 4.0
  for (const t of TIPOS) if (!(FALTA[t][store.arma[t]] <= store.top)) store.arma[t] = 0;
+if (!(Number.isInteger(store.skin) && store.skin >= 0 && store.skin < real.QUANTOS)) store.skin = 0; if (store.idioma !== 'auto' && !LINGUAS[store.idioma]) store.idioma = 'auto'; traduz(store.idioma); // o idioma do celular, a não ser que a pessoa tenha escolhido outro
 { const m = /^Jogador (\d+)$/.exec(store.nome); if (m) store.nome = 'Player ' + m[1]; } // o apelido automático acompanha o idioma
 const E = ESTILOS[store.estilo], Person = real.Person, HOT = E.quente, COOL = E.frio, SOL = E.sol, minha = () => ({ tipo: store.arma.tipo, mod: store.arma[store.arma.tipo] }); snd.estilo(E.id);
 const save = () => { try { localStorage.setItem('natampa', JSON.stringify(store)); } catch { /* sem espaço: segue sem guardar */ } };
@@ -50,7 +55,7 @@ const sun = new T.DirectionalLight(...E.luzSol), hemi = new T.HemisphereLight(..
 if (world.cubo) { const pm = new T.PMREMGenerator(gl); scene.environment = pm.fromCubemap(world.cubo.texture).texture; scene.environmentIntensity = E.ambiente; pm.dispose(); }
 // só as sombras de quem se mexe: as da mata já estão pintadas no chão
 const veu = new T.Mesh(new T.CircleGeometry(R + 2, 48).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: E.veu ? E.veu[0] : 0, color: E.veu ? E.veu[1] : '#000000' })); veu.position.y = 0.03; veu.receiveShadow = true; veu.renderOrder = 3; scene.add(veu);
-const ball = new Ball(scene, E), sparks = new Sparks(scene, ball.fumo), dust = new Sparks(scene, ball.fumo, { n: 60, size: 0.75, add: false, grav: -0.5, fade: 1.5, drag: 2.6 }), flash = new Flash(scene), golpes = new Golpes(scene, E, { dust, flash });
+const ball = new Ball(scene, E), sparks = new Sparks(scene, ball.fumo), dust = new Sparks(scene, ball.fumo, { n: 60, size: 0.75, add: false, grav: -0.5, fade: 1.5, drag: 2.6 }), flash = new Flash(scene), golpes = new Golpes(scene, E, { dust, flash }), morte = new Morte({ scene, E, dust, snd, pinta: () => store.gfx === 'baixo' ? 4 : quality });
 const add = !E.cheio, reach = ring(scene, 0.07, { thick: 0.022, fill: 0.05, add }), aprox = ring(scene, 0.075, { thick: 0.03, add }), mark = ring(scene, 0.065, { thick: 0.10, fill: 0.25, add }), drop = [], BRANCO = E.aro;
 const dropMat = new T.MeshBasicMaterial({ map: ball.fumo, color: '#000000', transparent: true, opacity: 0.55, depthWrite: false }), dropMatFora = dropMat.clone(), dropGeo = new T.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2);
 // quanto sol bate em cada ponto do campo: quem entra na sombra da copa escurece junto
@@ -67,7 +72,7 @@ function fit() {
   for (const d of drop) d.visible = !s[1]; dropMat.visible = !s[1];
   cam.aspect = innerWidth / innerHeight; view();
 }
-function view() { world.menu(state === 'menu'); const f = state === 'menu' ? 46 : 54; if (cam.fov !== f) { cam.fov = f; if (frames) fit(); } if (state === 'menu') cam.setViewOffset(innerWidth, innerHeight, -innerWidth * (panel === 'visual' ? 0.2 : 0.13), 0, innerWidth, innerHeight); else cam.clearViewOffset(); cam.updateProjectionMatrix(); }
+function view() { world.menu(state === 'menu'); const f = state === 'menu' ? 46 : 54; if (cam.fov !== f) { cam.fov = f; if (frames) fit(); } if (panel === 'visual') cam.setViewOffset(innerWidth, innerHeight, -$('#visual').getBoundingClientRect().right / 2, 0, innerWidth, innerHeight); else if (state === 'menu') cam.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.13, 0, innerWidth, innerHeight); else cam.clearViewOffset(); cam.updateProjectionMatrix(); } // na vitrine, o personagem fica no meio do espaço livre
 let slowSum = 0, slowN = 0;
 function watch(ms) { // se o aparelho não acompanha, baixa a nitidez sozinho
   if (store.gfx !== 'auto' || ms > 250 || frames < 60) return;
@@ -84,11 +89,20 @@ const view3 = { yaw: 0, pitch: 0.24, x: 0, y: 1.6, z: 0, dist: 6.3 };
 const input = new Input();
 input.bind($('#area'), $('#base'), $('#pino'), { block: $('#bbloqueio'), jump: $('#bpulo'), dash: $('#bimpulso'), pause: $('#bpausa'), mic: $('#bmic'), olho: $('#bolho') });
 
+/** Quem é a pessoa i: lugar, cor, arma e personagem. No online cada um traz o seu; sem internet, ninguém repete o personagem que você escolheu. */
+const visual = (i, L) => !i ? [0, E.camisas[store.cor], minha(), store.skin] : L ? [1 + (L.lugar + 4) % 5, E.camisas[L.cor], L.arma, L.skin >= 0 ? L.skin : undefined] : [i, null, null, i % real.QUANTOS === store.skin ? 0 : i], cria = (i, L) => { const q = new Person(...visual(i, L)); q.vazio = false; q.morte = morte; scene.add(q.root); return q; };
+/** Troca o personagem no meio da partida, sem mexer em mais nada. */
+function reveste(i, L) { const v = people[i], q = cria(i, L); q.shade = v.shade; people[i] = q; scene.remove(v.root); v.dispose(); }
+/** Alguém da sala trocou de roupa ou de arma: aparece na hora, sem esperar a próxima rodada. */
+function aparencia() {
+  if (!online() || !elenco || !on.sala) return; elenco.forEach((L, i) => { const m = i && !L.bot && on.sala.membros.get(L.net); if (!m || !people[i]) return; if (L.arma.tipo !== m.arma[0] || L.arma.mod !== m.arma[1]) { L.arma = { tipo: m.arma[0], mod: m.arma[1] }; people[i].setArma(L.arma); } if (L.cor !== m.cor) { L.cor = m.cor; people[i].setShirt(E.camisas[m.cor]); } if ((L.skin ?? -1) !== (m.skin ?? -1)) { L.skin = m.skin; reveste(i, L); } });
+}
 function start(opt) {
+  morte.limpa();
   const fico = !!((passeio.eu || dep && dep.escolhendo) && opt.lista && opt.lista[0].fora); if (dep) dep.novo(fico); if (!fico) { passeio.sai('eu'); assiste = false; if (opt.mode !== 'online') covas.limpa(); } for (const [id, q] of extras) { scene.remove(q.root, q.sombra); q.dispose(); extras.delete(id); } if (opt.mode !== 'online') passeio.limpa();
   for (const p of people) { scene.remove(p.root); p.dispose(); } for (const d of drop.splice(0)) scene.remove(d);
   sim = new Sim(opt); elenco = opt.lista || null; // no online cada pessoa vem com apelido, cor e arma
-  people = sim.people.map((p, i) => { const L = elenco && elenco[i], q = new Person(L && i ? 1 + (L.lugar + 4) % 5 : i, L ? E.camisas[L.cor] : i ? null : E.camisas[store.cor], L ? L.arma : i ? null : minha()); q.vazio = false; scene.add(q.root); const d = new T.Mesh(dropGeo, dropMat); d.position.y = 0.04; d.visible = !gl.shadowMap.enabled; scene.add(d); drop.push(d); return q; });
+  people = sim.people.map((p, i) => { const q = cria(i, elenco && elenco[i]), d = new T.Mesh(dropGeo, dropMat); d.position.y = 0.04; d.visible = !gl.shadowMap.enabled; scene.add(d); drop.push(d); return q; });
   if (opt.cena) posar(); ball.reset(sim.ball); golpes.limpa(); slow = shake = endAt = 0; olhado = -1; etiquetas(); wasHot = false; input.release();
   const p = sim.people[foco()]; if (opt.lista) for (const L of opt.lista) if (!L.fora) passeio.sai(L.net); if (!fico) Object.assign(view3, { x: p.x, z: p.z, yaw: Math.atan2(-p.x, -p.z), pitch: 0.24 });
 }
@@ -101,7 +115,7 @@ const visto = () => passeando() ? passeio.eu : sim.people[foco()], passeando = (
 /** Onde está a pessoa i: na arena ou, se saiu da rodada, andando em volta. */
 const corpo = i => { const p = sim.people[i]; return p.alive ? p : passeio.de(i ? idDe(i) : 'eu') || p; };
 let volta = 0, pedePulo = 0; const nascendo = () => passeando() && passeio.eu.modo === MODO.nasce, renasce = () => nascendo() && passeio.eu.papel === VIVO;
-const dep = depois({ $, scene, cam, gl, E, world, passeio, mundo, snd, store, save, input, v3: view3, dust, sparks, flash, gigante, fumo: ball.fumo, on: { get sala() { return on.sala; } }, say: t => say(t), buzz: (a, b) => buzz(a, b), recado: t => { mudo = [t, clock + 3.2]; }, corpo: i => corpo(i), idDe: i => idDe(i), nomeDe: i => nomeDe(i), online: () => online(), solo: () => solo(), passeando: () => passeando(), elenco: () => elenco, sim: () => sim, people: () => people, minha: () => minha(), longe: () => longeDoJogo(), destino: () => window.__teste && window.__teste.destino, teclado: () => keyNav, agua: o => { ondaA = (x, z) => o.altura(x, z); }, treme: v => { shake = Math.max(shake, v * 0.8); } }); let mudo = null;
+const dep = depois({ $, scene, cam, gl, E, world, passeio, mundo, snd, store, save, input, v3: view3, dust, sparks, flash, gigante, fumo: ball.fumo, on: { get sala() { return on.sala; } }, say: t => say(t), buzz: (a, b) => buzz(a, b), recado: t => { mudo = [t, clock + 3.2]; }, corpo: i => corpo(i), idDe: i => idDe(i), nomeDe: i => nomeDe(i), online: () => online(), solo: () => solo(), passeando: () => passeando(), elenco: () => elenco, sim: () => sim, people: () => people, minha: () => minha(), visual: (i, L) => visual(i, L), longe: () => longeDoJogo(), destino: () => window.__teste && window.__teste.destino, teclado: () => keyNav, agua: o => { ondaA = (x, z) => o.altura(x, z); }, treme: v => { shake = Math.max(shake, v * 0.8); } }); let mudo = null;
 /** Saiu da rodada no online: escolhe entre voltar à vida e sair da cova, do lado de fora. Antes: aparece do lado de fora e pode andar. O botão grande troca entre andar e acompanhar a bola. */
 function passeia(dt, cmd) {
   const p = sim.people[0], pode = online() && !p.alive && (p.fora || p.gone > 1.7); if (!pode) { if (passeio.eu) { passeio.sai('eu'); assiste = false; } if (p.alive && (dep.papel !== null || dep.escolhendo)) dep.novo(false); } else if (!passeio.eu && dep.decide(dt, cmd) === null) { passeio.passo(dt); return; } else {
@@ -111,7 +125,7 @@ function passeia(dt, cmd) {
     const s = Math.sin(view3.yaw), c = Math.cos(view3.yaw); passeio.anda(dt, cmd && !assiste ? { mx: s * -cmd.y - c * cmd.x, mz: c * -cmd.y + s * cmd.x, jump: cmd.jump, dash: cmd.dash } : { mx: 0, mz: 0 }); }
   }
   passeio.passo(dt); // quem passeia e não está nesta rodada precisa de um corpo próprio
-  if (online()) for (const [id, w] of passeio.gente) { if (id === 'eu' || extras.has(id) || elenco.some(L => L.net === id && !L.fora)) continue; const m = on.sala && on.sala.membros.get(id); if (!m || extras.size > 9) continue; const q = new Person(1 + (m.lugar + 4) % 5, E.camisas[m.cor], { tipo: m.arma[0], mod: m.arma[1] }); q.vazio = false; scene.add(q.root); q.sombra = new T.Mesh(dropGeo, dropMatFora); scene.add(q.sombra); q.tag = etiquetaDe(m.nome); extras.set(id, q); }
+  if (online()) for (const [id, w] of passeio.gente) { if (id === 'eu' || extras.has(id) || elenco.some(L => L.net === id && !L.fora)) continue; const m = on.sala && on.sala.membros.get(id); if (!m || extras.size > 9) continue; const q = cria(1, { ...m, arma: { tipo: m.arma[0], mod: m.arma[1] } }); q.sombra = new T.Mesh(dropGeo, dropMatFora); scene.add(q.sombra); q.tag = etiquetaDe(m.nome); extras.set(id, q); }
   for (const [id, q] of extras) if (!passeio.de(id)) { scene.remove(q.root, q.sombra); q.dispose(); q.tag.e.remove(); extras.delete(id); }
   if (passeando()) { const m = world.mata; if (m) { const L = [...covas.L.values()].map(q => [q.g.position.x, q.g.position.z, 3.5]); for (const w of passeio.gente.values()) if (w.papel === VIVO && w.modo === MODO.nasce) L.push([w.x, w.z, 4.2]); const k = L.join(); if (m.kl !== k) { m.kl = k; m.limpo = L; m.ult = null; } } covas.passo(dt, [...passeio.gente].filter(([, w]) => w.papel !== VIVO || w.modo !== MODO.nasce).map(([id, w]) => { const k = elenco ? elenco.findIndex(L => L.net === id) : -1; return [id, w, id === 'eu' ? store.nome : k >= 0 ? nomeDe(k) : on.sala && on.sala.membros.has(id) ? on.sala.membros.get(id).nome : 'Player', luz(w.x, w.z)]; }), (id, k, w) => {
     const eu = id === 'eu', d = eu ? 0 : Math.hypot(w.x - view3.x, w.z - view3.z), v = eu ? 1 : 0.8 / (1 + d * d * 0.012); snd.play.cova(k, v); if (d > 34) return; const forte = { treme: 0.15, mao: 0.30, mao2: 0.26, bate: 0.22, puxa: 0.16, levanta: 0.12, grito: 0.42 }[k];
@@ -133,10 +147,10 @@ function show(name) {
   panel = name; document.body.classList.toggle('empainel', !!name); for (const p of panels) $('#' + p).hidden = p !== name;
   $('#jogo').hidden = !(state === 'jogo' && !name) && name !== 'layout'; setFocus(null); if (tela.aberto !== (name === 'layout')) tela.abre(name === 'layout'); if (name !== 'sala' && name !== 'torneio' && name !== 'pessoa') salaDe = '';
   if (name && (input.usingPad || keyNav) && (name !== 'sala' || salaDe)) setFocus(first(name)); // na sala de espera nada vem marcado: um A repetido não pode ligar o microfone nem sair
-  if (name === 'menu') menuText(); if (PASSOS.includes(name)) steps(); if (name === 'online' || name === 'sala') telaOnline(); if (name === 'torneio') cl.telaTorneio(); if (name === 'dono') cl.telaDono(); if (name === 'pessoa') cl.telaPessoa(); if (name === 'conta') cl.telaConta(); cl.telaVoto(); if (name === 'som') telaSom(); if (name === 'pausa') { $('#bdenovo').hidden = online(); $('#bgente').hidden = !online() || solo(); $('#bchave').hidden = !on.tor; $('#bsair').textContent = online() && !solo() ? 'Leave room' : 'Quit to menu'; $('#pausa h2').textContent = online() && !solo() ? 'Online' : 'Paused'; } if (name === 'novas') novas(); if (state === 'menu') view(); if (name === 'visual') { aba = store.arma.tipo; looks(true); } if (name === 'estilo') styles();
+  if (name === 'menu') menuText(); if (PASSOS.includes(name)) steps(); if (name === 'online' || name === 'sala') telaOnline(); if (name === 'torneio') cl.telaTorneio(); if (name === 'dono') cl.telaDono(); if (name === 'pessoa') cl.telaPessoa(); if (name === 'conta') cl.telaConta(); cl.telaVoto(); if (name === 'som') telaSom(); if (name === 'pausa') { som.tela(); $('#bdenovo').hidden = online(); $('#bgente').hidden = !online() || solo(); $('#bchave').hidden = !on.tor; $('#bsair').textContent = online() && !solo() ? 'Leave room' : 'Quit to menu'; $('#pausa h2').textContent = online() && !solo() ? 'Online' : 'Paused'; } if (name === 'novas') novas(); if (name === 'visual') { if (!vitrine) { vitrine = true; roupa.abre(); } } else if (vitrine) { vitrine = false; roupa.solta(); if (state === 'jogo') view(); } if (state === 'menu' || name === 'visual') view(); if (name === 'estilo') styles();
   if (name) input.release();
 }
-let keyNav = false, salaDe = '';
+let keyNav = false, salaDe = '', vitrine = false;
 const buttons = name => [...document.querySelectorAll(`#${name} button, #${name} input`)].filter(b => !b.disabled && !b.hidden && b.offsetParent !== null || b.closest('.painel') && b.getClientRects().length);
 const first = name => { const f = [...document.querySelectorAll(`#${name} [data-foco]`)].find(b => !b.disabled && b.getClientRects().length); return f ? f : buttons(name).find(b => b.tagName !== 'INPUT'); };
 function setFocus(b) { if (focus) focus.classList.remove('foco'); focus = b; if (b) { b.classList.add('foco'); b.scrollIntoView({ block: 'nearest' }); } }
@@ -169,6 +183,7 @@ const OPT = {
   ltam: { text: () => cem(tela.peca(tela.sel).s || 1), move: d => tela.tamanho(d) }, ltra: { text: () => { const o = tela.peca(tela.sel).o; return cem(1 - (o === undefined ? 1 : o)); }, move: d => tela.transp(d) },
   meuSom: { text: v => v ? 'Mine' : 'Game sound', flip: 1 }, somTodos: { text: YES, flip: 1 }, assist: { text: YES, flip: 1 },
   sens: { text: v => v, move: d => { store.sens = clamp(store.sens + d, 1, 5); } },
+  idioma: { text: v => v === 'auto' ? 'Same as phone' : LINGUAS[v], move: d => { const k = ['auto', ...Object.keys(LINGUAS)]; store.idioma = k[(k.indexOf(store.idioma) + d + k.length) % k.length]; traduz(store.idioma); } },
   gfx: { text: v => ({ auto: 'Automatic', baixo: 'Light', alto: 'Beautiful' })[v], move: d => { const k = ['baixo', 'auto', 'alto']; store.gfx = k[clamp(k.indexOf(store.gfx) + d, 0, 2)]; store.q = 0; fit(); } },
 };
 function steps() {
@@ -180,23 +195,8 @@ for (const el of document.querySelectorAll('[data-passo]')) { const k = el.datas
 function apply() { snd.setSound({ music: store.music, sound: store.sound }); input.sens = 0.5 + store.sens * 0.17; input.toca = store.toca; voz.ouve = store.ouve; snd.volumeVoz([0.35, 0.65, 1, 1.5, 2.2][store.vozvol - 1]); if (!store.ouve) voz.limpa(); }
 
 // ---------- armas e cores
-let aba = 'escudo'; const POSE = { escudo: [0.05, -0.30, 0], espada: [0, 0, -Math.PI / 4], fogo: [-Math.PI / 2, 0, 0] };
-function icone(tipo, mod, canvas) { // a própria arma, fotografada
-  const o = real.arma({ tipo, mod }), g = new T.Group(); g.add(o); if (tipo === 'espada') o.rotation.set(-Math.PI / 2, 0, 0); g.userData.pose = POSE[tipo]; retrato(gl, E, g, canvas);
-}
-function looks(refaz) {
-  const box = $('#tampas'), box2 = $('#camisas'), L = FALTA[aba], nomes = E.armas[aba];
-  if (refaz || box.dataset.tipo !== aba) {
-    box.dataset.tipo = aba; box.innerHTML = '';
-    L.forEach((need, i) => { const b = document.createElement('button'), c = document.createElement('canvas'); c.width = c.height = 160; icone(aba, i, c); b.append(c); b.setAttribute('aria-label', nomes[i]); b.dataset.falta = need; b.onclick = () => { if (store.top < need) { $('#ntampa').textContent = `${nomes[i]}: block ${need} times in one match to unlock it.`; return; } store.arma[aba] = i; store.arma.tipo = aba; save(); people[0].setArma(minha()); botao(); snd.unlock(); snd.play.golpe(aba, i * 3, 0.8, 'loja'); looks(); }; box.append(b); });
-  }
-  if (!box2.children.length) E.camisas.forEach((s, i) => { const b = document.createElement('button'); b.style.background = s; b.setAttribute('aria-label', E.roupa); b.onclick = () => { store.cor = i; save(); people[0].setShirt(s); looks(); }; box2.append(b); });
-  for (const b of $('#tipos').children) b.classList.toggle('atual', b.dataset.tipo === aba);
-  L.forEach((need, i) => { const b = box.children[i]; b.classList.toggle('preso', store.top < need); b.classList.toggle('atual', store.arma.tipo === aba && store.arma[aba] === i); });
-  [...box2.children].forEach((b, i) => b.classList.toggle('atual', store.cor === i)); $('#nroupa').textContent = E.roupa;
-  const seu = store.arma.tipo === aba; $('#ntampa').textContent = seu ? nomes[store.arma[aba]] : aba === 'fogo' ? 'It fires when you block the ball.' : aba === 'espada' ? 'It cuts the ball back.' : 'Tap a shield to use it.';
-}
-for (const b of document.querySelectorAll('#tipos button')) b.onclick = () => { snd.unlock(); snd.play.toque(); aba = b.dataset.tipo; const livre = FALTA[aba][store.arma[aba]] <= store.top ? store.arma[aba] : 0; store.arma.tipo = aba; store.arma[aba] = livre; save(); people[0].setArma(minha()); botao(); looks(); };
+let avisaT = 0; const roupa = roupeiro({ $, E, gl, scene, store, save, snd, aberta: () => panel === 'visual', mudou: k => { if (k === 'cor') people[0].setShirt(E.camisas[store.cor]); else if (k === 'arma') { people[0].setArma(minha()); botao(); } else reveste(0, elenco && elenco[0]); if (online()) { clearTimeout(avisaT); avisaT = setTimeout(() => on.atualiza(), 500); } } }); // no online, os outros veem a troca na hora; meio segundo junta vários toques num recado só
+const naVitrine = () => panel === 'visual' && (state === 'menu' || sim.people[0].alive && !passeando()), meuP = {}, frente = (p, dt) => Object.assign(meuP, p, { y: 0, vx: 0, vy: 0, vz: 0, ground: true, block: 0, swing: 0, dash: 0, yaw: roupa.lado(dt, state === 'menu' ? Math.PI : view3.yaw, input.pad) });
 /** O botão grande mostra a arma que está na mão. */
 function botao() { const b = $('#bbloqueio'); for (const t of TIPOS) b.classList.toggle('com-' + t, store.arma.tipo === t); }
 // ---------- escolha do estilo: cada um carrega só os próprios arquivos, por isso o jogo reabre
@@ -208,10 +208,10 @@ for (const b of document.querySelectorAll('#estilos button')) b.onclick = () => 
 let updating = false, newText = '';
 
 const GO = {
-  treino: () => playGame({ mode: 'treino' }), arena: () => show('arena'), jogarArena: () => playGame({ mode: 'arena', bots: store.bots, level: store.level }), visual: () => show('visual'), estilo: () => show('estilo'), ajustes: () => show('ajustes'), controles: () => show('controles'), novas: () => show('novas'), toque: () => show('toque'), voz: () => show('voz'), layout: () => abreLayout(), fechaLayout: () => { save(); show('toque'); }, proximo: () => tela.proximo(), zeraUm: () => tela.zera(false), zeraLayout: () => { tela.zera(true); steps(); say('Layout reset'); }, mic: () => micro(), gente: () => { salaDe = 'pausa'; show('sala'); },  voltaSala: () => show('pausa'),
+  treino: () => playGame({ mode: 'treino' }), arena: () => show('arena'), jogarArena: () => playGame({ mode: 'arena', bots: store.bots, level: store.level }), visual: () => show('visual'), fechaVisual: () => show(state === 'jogo' ? 'pausa' : 'menu'), estilo: () => show('estilo'), ajustes: () => show('ajustes'), controles: () => show('controles'), novas: () => show('novas'), toque: () => show('toque'), voz: () => show('voz'), layout: () => abreLayout(), fechaLayout: () => { save(); show('toque'); }, proximo: () => tela.proximo(), zeraUm: () => tela.zera(false), zeraLayout: () => { tela.zera(true); steps(); say('Layout reset'); }, mic: () => micro(), gente: () => { salaDe = 'pausa'; show('sala'); },  voltaSala: () => show('pausa'),
   voltarAjustes: () => show(state === 'jogo' ? 'pausa' : 'menu'), menu: () => { if (!store.viu) { store.viu = 1; save(); } toMenu(); }, continuar: () => { show(null); snd.hush(false); last = 0; }, sairJogo: () => { if (online() && !solo() || on.dentro) saiSala(); toMenu(); }, online: () => { show('online'); on.abre(); }, entrar: () => { gravaApelido(); on.entra(); }, tentar: () => on.abre(), sairSala: () => { saiSala(); toMenu(); }, fechaOnline: () => { gravaApelido(); if (!on.dentro) saiSala(); show('menu'); }, som: () => show('som'), depois: () => show('menu'), atualizarJa: () => { show('menu'); $('#batualizar').onclick(); }, denovo: () => { snd.hush(false); playGame(lastOpt); }, explorar: () => { const de = lastOpt.level || store.level, bots = Array.from({ length: 4 }, (_, i) => ({ net: 'bot' + i, bot: true, nome: real.botName(i + 1), cor: (store.cor + i + 1) % E.camisas.length, arma: { tipo: TIPOS[i % 3], mod: i % 3 }, lugar: i + 1 })); playGame({ mode: 'online', local: true, level: de, lista: [{ net: store.eu, fora: true, lugar: 0, nome: store.nome, cor: store.cor, arma: minha() }, ...bots] }); },
 };
-const BACK = { novas: 'menu', toque: 'voltarAjustes', voz: 'voltarAjustes', layout: 'fechaLayout', estilo: 'menu', arena: 'menu', visual: 'menu', online: 'fechaOnline', sala: 'sairSala', som: 'voltarAjustes', novidade: 'depois', ajustes: 'voltarAjustes', controles: 'ajustes', pausa: 'continuar', final: 'menu' };
+const BACK = { novas: 'menu', toque: 'voltarAjustes', voz: 'voltarAjustes', layout: 'fechaLayout', estilo: 'menu', arena: 'menu', visual: 'fechaVisual', online: 'fechaOnline', sala: 'sairSala', som: 'voltarAjustes', novidade: 'depois', ajustes: 'voltarAjustes', controles: 'ajustes', pausa: 'continuar', final: 'menu' };
 for (const b of document.querySelectorAll('[data-vai]')) b.onclick = () => { snd.unlock(); snd.play.toque(); GO[b.dataset.vai](); };
 function toMenu() { snd.hush(false); if (state !== 'menu' || !sim) { state = 'menu'; start({ mode: 'treino', cena: true }); } else posar(); show('menu'); view(); }
 function pause() { if (state === 'jogo' && !panel) { show('pausa'); if (!online() || solo()) snd.hush(true); } }
@@ -255,7 +255,7 @@ function hud(reset) {
   const w = p.alive && p.block <= 0 && p.rest > 0, w2 = p.alive && p.dashRest > 0; if (shown.w !== w) { shown.w = w; $('#bbloqueio').classList.toggle('espera', w); } if (shown.w2 !== w2) { shown.w2 = w2; $('#bimpulso').classList.toggle('espera', w2); }
 }
 function say(text) { const a = $('#aviso'); a.textContent = text; a.classList.toggle('longo', text.length > 4); a.classList.remove('sobe'); void a.offsetWidth; a.classList.add('sobe'); }
-function hint(text) { const d = $('#dica'); if (d.hidden === !!text || (text && d.textContent !== text)) { d.hidden = !text; if (text) d.textContent = text; } }
+let dicaT = null; function hint(text) { const d = $('#dica'); if (d.hidden === !!text || (text && dicaT !== text)) { d.hidden = !text; if (text) d.textContent = dicaT = text; } }
 
 const buzz = (ms, f = 200) => { const o = { tudo: 3, celular: 1, controle: 2 }[store.vibra]; if (o) vibrate(ms, f, input.usingPad ? o : o === 2 ? 2 : 1); }; // no toque vibra o celular; com controle, os dois
 /** Primeiro os outros aparelhos ficam sabendo, depois os efeitos. */
@@ -272,7 +272,7 @@ function events() {
       dep.rebateu(e); ball.impacto(); if (game) snd.play.golpe(tipo, w.blocks, mine ? 1 : 0.42 * longeDoJogo(), idDe(e.who));
       if (mine) { shake = Math.max(shake, tipo === 'fogo' ? 0.26 : 0.13); buzz(tipo === 'fogo' ? 75 : 55, tipo === 'fogo' ? 255 : 220); if (e.type === 'lance') continue; if (store.learned < 3) { store.learned++; save(); } best(w.blocks); }
     } else if (e.type === 'acerto') {
-      sparks.burst(e.x, e.y, e.z, '#ff5a3c', 40, 10); flash.at(e.x, e.y, e.z, '#ff4a2a', 2.8); people[e.who].hurt(); if (game && e.lives <= 0 && sim.mode !== 'treino') dep.anuncia(e, sim); dust.burst(sim.people[e.who].x, 0.2, sim.people[e.who].z, E.poeira, 14, 3.4, 0.25, 0.5);
+      sparks.burst(e.x, e.y, e.z, '#ff5a3c', 40, 10); flash.at(e.x, e.y, e.z, '#ff4a2a', 2.8); people[e.who].hurt(); if (game) morte.acerta(e, sim.people[e.who], people[e.who], sim.ball, e.who === me, nascendo() ? 0 : e.who === me ? 1 : 0.6 * longeDoJogo()); if (game && e.lives <= 0 && sim.mode !== 'treino') dep.anuncia(e, sim); dust.burst(sim.people[e.who].x, 0.2, sim.people[e.who].z, E.poeira, 14, 3.4, 0.25, 0.5);
       if (game) { if (nascendo()) continue; snd.play.tomou(); if (e.who === me) { shake = 0.55; slow = 0.5; buzz(320, 255); if (e.lives > 0) say(e.lives === 1 ? 'Last life!' : 'Ouch!'); } else if (e.lives <= 0) say(nomeDe(e.who) + ' is out!'); }
     } else if (!game) continue;
     else if (e.type === 'posse') { ball.reset(sim.ball); if (e.who === me) { say('Your ball!'); snd.play.conta(true); buzz(60, 180); } else if (!nascendo()) snd.play.conta(false); }
@@ -303,7 +303,7 @@ function finish() {
     const rec = o.blocks > store.best; if (rec) store.best = o.blocks;
     title = rec ? 'New record!' : 'Practice over'; text = `You blocked ${plural(o.blocks, 'time', 'times')}.${rec ? '' : ` Your best is ${store.best}.`}`;
   }
-  if (news.length) text += `\nYou unlocked: ${news.join(', ')}. Switch in Weapons and colors.`; news = [];
+  if (news.length) text += `\nYou unlocked: ${news.join(', ')}. Switch in Clothes and weapons.`; news = [];
   save(); $('#bexplora').hidden = sim.people[0].alive; $('#ftitulo').textContent = title; $('#ftexto').textContent = text; o.win ? snd.play.venceu() : snd.play.perdeu(); show('final');
 }
 
@@ -328,12 +328,13 @@ function etiqueta(dt) {
 
 // ---------- online
 const on = new Online(store, save, {
-  mudou: () => { if (panel === 'online' || panel === 'sala') telaOnline(); if (on.estado === 'caiu') avisoTela('No connection. Trying to get back…'); else if (caiuAntes) avisoTela(''); caiuAntes = on.estado === 'caiu'; if (!on.sala && cl.semVoto) cl.semVoto(); if (on.estado === 'conta' && (panel === 'online' || panel === 'torneio')) { show('conta'); return; } if (panel === 'torneio') cl.telaTorneio(); if (on.emTorneio) return; if (on.estado === 'entrando' && panel !== 'sala') { if (state === 'jogo') return; show('sala'); } else if (on.estado === 'cheia' || on.estado === 'fechado' || on.estado === 'semrede') { if (panel === 'sala') show('online'); } },
-  comeca: opt => { const de = salaDe, p = panel && panel !== 'online' && (panel !== 'sala' || de) && (panel !== 'torneio' || de) ? panel : ''; if (p !== 'layout') playGame(opt); else { lastOpt = opt; state = 'jogo'; start(opt); hud(true); $('#jogo').hidden = false; } if (p && p !== 'layout') { salaDe = de; show(p); } for (const L of opt.lista) if (!L.bot && !L.fora && L.net !== store.eu && !store.somTodos) snd.usa(L.net, ''); return sim; },
+  mudou: () => { aparencia(); if (panel === 'pausa') som.tela(); if (panel === 'online' || panel === 'sala') telaOnline(); if (on.estado === 'caiu') avisoTela('No connection. Trying to get back…'); else if (caiuAntes) avisoTela(''); caiuAntes = on.estado === 'caiu'; if (!on.sala && cl.semVoto) cl.semVoto(); if (on.estado === 'conta' && (panel === 'online' || panel === 'torneio')) { show('conta'); return; } if (panel === 'torneio') cl.telaTorneio(); if (on.emTorneio) return; if (on.estado === 'entrando' && panel !== 'sala') { if (state === 'jogo') return; show('sala'); } else if (on.estado === 'cheia' || on.estado === 'fechado' || on.estado === 'semrede') { if (panel === 'sala') show('online'); } },
+  comeca: opt => { const de = salaDe, p = panel && panel !== 'online' && (panel !== 'sala' || de) && (panel !== 'torneio' || de) ? panel : ''; if (p !== 'layout') playGame(opt); else { lastOpt = opt; state = 'jogo'; start(opt); hud(true); $('#jogo').hidden = false; } if (p && p !== 'layout') { salaDe = de; show(p); } som.todos(); aparencia(); return sim; },
   fim: r => { resultado = r; if (r.nova) say(on.sala && on.sala.esperando ? 'Waiting for players' : 'New round!'); else if (r.venci) { say('You won!'); snd.play.venceu(); buzz(400, 255); } else say(r.nome ? r.nome + ' won!' : 'Round over'); setTimeout(() => { if (on.dentro && on.sala && on.sala.fase === 'intervalo' && !panel) show(on.tor ? 'torneio' : 'sala'); }, r.nova ? 700 : 2300); },
   torneio: t => cl.torneio(t), voto: v => cl.votou(v), votoFim: v => cl.votoFim(v), painel: p => cl.painel(p), painelMudou: () => cl.painelMudou(), erro: e => cl.erro(e), banido: t => { if (state === 'jogo' && on.estado === 'banido') toMenu(); cl.banido(t); if (t !== 'total' && panel !== 'online') show('online'); }, criado: c => cl.criado(c), contatoOk: () => cl.contatoOk(), entrou: () => cl.entrou(), expulso: t => { toMenu(); show('online'); recado(t, 7); },
-  aviso: t => say(t), velha: v => { publicada = v; if (panel === 'online') telaNova(v.versao, resumo(v), 'online'); }, som: (id, d) => snd.usa(id, d), voz: (id, k, d) => voz.recebe(id, k, d), foi: q => { voz.esquece(q.id); passeio.sai(q.id); }, passeio: () => passeio.eu && state === 'jogo' ? passeio.corpo() : null, passeioBots: () => state === 'jogo' ? dep.bots() : null, anda: (id, a) => { const k = elenco ? elenco.findIndex(L => L.net === id && !L.fora) : -1; if (k > 0 && sim.people[k].alive) return; passeio.recebe(id, a); },
+  aviso: t => say(t), velha: v => { publicada = v; if (panel === 'online') telaNova(v.versao, resumo(v), 'online'); }, som: (id, d) => som.chegou(id, d), bloqueou: q => som.bloqueou(q), voz: (id, k, d) => voz.recebe(id, k, d), foi: q => { som.foi(q.id); voz.esquece(q.id); passeio.sai(q.id); }, passeio: () => passeio.eu && state === 'jogo' ? passeio.corpo() : null, passeioBots: () => state === 'jogo' ? dep.bots() : null, anda: (id, a) => { const k = elenco ? elenco.findIndex(L => L.net === id && !L.fora) : -1; if (k > 0 && sim.people[k].alive) return; passeio.recebe(id, a); },
 });
+const som = sons({ $, on, store, save, snd, recado: (t, s) => recado(t, s), agora: () => performance.now() / 1000, aberta: () => panel === 'pausa', foco: () => focus, marca: b => setFocus(b) });
 let resultado = null, contagem = -1, caiuAntes = false;
 function avisoTela(t) { const e = $('#ligacao'); e.hidden = !t; e.textContent = t; }
 function gravaApelido() { const i = $('#apelido'); i.value = on.apelido(i.value); i.blur(); }
@@ -355,12 +356,12 @@ Object.assign(cl, clube({ $, on, store, save, N, show: n => show(n), panel: () =
 const SOM = 'natampa-som', SEMMIC = 'No permission to use the mic. You can allow it in Android settings, under Na Tampa!, Permissions.'; let gravando = 0, gravou = 0; const lido = () => { try { return localStorage.getItem(SOM) || ''; } catch { return ''; } };
 on.som = lido(); if (store.meuSom && !on.som) store.meuSom = false;
 function telaSom(k) {
-  const tem = !!on.som; if (k === 'meuSom' && store.meuSom && !tem) { store.meuSom = false; save(); steps(); $('#somaviso').textContent = 'Record a sound first.'; return; } snd.usa('eu', store.meuSom ? on.som : ''); snd.usa('prova', on.som); if (k === 'meuSom') { snd.unlock(); snd.pendentes(); snd.play.golpe(store.arma.tipo, 0, 1); } if (k === 'somTodos') { if (store.somTodos) on.compartilha(); else for (const p of elenco || []) if (p.net !== store.eu) snd.usa(p.net, ''); }
+  const tem = !!on.som; if (k === 'meuSom' && store.meuSom && !tem) { store.meuSom = false; save(); steps(); $('#somaviso').textContent = 'Record a sound first.'; return; } snd.usa('eu', store.meuSom ? on.som : ''); snd.usa('prova', on.som); if (k === 'meuSom') { snd.unlock(); snd.pendentes(); snd.play.golpe(store.arma.tipo, 0, 1); } if (k === 'somTodos') { on.compartilha(); som.todos(); som.tela(); } else if (k === 'meuSom') on.compartilha();
   $('#bouvir').hidden = $('#bapagar').hidden = !tem; if (!gravando && !k) $('#somaviso').textContent = tem ? 'Your sound is saved on this phone. With Swap on, the room hears it.' : `Record your own: it lasts ${snd.PARRY} seconds, like the game's parry.`; $('#bgravar').textContent = gravando ? 'Stop' : tem ? 'Record again' : 'Record';
 }
 $('#bgravar').onclick = () => { snd.unlock(); if (gravando) { gravando = 0; N && N.pararGravacao && N.pararGravacao(); telaSom(); return; } if (!N || !N.gravar) { $('#somaviso').textContent = 'Recording works in the installed app.'; return; } gravando = 1; $('#somaviso').textContent = 'Getting the mic ready…'; voz.pausa(); snd.hush(true); N.gravar(Math.round(snd.PARRY * 1000)); telaSom('g'); };
 $('#bouvir').onclick = () => { snd.unlock(); snd.hush(false); snd.pendentes(); snd.usa('prova', on.som); snd.play.golpe('escudo', 0, 1, 'prova'); };
-$('#bapagar').onclick = () => { on.som = ''; try { localStorage.removeItem(SOM); } catch { /* segue */ } store.meuSom = false; save(); steps(); telaSom(); setFocus($('#bgravar')); };
+$('#bapagar').onclick = () => { on.som = ''; try { localStorage.removeItem(SOM); } catch { /* segue */ } store.meuSom = false; save(); steps(); telaSom(); on.compartilha(); setFocus($('#bgravar')); };
 window.gravacao = (kind, data) => {
   const bar = $('#sombarra'), diz = t => { $('#somaviso').textContent = t; }; bar.classList.remove('corre'); if (kind === 'ouvindo') { diz('Make your sound now!'); return; } if (kind === 'gravando') { void bar.offsetWidth; bar.style.setProperty('--t', snd.PARRY + 's'); bar.classList.add('corre'); diz('Recording…'); return; }
   gravando = 0; snd.hush(false); voz.retoma(); telaSom('g'); if (kind === 'negado') return diz(SEMMIC); if (kind === 'silencio') return diz('Nothing heard. Try again, closer to the mic.'); if (kind !== 'fim') return diz('The mic did not open. Close other apps that use it and try again.');
@@ -374,7 +375,7 @@ let recadoT = 0; function recado(t, s = 4) { if (on.estado === 'caiu') return; a
 function textoMic() { const e = voz.estado; $('#bmicsala').textContent = e === 'ligado' ? 'Mic is on' : e === 'abrindo' ? 'Opening mic…' : 'Mic is off'; $('#bmicsala').classList.toggle('vivo', e === 'ligado'); const b = $('#bmic'); b.classList.toggle('mudo', e !== 'ligado'); b.setAttribute('aria-label', e === 'ligado' ? 'Turn mic off' : 'Turn mic on'); }
 function micMudou(e) { textoMic(); if (e === 'ligado' && on.dentro) recado(on.temVoz ? 'Mic on. Everyone in the room can hear you.' : 'Mic on, but voice is down on this server right now.'); else if (e === 'negado') recado(SEMMIC, 7); else if (e === 'erro') recado(N && N.voz ? 'The mic did not open. Close other apps that use it and try again.' : 'Voice works in the installed app.', 6); }
 function micro() { snd.unlock(); if (!on.dentro) return; voz.liga(!voz.quer); buzz(30, 120); }
-function saiSala() { on.sai(); voz.liga(false); voz.limpa(); voz.mudos.clear(); avisoTela(''); entrei = false; }
+function saiSala() { on.sai(); som.limpa(); voz.liga(false); voz.limpa(); voz.mudos.clear(); avisoTela(''); entrei = false; }
 let entrei = false, falam = '';
 function quemFala() {
   const dentro = on.dentro && on.sala && on.sala.eu.lugar > 0; if (dentro && !entrei) { entrei = true; if (store.micJa && !voz.quer) voz.liga(true); } const editando = panel === 'layout', L = dentro ? voz.quem() : [], t = editando ? 'x' : L.join(); if (shown.mic !== (on.dentro || editando)) { shown.mic = on.dentro || editando; $('#bmic').hidden = !shown.mic; }
@@ -411,6 +412,7 @@ function trevas(dt) {
   if (shown.breu !== b) { shown.breu = b; const e = $('#breu'); e.style.opacity = b; e.hidden = !b; } if (shown.trevas !== v) { shown.trevas = v; const e = $('#trevas'); e.style.opacity = v; e.hidden = !v; }
 }
 function follow(dt, cmd) {
+  if (naVitrine()) { fura.value.z = 0; roupa.camera(dt, cam, sim.people[0], view3.yaw); return; }
   if (dep.camera(dt)) { fura.value.z = 0; return; } if (nascendo()) { cenaCova(dt); const h = gl.domElement.height; fura.value.set(gl.domElement.width / h, h, view3.rec - 0.3); return; }
   if (passeando()) { fora(dt, cmd); { const h = gl.domElement.height; fura.value.set(gl.domElement.width / h, h, view3.rec - 0.3); } return; } fura.value.z = 0;
   const f0 = foco(), p = sim.people[f0], b = sim.ball, v = view3, now = performance.now();
@@ -435,9 +437,8 @@ function clear() {
 }
 const mc = { p: new T.Vector3(-0.6, 1.75, -12.4), l: new T.Vector3(0.1, 1.95, -24) }, mp = new T.Vector3(), ml = new T.Vector3();
 function menuCam(dt) { // no menu, de trás; em Escudo e camisa, de frente
-  const close = panel === 'visual', k = frames < 3 ? 1 : 1 - Math.exp(-dt * 2.6), t = clock, p = sim.people[0];
-  if (close) { mp.set(0.1 + Math.sin(t * 0.3) * 0.25, 1.45, -13.9); ml.set(p.x, 1.02, p.z); } else { mp.set(-0.35 + Math.sin(t * 0.13) * 0.35, 1.72 + Math.sin(t * 0.21) * 0.06, -12.9); ml.set(...E.olhar); }
-  mc.p.lerp(mp, k); mc.l.lerp(ml, k); cam.position.copy(mc.p); cam.lookAt(mc.l); const to = close ? 0.35 : 3.0; p.yaw = angle(p.yaw + angle(to - p.yaw) * (1 - Math.exp(-dt * 5)));
+  const p = sim.people[0]; if (panel === 'visual') { roupa.camera(dt, cam, p, Math.PI); mc.p.copy(cam.position); cam.getWorldDirection(mc.l).multiplyScalar(8).add(cam.position); return; }
+  const k = frames < 3 ? 1 : 1 - Math.exp(-dt * 2.6), t = clock; mp.set(-0.35 + Math.sin(t * 0.13) * 0.35, 1.72 + Math.sin(t * 0.21) * 0.06, -12.9); ml.set(...E.olhar); mc.p.lerp(mp, k); mc.l.lerp(ml, k); cam.position.copy(mc.p); cam.lookAt(mc.l); p.yaw = angle(p.yaw + angle(3.0 - p.yaw) * (1 - Math.exp(-dt * 5)));
 }
 
 let modoAnt = 0, geme = 9, garra = 0;
@@ -516,13 +517,13 @@ function tick(dt, draw = true) {
   } else if (sdt) advance(sdt, null);
   on.passo(dt); events(); quemFala(); if (game) { hud(false); if (endAt && clock > endAt) finish(); }
   const vis = game ? sdt : dt, win = game && sim.over && sim.over.win; people.forEach((q, i) => {
-    const p = corpo(i), L = panel === 'visual' ? 1 : luz(p.x, p.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, vis, clock, !game ? (panel === 'visual' && !i ? 'mostra' : 'calmo') : win && !i || (sim.over && rede && sim.over.who === i) ? 'festa' : '');
-    q.setShade(q.shade); const lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.detalhe(lg); q.fisica(p, vis > 0 ? vis : dt * 0.0001, clock, lg); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.position.y = p.passeia ? p.modo > 2 ? -50 : p.piso + 0.07 : 0.04; if (p.passeia !== d.fora) { d.fora = p.passeia; d.material = p.passeia ? dropMatFora : dropMat; d.visible = p.passeia || !gl.shadowMap.enabled; } d.scale.setScalar(Math.max(0.01, 1 - p.y * 0.16) * (p.alive ? 1 : 0.01));
+    const vit = !i && naVitrine(), p = vit ? frente(corpo(0), dt) : corpo(i), L = vit ? 1 : luz(p.x, p.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, vit ? dt : vis, clock, vit ? 'mostra' : !game ? 'calmo' : win && !i || (sim.over && rede && sim.over.who === i) ? 'festa' : '');
+    q.setShade(q.shade); const lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.detalhe(lg); q.fisica(p, vit ? dt : vis > 0 ? vis : dt * 0.0001, clock, lg); const d = drop[i]; d.position.x = p.x; d.position.z = p.z; d.position.y = p.passeia ? p.modo > 2 ? -50 : p.piso + 0.07 : 0.04; if (p.passeia !== d.fora) { d.fora = p.passeia; d.material = p.passeia ? dropMatFora : dropMat; d.visible = p.passeia || !gl.shadowMap.enabled; } d.scale.setScalar(Math.max(0.01, 1 - p.y * 0.16) * (p.alive ? 1 : 0.01));
   });
   for (const [id, q] of extras) { const p = passeio.de(id); if (!p) continue; const L = luz(p.x, p.z), lg = Math.hypot(p.x - cam.position.x, p.z - cam.position.z); q.shade = q.shade === undefined ? L : q.shade + (L - q.shade) * (1 - Math.exp(-dt * 9)); q.update(p, dt, clock, ''); q.setShade(q.shade); q.detalhe(lg); q.fisica(p, dt, clock, lg); q.sombra.position.set(p.x, p.modo > 2 ? -50 : p.piso + 0.07, p.z); }
   { const e = E.exposicao * (game && passeando() ? E.fora || 1 : 1); gl.toneMappingExposure += (e - gl.toneMappingExposure) * (1 - Math.exp(-dt * 2.5)); }
-  dep.almas(dt, game && !sim.over); disparos(game); if (panel === 'visual') people[1].root.visible = false;
-  if (game) { follow(dt, cmd); clear(); cam.updateMatrixWorld(); etiqueta(dt); } else menuCam(dt); trevas(dt); explora(dt); hemi.intensity = E.luzCeu[2] * (panel === 'visual' ? 1.7 : 1);
+  dep.almas(dt, game && !sim.over); disparos(game); if (panel === 'visual' && !game) people[1].root.visible = false; morte.passo(game ? sdt : 0, dt, cam);
+  if (game) { follow(dt, cmd); clear(); cam.updateMatrixWorld(); etiqueta(dt); } else menuCam(dt); trevas(dt); explora(dt); hemi.intensity = E.luzCeu[2] * (naVitrine() ? 1.7 : 1);
   { const p = game ? visto() : sim.people[0]; sun.target.position.set(p.x, 0, p.z); sun.position.copy(sun.target.position).addScaledVector(SOL, 34); } clima(game);
   if (panel === 'sala') salaTempo(); if (panel === 'torneio' && on.tor && on.sala && on.sala.pronto) { const f = Math.ceil(on.sala.falta), t = on.sala.fase === 'jogo' ? 0 : f; if (t !== contagemT) { contagemT = t; const D = on.sala.duelo; if (t > 0 && D) $('#ttexto').textContent = `Next: ${on.sala.nomeDe(D.a)} vs ${on.sala.nomeDe(D.b)}, in ${t}`; } } const d = danger(clock); if (game && !sim.over) ball.update(sim.ball, d.hot, sdt || 1e-5, cam, clock); else ball.show(false);
   sparks.update(dt); dust.update(dt); flash.update(dt, cam); golpes.update(dt, cam); world.update(dt); snd.cinema(nascendo() || !!passeio.eu && passeando() && passeio.eu.modo === MODO.fim); snd.beat(sim.ball.speed, !game || (!!panel && !rede)); snd.ambiente(Math.hypot(cam.position.x - QUEDA.x, cam.position.z - QUEDA.y), !game);
@@ -532,8 +533,8 @@ function advance(dt, i) { while (dt > 1e-6 && sim) { const h = Math.min(dt, 1 / 
 
 window.bordas = v => { const [l, r] = v.split('|').map(Number), s = document.documentElement.style; s.setProperty('--ie', l + 20 + 'px'); s.setProperty('--id', r + 20 + 'px'); };
 if (N && N.bordas) window.bordas(N.bordas());
-apply(); botao(); toMenu(); if (!store.viu) show('estilo'); fit(); aviso('parado', ''); tick(1 / 60); if (store.ban === 'total') cl.banido('total'); cl.confere(false); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
+apply(); botao(); toMenu(); if (!store.viu) show('estilo'); fit(); aviso('parado', ''); tick(1 / 60); morte.prepara(gl, scene, cam); if (store.ban === 'total') cl.banido('total'); cl.confere(false); $('#carga').classList.add('foi'); requestAnimationFrame(frame); if (N && N.pronto) N.pronto();
 // usado só pelos testes automáticos
 $('#bpular').onclick = () => { pular = true; };
-window.__teste = { cam, covas, dep, MODO, world, luz, lume, mundo, passeio, extras, vista: view3, voz, tela, sonda: snd.sonda, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
+window.__teste = { mostra: show, hint, say, traduz, faltam, cam, morte, sons: som, roupa, covas, dep, MODO, world, luz, lume, mundo, passeio, extras, vista: view3, voz, tela, sonda: snd.sonda, get sim() { return sim; }, get frames() { return frames; }, get panel() { return panel; }, get focus() { return focus && (focus.textContent.trim() || focus.id); }, get quality() { return quality; }, get camera() { return view3.yaw; }, som: snd.setSound, toca: snd.play, tocaDe: snd.temProprio, store, input, tick, gl, piloto: v => { autoplay = v; }, info: () => gl.info.render, T, scene, estilo: E.id, golpes, online: on, get estado() { return state; }, gente: () => people, comecar: playGame, escudo: (mod = 0, tipo = 'escudo') => real.arma({ tipo, mod }), bola: () => ball.mesh.clone() };
 })().catch(e => { console.error(e); if (window.onerror) window.onerror(String(e)); });

@@ -52,7 +52,7 @@ document.documentElement.className = window.ESTILO;</script>
     <button data-vai="treino" class="forte">Practice<small id="recTreino"></small></button>
     <button data-vai="arena">Arena<small id="recArena"></small></button>
     <button data-vai="online">Online<small id="recOnline"></small></button>
-    <button data-vai="visual">Weapons and colors</button>
+    <button data-vai="visual">Clothes and weapons</button>
     <button data-vai="estilo">Style<small id="recEstilo"></small></button>
     <button data-vai="ajustes">Settings</button>
   </nav>
@@ -69,8 +69,8 @@ document.documentElement.className = window.ESTILO;</script>
 <section id="estilo" class="painel" hidden>
   <h2>Choose your style</h2>
   <div id="estilos">
-    <button data-estilo="selva"><img src="estilo-selva.webp" alt=""><b>Jungle</b><span>Realistic, with explorers and a waterfall</span></button>
-    <button data-estilo="ruinas"><img src="estilo-ruinas.webp" alt=""><b>Ruins</b><span>Dark fantasy at the end of the day</span></button>
+    <button data-estilo="selva" data-uso="In use"><img src="estilo-selva.webp" alt=""><b>Jungle</b><span>Realistic, with explorers and a waterfall</span></button>
+    <button data-estilo="ruinas" data-uso="In use"><img src="estilo-ruinas.webp" alt=""><b>Ruins</b><span>Dark fantasy at the end of the day</span></button>
   </div>
   <div class="fim"><p class="nota">Rules and records are the same in both.</p><button data-vai="menu" class="liso">Back</button></div>
 </section>
@@ -151,13 +151,15 @@ document.documentElement.className = window.ESTILO;</script>
 </section>
 
 <section id="visual" class="painel cartaz" hidden>
-  <h2>Weapons and colors</h2>
-  <div id="tipos" class="abas"><button data-tipo="escudo">Shield</button><button data-tipo="espada">Sword</button><button data-tipo="fogo">Gun</button></div>
+  <h2>Clothes and weapons</h2>
+  <div id="tipos" class="abas"><button data-tipo="roupa">Clothes</button><button data-tipo="escudo">Shield</button><button data-tipo="espada">Sword</button><button data-tipo="fogo">Gun</button></div>
+  <div id="skins" class="grade"></div>
   <div id="tampas" class="grade"></div>
   <p class="nota" id="ntampa"></p>
   <p class="rotulo" id="nroupa"></p>
   <div id="camisas" class="grade cor"></div>
-  <div class="fim"><button data-vai="menu" class="f1 cheio" data-foco>Done</button></div>
+  <p id="ngira">Drag to turn around</p>
+  <div class="fim"><button data-vai="fechaVisual" class="f1 cheio" data-foco>Done</button></div>
 </section>
 
 <section id="ajustes" class="painel cartaz ajuste" hidden>
@@ -167,6 +169,7 @@ document.documentElement.className = window.ESTILO;</script>
   <div class="linha" data-passo="fps"><span>FPS counter</span><div class="passo"><button aria-label="Hide">−</button><b></b><button aria-label="Show">+</button></div></div>
   <div class="linha" data-passo="assist"><span>Camera follows the ball</span><div class="passo"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <div class="linha" data-passo="sens"><span>Camera speed</span><div class="passo"><button aria-label="Less">−</button><b></b><button aria-label="More">+</button></div></div>
+  <div class="linha" data-passo="idioma"><span>Language</span><div class="passo largo"><button aria-label="Previous">−</button><b></b><button aria-label="Next">+</button></div></div>
   <div class="linha" data-passo="gfx"><span>Graphics</span><div class="passo"><button aria-label="Previous">−</button><b></b><button aria-label="Next">+</button></div></div>
   <div class="fim"><button data-vai="voltarAjustes" class="f1 cheio" data-foco>Done</button><button data-vai="controles" class="liso">How to play</button></div>
 </section>
@@ -175,8 +178,8 @@ document.documentElement.className = window.ESTILO;</script>
   <div class="abas"><button data-vai="ajustes">Game</button><button data-vai="som" class="atual">Sound</button><button data-vai="toque">Touch</button><button data-vai="voz">Voice</button></div>
   <div class="linha" data-passo="music"><span>Music</span><div class="passo"><button aria-label="Off">−</button><b></b><button aria-label="On">+</button></div></div>
   <div class="linha" data-passo="sound"><span>Effects</span><div class="passo"><button aria-label="Off">−</button><b></b><button aria-label="On">+</button></div></div>
-  <div class="linha" data-passo="meuSom"><span>Your parry sound</span><div class="passo"><button aria-label="Game sound">−</button><b></b><button aria-label="My sound">+</button></div></div>
-  <div class="linha" data-passo="somTodos"><span>Swap parry sounds online</span><div class="passo"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
+  <div class="linha" data-passo="meuSom"><span>Your weapon sound</span><div class="passo"><button aria-label="Game sound">−</button><b></b><button aria-label="My sound">+</button></div></div>
+  <div class="linha" data-passo="somTodos"><span>Swap weapon sounds online</span><div class="passo"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div>
   <div class="gravador"><i id="sombarra"><u></u></i><div class="provar"><p id="somaviso" class="rotulo"></p><button id="bouvir" class="liso" hidden>Listen</button><button id="bapagar" class="liso" hidden>Delete</button></div></div>
   <div class="fim"><button data-vai="voltarAjustes" class="cheio">Done</button><button id="bgravar" class="liso" data-foco>Record</button></div>
 </section>
@@ -225,7 +228,8 @@ document.documentElement.className = window.ESTILO;</script>
 
 <section id="pausa" class="painel cartaz" hidden>
   <h2>Paused</h2>
-  <div class="pilha"><button data-vai="continuar" class="f1 cheio">Continue</button><button data-vai="gente" id="bgente" class="liso">Players</button><button data-vai="torneioVer" id="bchave" class="liso">Tournament</button><button data-vai="denovo" id="bdenovo" class="liso">Start over</button><button data-vai="ajustes" class="liso">Settings</button><button data-vai="sairJogo" id="bsair" class="liso">Quit to menu</button></div>
+  <div class="pilha"><button data-vai="continuar" class="f1 cheio">Continue</button><button data-vai="visual" class="liso">Clothes and weapons</button><button data-vai="gente" id="bgente" class="liso">Players</button><button data-vai="torneioVer" id="bchave" class="liso">Tournament</button><button data-vai="denovo" id="bdenovo" class="liso">Start over</button><button data-vai="ajustes" class="liso">Settings</button><button data-vai="sairJogo" id="bsair" class="liso">Quit to menu</button></div>
+  <div id="psons" hidden><h3>Weapon sounds</h3><div class="linha" data-passo="somTodos"><span>Hear and share</span><div class="passo curto"><button aria-label="No">−</button><b></b><button aria-label="Yes">+</button></div></div><div id="lsons" class="rola"></div><p class="nota" id="nsons"></p></div>
 </section>
 
 <section id="final" class="painel cartaz" hidden>

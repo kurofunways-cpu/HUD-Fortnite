@@ -32,8 +32,8 @@ export class Online {
     clearTimeout(this.prazo); this.prazo = setTimeout(() => { if (this.estado === 'ligando') { this.desliga(); this.poe('semrede'); } }, 20000);
   }
   novaSala(fio) {
-    const s = this.store, meu = s.arma, E = this.conta; if (E) s.eu = E.id; return new Sala({ eu: { id: s.eu, nome: s.nome, cor: s.cor, arma: [meu.tipo, meu[meu.tipo]], v: s.mostraPlacar ? [s.on.v, s.on.d, s.on.m] : null, bots: s.botsOn }, fio, on: {
-      comeca: opt => { this.poe('dentro'); return this.on.comeca(opt); }, gente: () => this.on.mudou(), chegou: q => this.compartilha(q), foi: q => this.on.foi && this.on.foi(q), fim: r => { if (r.vale) { r.venci ? s.on.v++ : s.on.d++; this.save(); this.atualiza(); } this.on.fim(r); }, morri: () => { s.on.m++; this.save(); this.atualiza(); }, cheia: () => { this.desliga(); this.poe('cheia'); }, som: (id, d) => { if (s.somTodos) this.on.som(id, d); }, voz: (id, k, d) => this.on.voz && this.on.voz(id, k, d), passeio: () => this.on.passeio ? this.on.passeio() : null, passeioBots: () => this.on.passeioBots ? this.on.passeioBots() : null, anda: (id, a) => this.on.anda && this.on.anda(id, a), duelo: r => this.casa && this.casa.pede({ k: 'resultado', ...r }),
+    const s = this.store, meu = s.arma, E = this.conta; if (E) s.eu = E.id; return new Sala({ eu: { id: s.eu, nome: s.nome, cor: s.cor, arma: [meu.tipo, meu[meu.tipo]], skin: s.skin, v: s.mostraPlacar ? [s.on.v, s.on.d, s.on.m] : null, bots: s.botsOn }, fio, on: {
+      comeca: opt => { this.poe('dentro'); return this.on.comeca(opt); }, gente: () => this.on.mudou(), chegou: q => this.compartilha(q), foi: q => this.on.foi && this.on.foi(q), fim: r => { if (r.vale) { r.venci ? s.on.v++ : s.on.d++; this.save(); this.atualiza(); } this.on.fim(r); }, morri: () => { s.on.m++; this.save(); this.atualiza(); }, cheia: () => { this.desliga(); this.poe('cheia'); }, som: (id, d) => this.on.som(id, d), bloqueou: q => this.on.bloqueou && this.on.bloqueou(q), voz: (id, k, d) => this.on.voz && this.on.voz(id, k, d), passeio: () => this.on.passeio ? this.on.passeio() : null, passeioBots: () => this.on.passeioBots ? this.on.passeioBots() : null, anda: (id, a) => this.on.anda && this.on.anda(id, a), duelo: r => this.casa && this.casa.pede({ k: 'resultado', ...r }),
     } });
   }
 
@@ -71,10 +71,10 @@ export class Online {
     if (!this.dentro && this.estado !== 'caiu') return; const i = this.info, quer = this.quer; this.desliga(); this.on.aviso('Back to the room…'); this.poe('ligando'); const o = i.online || {};
     if (o.servidor) { this.ligaCasa(o.servidor); this.jaVi = 1; } else this.liga(o); const t = setInterval(() => { if (this.estado === 'porta') { clearInterval(t); if (quer && quer.k === 'torEntra') this.torneio(quer.cod, quer.joga); else this.entra(); } else if (this.estado !== 'ligando') clearInterval(t); }, 100);
   }
-  atualiza() { const s = this.store; if (this.sala) this.sala.muda({ nome: s.nome, cor: s.cor, arma: [s.arma.tipo, s.arma[s.arma.tipo]], v: s.mostraPlacar ? [s.on.v, s.on.d, s.on.m] : null, bots: s.botsOn }); }
+  atualiza() { const s = this.store; if (this.sala) this.sala.muda({ nome: s.nome, cor: s.cor, arma: [s.arma.tipo, s.arma[s.arma.tipo]], skin: s.skin, v: s.mostraPlacar ? [s.on.v, s.on.d, s.on.m] : null, bots: s.botsOn }); }
   apelido(t) { const n = limpaNome(t); if (n && !this.casa) { this.store.nome = n; this.save(); this.atualiza(); } return this.store.nome; }
   /** Manda o seu som só se você escolheu que os outros ouvem: ao entrar e para quem chega. */
-  compartilha() { const s = this.store; if (!s.somTodos || !s.meuSom || !this.som || !this.sala || this.sala.entrou < 0) return; clearTimeout(this.ts); this.ts = setTimeout(() => { if (this.sala) this.sala.manda('som', { d: this.som }); }, 1200 + Math.random() * 1500); }
+  compartilha() { const s = this.store; if (!s.somTodos || !s.meuSom || !this.som || !this.sala || this.sala.entrou < 0) { clearTimeout(this.ts); if (this.dei && this.sala === this.dei) this.sala.manda('som', { d: '' }); this.dei = null; return; } clearTimeout(this.ts); this.ts = setTimeout(() => { if (this.sala && this.som) { this.dei = this.sala; this.sala.manda('som', { d: this.som }); } }, 1200 + Math.random() * 1500); }
   /** Voz: cada pedaço tem 0,12 s. Só sai se o servidor aguentar. */
   get temVoz() { return !!this.sala && this.sala.entrou >= 0 && !!this.fio && this.fio.temVoz && (!this.casa || this.casa.aberta); }
   fala(k, d) { if (this.temVoz) this.sala.manda('z', { k, d }, true); }

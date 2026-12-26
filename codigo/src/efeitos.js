@@ -38,13 +38,17 @@ export class Golpes {
 }
 
 /** Fotografa uma arma para o botão da tela de armas. */
+/** O que está desenhado em rt vai para um canvas comum, já em sRGB. */
+export function copia(gl, rt, canvas) {
+  const w = canvas.width, px = new Uint8Array(w * w * 4); gl.readRenderTargetPixels(rt, 0, 0, w, w, px);
+  const ctx = canvas.getContext('2d'), im = ctx.createImageData(w, w); const lut = copia.lut || (copia.lut = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.0031308 ? i / 255 * 12.92 : 1.055 * (i / 255) ** (1 / 2.4) - 0.055))));
+  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const a = ((w - 1 - y) * w + x) * 4, b = (y * w + x) * 4, al = px[a + 3] / 255 || 1; for (let j = 0; j < 3; j++) im.data[b + j] = lut[Math.min(255, Math.round(px[a + j] / al))]; im.data[b + 3] = px[a + 3]; }
+  ctx.putImageData(im, 0, 0);
+}
 export function retrato(gl, E, obj, canvas) {
   const w = canvas.width, rt = new T.WebGLRenderTarget(w, w, { samples: 4 }), s = new T.Scene(), g = new T.Group(); g.add(obj); s.add(g); s.environment = E.cena.environment; s.environmentIntensity = 1.1;
   const l = new T.DirectionalLight('#fff4e0', E.filme ? 4.5 : 2.4); l.position.set(-1, 2, 3); s.add(l, new T.HemisphereLight('#ffffff', '#8a8a90', E.filme ? 2.0 : 1.7));
   const cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 20), box = new T.Box3().setFromObject(g), c = box.getCenter(new T.Vector3()), t = box.getSize(new T.Vector3()); obj.position.sub(c); g.rotation.set(...obj.userData.pose || [0, 0, 0]); g.updateMatrixWorld(true);
   const b2 = new T.Box3().setFromObject(g, true), z = b2.getSize(new T.Vector3()), c2 = b2.getCenter(new T.Vector3()), k = Math.max(z.x, z.y) / 2 * 1.08; Object.assign(cam, { left: c2.x - k, right: c2.x + k, top: c2.y + k, bottom: c2.y - k }); cam.position.z = 8; cam.updateProjectionMatrix();
-  const cor = new T.Color(), old = gl.getClearColor(cor.clone()), oa = gl.getClearAlpha(), sh = gl.shadowMap.enabled; gl.shadowMap.enabled = false; gl.setClearColor(0, 0); gl.setRenderTarget(rt); gl.clear(); gl.render(s, cam); const px = new Uint8Array(w * w * 4); gl.readRenderTargetPixels(rt, 0, 0, w, w, px); gl.setRenderTarget(null); gl.setClearColor(old, oa); gl.shadowMap.enabled = sh; rt.dispose(); s.environment = null;
-  const ctx = canvas.getContext('2d'), im = ctx.createImageData(w, w); const lut = retrato.lut || (retrato.lut = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255 <= 0.0031308 ? i / 255 * 12.92 : 1.055 * (i / 255) ** (1 / 2.4) - 0.055))));
-  for (let y = 0; y < w; y++) for (let x = 0; x < w; x++) { const a = ((w - 1 - y) * w + x) * 4, b = (y * w + x) * 4, al = px[a + 3] / 255 || 1; for (let j = 0; j < 3; j++) im.data[b + j] = lut[Math.min(255, Math.round(px[a + j] / al))]; im.data[b + 3] = px[a + 3]; }
-  ctx.putImageData(im, 0, 0);
+  const cor = new T.Color(), old = gl.getClearColor(cor.clone()), oa = gl.getClearAlpha(), sh = gl.shadowMap.enabled; gl.shadowMap.enabled = false; gl.setClearColor(0, 0); gl.setRenderTarget(rt); gl.clear(); gl.render(s, cam); copia(gl, rt, canvas); gl.setRenderTarget(null); gl.setClearColor(old, oa); gl.shadowMap.enabled = sh; rt.dispose(); s.environment = null;
 }

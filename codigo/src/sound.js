@@ -72,6 +72,15 @@ export const play = {
   armar() { if (ready()) hiss(ctx.currentTime, 0.13, 0.22, 900, { to: 2600, q: 1.4 }); },
   alerta() { if (!ready()) return; const t = ctx.currentTime; tone(196, t, 0.16, 0.30, { to: 392, type: 'triangle' }); tone(784, t + 0.02, 0.10, 0.07); },
   tomou() { if (!ready()) return; const t = ctx.currentTime; tone(230, t, 0.38, 0.8, { to: 45, type: 'triangle' }); hiss(t, 0.2, 0.7, 700, { to: 160, q: 0.6 }); tone(620, t + 0.05, 0.4, 0.12, { to: 190, type: 'square' }); },
+  /** A bola no corpo: pancada seca, pano rasgando e respingo. */
+  pancada(f = 1, vol = 1) {
+    if (!ready()) return; const t = ctx.currentTime; tone(155, t, 0.34, 0.85 * f * vol, { to: 36 }); hiss(t, 0.11, 0.85 * f * vol, 520, { to: 170, q: 0.5 }); hiss(t, 0.035, 0.55 * f * vol, 2700, { q: 0.5 }); for (let i = 0; i < 7; i++) hiss(t + 0.02 + i * 0.032 * (0.7 + Math.random() * 0.6), 0.03, (0.34 - i * 0.03) * f * vol, 2300 + Math.random() * 2600, { q: 1.1 }); hiss(t + 0.02, 0.36, 0.20 * f * vol, 1500, { to: 520, q: 0.7 });
+    if (f > 1.2) { const s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; b.type = 'bandpass'; b.Q.value = 0.8; b.frequency.setValueAtTime(380, t + 0.06); b.frequency.linearRampToValueAtTime(900, t + 0.3); b.frequency.linearRampToValueAtTime(300, t + 0.62); g.gain.setValueAtTime(0.0001, t + 0.06); g.gain.linearRampToValueAtTime(0.26 * vol, t + 0.3); g.gain.linearRampToValueAtTime(0.0001, t + 0.62); s.connect(b).connect(g).connect(fx); s.start(t + 0.06); s.stop(t + 0.65); } // o corpo cortando o ar
+  },
+  /** O corpo batendo no chão e escorregando. */
+  queda(vol = 1) { if (!ready()) return; const t = ctx.currentTime; tone(74, t, 0.36, 0.95 * vol, { to: 40 }); hiss(t, 0.16, 0.6 * vol, 620, { to: 190, q: 0.5 }); hiss(t + 0.05, 0.45, 0.20 * vol, 1300, { to: 520, q: 0.7 }); },
+  /** Arma solta: cravou no chão (1) ou quicou (0.3). */
+  metal(f = 1, vol = 1) { if (!ready()) return; const t = ctx.currentTime; [612, 1387, 2210, 3340].forEach((q, i) => tone(q * (f > 0.6 ? 1.2 : 0.7 + Math.random() * 0.1), t, (f > 0.6 ? 0.8 : 0.22) / (1 + i * 0.4), 0.13 * f * vol / (1 + i * 0.5))); hiss(t, 0.03, 0.4 * f * vol, 3400, { q: 0.6 }); },
   pulo() { if (ready()) tone(260, ctx.currentTime, 0.14, 0.16, { to: 520, type: 'triangle' }); },
   impulso() { if (ready()) hiss(ctx.currentTime, 0.22, 0.32, 2200, { to: 420, q: 0.9 }); },
   conta(last) { if (!ready()) return; const t = ctx.currentTime; tone(last ? 1180 : 590, t, last ? 0.35 : 0.12, 0.3, { type: 'triangle' }); },
@@ -176,5 +185,7 @@ function abre(t) { const s = atob(t), n = Math.min(s.length, Math.round(TAXA * P
 /** Deixa a gravação com o tamanho e o volume de uma rebatida normal. */
 export function prepara(f) { const n = Math.round(TAXA * PARRY), o = new Float32Array(n); let p = 0, m = 0; for (let i = 0; i < f.length; i++) m += f[i] / f.length; for (let i = 0; i < Math.min(n, f.length); i++) { o[i] = f[i] - m; p = Math.max(p, Math.abs(o[i])); } const g = p > 0.004 ? Math.min(30, 0.95 / p) : 0; for (let i = 0; i < n; i++) o[i] = Math.tanh(o[i] * g * 1.1) * Math.min(1, i / (TAXA * 0.003), (n - i) / (TAXA * 0.05)); return o; }
 /** Passa a usar o som gravado (texto de guarda) para esta pessoa; vazio volta ao normal. */
-export function usa(de, texto) { if (!texto) { gravados.delete(de); return true; } if (!ctx) { espera.set(de, texto); return true; } try { const f = abre(texto); if (f.length < TAXA * 0.05) return false; const b = ctx.createBuffer(1, f.length, TAXA); b.copyToChannel(f, 0); gravados.set(de, b); return true; } catch { return false; } }
+export function usa(de, texto) { if (!texto) { gravados.delete(de); espera.delete(de); return true; } if (!ctx) { espera.set(de, texto); return true; } try { const f = abre(texto); if (f.length < TAXA * 0.05) return false; const b = ctx.createBuffer(1, f.length, TAXA); b.copyToChannel(f, 0); gravados.set(de, b); return true; } catch { return false; } }
+/** Só para os testes: esta pessoa está com o som gravado ou com o do jogo? */
+export const temProprio = de => gravados.has(de) || espera.has(de) ? 'proprio' : 'padrao';
 const espera = new Map(); export function pendentes() { if (ctx) { for (const [d, t] of espera) usa(d, t); espera.clear(); } }

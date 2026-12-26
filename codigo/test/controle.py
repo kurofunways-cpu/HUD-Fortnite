@@ -16,7 +16,7 @@ with sync_playwright() as p:
     tick(5); press('down'); ok(foco().startswith('Practice'),'direcional escolhe o primeiro botão',foco())
     ok(vai('Arena'),'chega na Arena'); press('a'); ok(painel()=='arena' and foco()=='Play','A abre a Arena com Jogar marcado',foco())
     a=[st('bots'),st('level')]; press('up',2); press('right'); press('a'); ok([st('bots'),st('level')]!=a,'muda uma opção com o controle'); press('b'); ok(painel()=='menu','B volta')
-    ok(vai('Weapons'),'chega em Armas e cores',foco()); press('a'); ok(painel()=='visual','abre Armas e cores'); press('up',6); vai('Sword','right',3) or vai('Sword','left',3); press('a'); ok(st('arma')['tipo']=='espada','controle escolhe a espada',foco()); press('down'); press('right'); press('a'); ok(st('arma')['espada'] in(1,2),'controle troca de espada'); press('b')
+    ok(vai('Clothes'),'chega em Roupas e armas',foco()); press('a'); ok(painel()=='visual','abre Roupas e armas'); press('up',6); vai('Sword','right',3) or vai('Sword','left',3); press('a'); ok(st('arma')['tipo']=='espada','controle escolhe a espada',foco()); press('down'); press('right'); press('a'); ok(st('arma')['espada'] in(1,2),'controle troca de espada'); press('b')
     ok(vai('Settings'),'chega em Ajustes',foco()); press('a'); ok(painel()=='ajustes','abre Settings'); v=st('cps')
     for _ in range(9):
         press('up')
@@ -30,7 +30,7 @@ with sync_playwright() as p:
     for _ in range(60):
         g.wait_for_timeout(100); tick(6)
         if t.e("__teste.estado")=='jogo': break
-    ok(t.e("__teste.estado==='jogo'&&__teste.sim.mode==='online'"),'entra no online com o controle'); press('select'); g.wait_for_timeout(700); tick(2); ok(t.e('__teste.voz.estado')=='ligado','Select liga o microfone',t.e('__teste.voz.estado')); press('select'); tick(2); ok(t.e('__teste.voz.estado')=='desligado','Select desliga'); press('start'); ok(painel()=='pausa','Start abre o menu no online'); vai('Players'); press('a'); ok(painel()=='sala','abre a lista de jogadores'); press('b'); ok(painel()=='pausa','B volta para a pausa',painel()); vai('Leave'); press('a'); ok(painel()=='menu' and t.e("__teste.sim.mode")!='online','sai da sala',painel())
+    ok(t.e("__teste.estado==='jogo'&&__teste.sim.mode==='online'"),'entra no online com o controle'); press('select'); g.wait_for_timeout(700); tick(2); ok(t.e('__teste.voz.estado')=='ligado','Select liga o microfone',t.e('__teste.voz.estado')); press('select'); tick(2); ok(t.e('__teste.voz.estado')=='desligado','Select desliga'); press('start'); ok(painel()=='pausa','Start abre o menu no online'); vai('Clothes'); vai('Players','right',3); press('a'); ok(painel()=='sala','abre a lista de jogadores'); press('b'); ok(painel()=='pausa','B volta para a pausa',painel()); vai('Settings'); vai('Leave','right',3); press('a'); ok(painel()=='menu' and t.e("__teste.sim.mode")!='online','sai da sala',painel())
     press('up',6); ok(vai('Practice'),'volta ao Practice',foco()); press('a'); ok(t.e("__teste.sim.mode")=='treino' and painel() is None,'A começa o treino')
     tick(30); ok(t.e("getComputedStyle(document.querySelector('#bbloqueio')).display")=='none','botões de toque somem com o controle')
     pos=lambda:t.e('[__teste.sim.people[0].x,__teste.sim.people[0].z]'); a=pos(); t.e('P.ax=[0,-1,0,0]'); tick(40); c=pos(); d=((a[0]-c[0])**2+(a[1]-c[1])**2)**.5; ok(3.5<d<8,f'analógico anda ({d:.1f} m)'); ok(c[0]**2+c[1]**2<a[0]**2+a[1]**2,'para cima anda para onde a câmera olha'); t.e('P.ax=[0,0,0,0]')

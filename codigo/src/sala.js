@@ -18,7 +18,7 @@ export class Sala {
   get gente() { return [this.eu, ...this.membros.values()]; }
   get chefe() { let c = null; for (const m of this.gente) if (m.lugar > 0 && (!c || m.lugar < c.lugar || (m.lugar === c.lugar && m.id < c.id))) c = m; return c; }
   get mando() { return this.chefe === this.eu; }
-  cartao() { const e = this.eu; return { nm: e.nome, c: e.cor, a: e.arma, v: e.v || null, b: e.bots === false ? 0 : 1, g: e.lugar, r: r2(e.rtt) }; }
+  cartao() { const e = this.eu; return { nm: e.nome, c: e.cor, a: e.arma, s: e.skin, v: e.v || null, b: e.bots === false ? 0 : 1, g: e.lugar, r: r2(e.rtt) }; }
   /** Alguém na sala desligou os bots? Então ninguém joga com eles. */
   get semBots() { return !!this.tor || this.gente.some(m => m.lugar > 0 && m.bots === false); }
   /** Sem bots e sem mais ninguém: a sala espera outra pessoa chegar. */
@@ -48,7 +48,7 @@ export class Sala {
     if (q) { if (n > q.n) { q.velhos.add(q.n); q.n = n; } else if (n === q.n || q.velhos.has(n) || n < q.n - 60 || m.t === 'p' || m.t === 'q' || m.t === 'g') { if (!(m.t === 'oi' && n < q.n - 60)) return; q.n = n; q.velhos.clear(); } else q.velhos.add(n); if (q.velhos.size > 90) q.velhos = new Set([...q.velhos].sort((a, b) => b - a).slice(0, 50)); q.visto = this.t; }
     if (m.t === 'oi' || m.t === 'ola') {
       const novo = !q; if (!q) { if (this.membros.size >= LOTACAO * 2) return; q = { id: m.i, n, velhos: new Set(), visto: this.t, lugar: 0, rtt: 0.15 }; this.membros.set(m.i, q); }
-      q.nome = this.nomeDe(q.id, m.nm); q.bots = m.b !== 0; q.cor = int(m.c, 0, 7, 0); q.arma = Array.isArray(m.a) ? [ARMAS.includes(m.a[0]) ? m.a[0] : 'escudo', int(m.a[1], 0, m.a[0] === 'escudo' ? 4 : 2, 0)] : ['escudo', 0]; q.v = Array.isArray(m.v) ? [0, 1, 2].map(i => int(m.v[i], 0, 1e6, 0)) : null; q.rtt = num(m.r, 0.005, 1, 0.15); if (m.g) q.lugar = int(m.g, 0, 1e6, 0);
+      q.nome = this.nomeDe(q.id, m.nm); q.bots = m.b !== 0; q.cor = int(m.c, 0, 7, 0); q.arma = Array.isArray(m.a) ? [ARMAS.includes(m.a[0]) ? m.a[0] : 'escudo', int(m.a[1], 0, m.a[0] === 'escudo' ? 4 : 2, 0)] : ['escudo', 0]; q.skin = int(m.s, 0, 5, -1); q.v = Array.isArray(m.v) ? [0, 1, 2].map(i => int(m.v[i], 0, 1e6, 0)) : null; q.rtt = num(m.r, 0.005, 1, 0.15); if (m.g) q.lugar = int(m.g, 0, 1e6, 0);
       if (m.t === 'oi') { this.manda('ola', this.cartao()); this.on.chegou && this.on.chegou(q); if (this.mando && this.rod) this.conta(this.fase === 'jogo' ? 'i' : 'e'); if (this.mando && this.fase === 'jogo' && novo && this.humanos(this.rod.L) < 2) this.apressa = this.t + 2.2; }
       this.on.gente && this.on.gente(); return;
     }
@@ -57,6 +57,7 @@ export class Sala {
     if (m.t === 'z') { if (typeof m.d === 'string' && m.d.length < 3000 && this.on.voz && q.lugar > 0) this.on.voz(q.id, int(m.k, 0, 1e9, 0), m.d); return; } // um pedacinho de voz
     if (m.t === 'g') { if (q.lugar > 0 && this.on.anda) { this.on.anda(q.id, m.p); if (q === this.chefe && Array.isArray(m.b)) for (const a of m.b.slice(0, 8)) if (Array.isArray(a) && /^bot\d$/.test(a[0])) this.on.anda(a[0], a.slice(1)); } return; } // andando em volta da arena
     if (m.t === 'som') { if (typeof m.d === 'string' && m.d.length < 50000 && this.on.som) this.on.som(q.id, m.d); return; }
+    if (m.t === 'bs') { if (m.p === this.eu.id && q.lugar > 0 && this.on.bloqueou) this.on.bloqueou(q); return; } // bloqueou o meu som de arma
     if (this.jogada[m.t]) try { this.jogada[m.t].call(this, m, q); } catch { this.erro++; } // mensagem torta de outra pessoa não derruba o jogo
   }
   foi(id) {
@@ -68,15 +69,15 @@ export class Sala {
   meu(id) { return this.rod ? this.rod.ordem.indexOf(id) : -1; }
   idDe(k) { return this.rod.ordem[k]; }
   lista() {
-    if (this.tor) { const D = this.duelo; return [D.a, D.b].map(i => this.presente(i)).map(m => [m.id, 0, m.nome, m.cor, ...m.arma]); }
+    if (this.tor) { const D = this.duelo; return [D.a, D.b].map(i => this.presente(i)).map(m => [m.id, 0, m.nome, m.cor, ...m.arma, m.skin]); }
     // quem joga a próxima rodada: todos da sala e bots até completar
-    const H = this.gente.filter(m => m.lugar > 0).sort((a, b) => a.lugar - b.lugar || (a.id < b.id ? -1 : 1)).slice(0, LOTACAO), L = H.map(m => [m.id, 0, m.nome, m.cor, ...m.arma]);
+    const H = this.gente.filter(m => m.lugar > 0).sort((a, b) => a.lugar - b.lugar || (a.id < b.id ? -1 : 1)).slice(0, LOTACAO), L = H.map(m => [m.id, 0, m.nome, m.cor, ...m.arma, m.skin]);
     if (!this.semBots) for (let k = 0; L.length < MINIMO; k++) L.push(['bot' + k, 1, NOMES_BOT[k], int(this.rnd() * 7, 0, 7, 0), ARMAS[int(this.rnd() * 2, 0, 2, 0)], int(this.rnd() * 2, 0, 2, 0)]); return L;
   }
   /** Monta a rodada neste aparelho, com você sempre na posição 0. */
   monta(r, L, meio) {
     const jogo = L.some(e => e[0] === this.eu.id), ordem = [this.eu.id, ...L.map(e => e[0]).filter(i => i !== this.eu.id)]; this.rod = { r, L, ordem, meio: !!meio, valendo: this.humanos(L) > 1, dentro: jogo, duelo: this.duelo }; this.fase = 'jogo'; this.ultimo = null; this.torto = 0; this.apressa = 0;
-    const por = id => L.findIndex(e => e[0] === id), lista = ordem.map(id => { const k = por(id), e = L[k]; return e ? { net: id, bot: !!e[1], remoto: id !== this.eu.id && !(e[1] && this.mando), nome: limpaNome(e[2]), cor: int(e[3], 0, 7, 0), arma: { tipo: ARMAS.includes(e[4]) ? e[4] : 'escudo', mod: int(e[5], 0, e[4] === 'escudo' ? 4 : 2, 0) }, lugar: k } : { net: id, fora: true, lugar: 0, nome: this.eu.nome, cor: this.eu.cor, arma: { tipo: this.eu.arma[0], mod: this.eu.arma[1] } }; });
+    const por = id => L.findIndex(e => e[0] === id), lista = ordem.map(id => { const k = por(id), e = L[k]; return e ? { net: id, bot: !!e[1], remoto: id !== this.eu.id && !(e[1] && this.mando), nome: limpaNome(e[2]), cor: int(e[3], 0, 7, 0), arma: { tipo: ARMAS.includes(e[4]) ? e[4] : 'escudo', mod: int(e[5], 0, e[4] === 'escudo' ? 4 : 2, 0) }, skin: int(e[6], 0, 5, -1), lugar: k } : { net: id, fora: true, lugar: 0, nome: this.eu.nome, cor: this.eu.cor, arma: { tipo: this.eu.arma[0], mod: this.eu.arma[1] } }; });
     this.sim = this.on.comeca({ mode: 'online', level: 'facil', lista }); this.sim.manda = this.mando; this.sim.lag = (de, para) => { const a = this.quem(de), b = this.quem(para); return ((de === 0 ? this.eu.rtt : 0) + (b ? b.rtt : 0.12)) * (a || b ? 1 : 0); };
   }
   quem(k) { const id = this.rod && this.rod.ordem[k]; if (!id) return null; if (id.startsWith('bot')) return this.chefe; return id === this.eu.id ? this.eu : this.membros.get(id) || null; }

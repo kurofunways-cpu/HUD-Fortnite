@@ -8,6 +8,7 @@ import { TEMPO, DURA, CEU, MAO, FERA } from './fim.js';
 import { Onda } from './onda.js';
 import { Duelo } from './alma.js';
 import { Person } from './people.js';
+import { tr } from './idioma.js';
 const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), S = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); }, angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export function depois(C) {
@@ -115,7 +116,7 @@ export function depois(C) {
   // ---------- para todo mundo
   const forca = () => { const p = C.sim().people[0]; return p.alive ? 0.62 : 1; };
   function anuncia(e, sim) {
-    const i = e.who, L = (C.elenco() || [])[i], resta = sim.people.filter(p => p.alive).length; ceu.anuncia({ nome: i ? nomeDe(i) : store.nome || 'You', texto: resta > 1 ? `has fallen. ${resta} remain` : 'has fallen', dura: 4.4, lado: anuncia.l = -(anuncia.l || -0.46), forca, toca: () => snd.play.canhao(C.longe()), foto: () => { const q = new Person(L && i ? 1 + (L.lugar + 4) % 5 : i, L ? E.camisas[L.cor] : i ? null : E.camisas[store.cor], L ? L.arma : i ? null : C.minha()); q.update({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, alive: true, ground: true, block: 0, swing: 0, dash: 0, gone: 0 }, 0.4, 1, 'calmo'); q.setShade(1); const t = busto(gl, q, scene, rt); q.dispose(); return t; } });
+    const i = e.who, L = (C.elenco() || [])[i], resta = sim.people.filter(p => p.alive).length; ceu.anuncia({ nome: i ? nomeDe(i) : store.nome || 'You', texto: tr(resta > 1 ? `has fallen. ${resta} remain` : 'has fallen'), dura: 4.4, lado: anuncia.l = -(anuncia.l || -0.46), forca, toca: () => snd.play.canhao(C.longe()), foto: () => { const q = new Person(...C.visual(i, L)); q.update({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, alive: true, ground: true, block: 0, swing: 0, dash: 0, gone: 0 }, 0.4, 1, 'calmo'); q.setShade(1); const t = busto(gl, q, scene, rt); q.dispose(); return t; } });
   }
   const corA = E.quente.clone().lerp(new T.Color(1, 0.55, 0.15), 0.6), duelo = new Duelo(scene, { cores: [corA, E.frio.clone().lerp(new T.Color(0.3, 0.7, 1), 0.4)], faisca: (x, y, z, c) => sparks.burst(x, y, z, '#' + c.getHexString(), 5, 6), som: k => snd.play.alma(k, C.longe() * (k === 'soco' ? 0.8 : 1)) });
   const gente = i => { const p = C.sim().people[i], q = C.people()[i]; return p && q && !p.fora ? { p, q } : null; };
